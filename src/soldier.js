@@ -67,6 +67,116 @@ export function createSoldier(scene) {
   rifle.position.set(0, 0.88, -0.58);
   root.add(rifle);
 
+  const flatSoldierCanvas = document.createElement('canvas');
+  flatSoldierCanvas.width = 256;
+  flatSoldierCanvas.height = 256;
+  const flatSoldierContext = flatSoldierCanvas.getContext('2d');
+  if (!flatSoldierContext) throw new Error('Could not create the 2D soldier graphic.');
+  flatSoldierContext.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.ellipse(128, 142, 76, 100, 0, 0, Math.PI * 2);
+  flatSoldierContext.fill();
+  flatSoldierContext.strokeStyle = '#1d2921';
+  flatSoldierContext.lineWidth = 27;
+  flatSoldierContext.lineCap = 'round';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.moveTo(93, 174);
+  flatSoldierContext.lineTo(86, 221);
+  flatSoldierContext.moveTo(163, 174);
+  flatSoldierContext.lineTo(170, 221);
+  flatSoldierContext.stroke();
+  flatSoldierContext.fillStyle = '#536b3f';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.roundRect(76, 91, 104, 112, 28);
+  flatSoldierContext.fill();
+  flatSoldierContext.fillStyle = '#303b32';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.roundRect(87, 110, 82, 68, 18);
+  flatSoldierContext.fill();
+  flatSoldierContext.fillStyle = '#c9946e';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.arc(128, 69, 29, 0, Math.PI * 2);
+  flatSoldierContext.fill();
+  flatSoldierContext.fillStyle = '#455b35';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.arc(128, 63, 35, Math.PI, 0);
+  flatSoldierContext.lineTo(163, 77);
+  flatSoldierContext.lineTo(93, 77);
+  flatSoldierContext.closePath();
+  flatSoldierContext.fill();
+  flatSoldierContext.strokeStyle = '#202a2d';
+  flatSoldierContext.lineWidth = 14;
+  flatSoldierContext.beginPath();
+  flatSoldierContext.moveTo(128, 126);
+  flatSoldierContext.lineTo(128, 21);
+  flatSoldierContext.stroke();
+  flatSoldierContext.fillStyle = '#a8f2cb';
+  flatSoldierContext.beginPath();
+  flatSoldierContext.arc(128, 13, 8, 0, Math.PI * 2);
+  flatSoldierContext.fill();
+  const flatSoldierTexture = new THREE.CanvasTexture(flatSoldierCanvas);
+  flatSoldierTexture.colorSpace = THREE.SRGBColorSpace;
+  const flatSoldierMaterial = new THREE.MeshBasicMaterial({
+    map: flatSoldierTexture,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false
+  });
+  const flatRoot = new THREE.Group();
+  flatRoot.visible = false;
+  scene.add(flatRoot);
+  const flatSoldier = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.35), flatSoldierMaterial);
+  flatSoldier.rotation.x = -Math.PI / 2;
+  flatSoldier.position.y = 0.035;
+  flatRoot.add(flatSoldier);
+  const flatFlash = new THREE.Mesh(
+    new THREE.CircleGeometry(0.17, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd18a, transparent: true, opacity: 0, toneMapped: false })
+  );
+  flatFlash.rotation.x = -Math.PI / 2;
+  flatFlash.position.set(0, 0.045, -0.73);
+  flatRoot.add(flatFlash);
+
+  const flatPortal = new THREE.Group();
+  flatPortal.visible = false;
+  flatPortal.position.y = -0.006;
+  scene.add(flatPortal);
+  const flatPortalMaterials = [
+    new THREE.MeshBasicMaterial({ color: 0x42eaff, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x388eff, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x9bf5ff, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false })
+  ];
+  const makeFlatPortalRing = (radius, thickness, material, arc = Math.PI * 2) => {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(radius - thickness, radius + thickness, 72, 1, 0, arc), material);
+    mesh.rotation.x = -Math.PI / 2;
+    flatPortal.add(mesh);
+    return mesh;
+  };
+  makeFlatPortalRing(1.12, 0.05, flatPortalMaterials[0]);
+  makeFlatPortalRing(0.67, 0.028, flatPortalMaterials[1]);
+  for (let i = 0; i < 3; i++) {
+    const arc = makeFlatPortalRing(0.9, 0.024, flatPortalMaterials[2], Math.PI * 0.44);
+    arc.rotation.set(-Math.PI / 2, 0, i * Math.PI * 2 / 3);
+  }
+  const flatPortalDisk = new THREE.Mesh(
+    new THREE.CircleGeometry(0.66, 64),
+    new THREE.MeshBasicMaterial({ color: 0x27b9e9, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+  );
+  flatPortalDisk.rotation.x = -Math.PI / 2;
+  flatPortalDisk.position.y = 0.008;
+  flatPortal.add(flatPortalDisk);
+  let is3D = false;
+
+  function syncRenderMode() {
+    const bodyVisible = ['rising', 'standing', 'sinking'].includes(movement) && emergeProgress > 0;
+    const portalVisible = movement !== 'hidden' && movement !== 'standing' && portalProgress > 0;
+    root.visible = is3D && bodyVisible;
+    portal.visible = is3D && portalVisible;
+    flatRoot.visible = !is3D && bodyVisible;
+    flatPortal.visible = !is3D && portalVisible;
+  }
+
   function addMesh(parent, geometry, material, position, rotation) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(position[0], position[1], position[2]);
@@ -185,9 +295,18 @@ export function createSoldier(scene) {
       rifle.position.z = -0.48;
     },
     getMuzzleWorld() {
+      if (!is3D) {
+        const offset = new THREE.Vector3(0, 0, -0.76).applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y);
+        return new THREE.Vector3(root.position.x + offset.x, 0.12, root.position.z + offset.z);
+      }
       const point = new THREE.Vector3(0, 0.04, -0.79);
       rifle.localToWorld(point);
       return point;
+    },
+    set3D(enabled) {
+      is3D = enabled;
+      root.position.y = -1.2 * (1 - THREE.MathUtils.smoothstep(emergeProgress, 0, 1));
+      syncRenderMode();
     },
     update(delta, time, active) {
       const targetYaw = root.userData.targetYaw ?? 0;
@@ -227,6 +346,19 @@ export function createSoldier(scene) {
         portalDisk.material.opacity = progress * 0.17;
         portalLight.intensity = progress * (8 + Math.sin(time * 8) * 1.5);
       }
+      syncRenderMode();
+      flatRoot.position.set(root.position.x, 0.025, root.position.z);
+      flatRoot.rotation.y = root.rotation.y;
+      flatRoot.scale.setScalar(1.55 * (0.35 + THREE.MathUtils.smoothstep(emergeProgress, 0, 1) * 0.65));
+      flatPortal.position.x = root.position.x;
+      flatPortal.position.z = root.position.z;
+      flatPortal.rotation.y = portal.rotation.y;
+      flatPortal.scale.setScalar(portal.scale.x);
+      flatPortalMaterials[0].opacity = portalProgress * 0.92;
+      flatPortalMaterials[1].opacity = portalProgress * 0.7;
+      flatPortalMaterials[2].opacity = portalProgress * 0.88;
+      flatPortalDisk.material.opacity = portalProgress * 0.17;
+      flatFlash.material.opacity = flashMaterial.opacity;
       flashMaterial.opacity = Math.max(0, flashMaterial.opacity - delta * 8);
       muzzleLight.intensity = Math.max(0, muzzleLight.intensity - delta * 24);
       rifle.position.z = THREE.MathUtils.lerp(rifle.position.z, -0.58, Math.min(1, delta * 18));

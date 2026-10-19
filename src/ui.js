@@ -156,7 +156,7 @@ export function createUI(onAction) {
     if (event.target === ui.settingsBackdrop) showSettings(false);
   });
   ui.sound.addEventListener('click', () => onAction('sound'));
-  const qualityButtons = [...document.querySelectorAll('.quality-option')];
+  const qualityButtons = [...document.querySelectorAll('.quality-setting .quality-option')];
   for (const button of qualityButtons) {
     const selected = button.dataset.quality === ui.quality.value;
     button.classList.toggle('selected', selected);

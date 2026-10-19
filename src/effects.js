@@ -13,6 +13,15 @@ export class Effects {
     ];
     this.bulletGeometry = new THREE.SphereGeometry(0.075, 10, 8);
     this.bulletMaterial = new THREE.MeshBasicMaterial({ color: 0xffb95e });
+    this.flatBulletGeometry = new THREE.CircleGeometry(0.13, 20);
+    this.flatBulletMaterial = new THREE.MeshBasicMaterial({ color: 0xffd18a, toneMapped: false });
+    this.flatParticleGeometry = new THREE.CircleGeometry(0.045, 10);
+    this.flatParticleMaterials = [
+      new THREE.MeshBasicMaterial({ color: 0x65e8ff, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffa14f, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xf4f8ff, toneMapped: false })
+    ];
+    this.is3D = false;
     this.bullets = [];
     this.shadows = [];
     this.arenaFlashes = [];
@@ -60,6 +69,11 @@ export class Effects {
     const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterial);
     mesh.position.copy(start);
     this.scene.add(mesh);
+    const flatMesh = new THREE.Mesh(this.flatBulletGeometry, this.flatBulletMaterial);
+    flatMesh.rotation.x = -Math.PI / 2;
+    flatMesh.position.set(start.x, 0.14, start.z);
+    flatMesh.visible = !this.is3D;
+    this.scene.add(flatMesh);
     const end = target.clone();
     if (miss) {
       end.x += (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.35);
@@ -73,7 +87,10 @@ export class Effects {
     const trail = this.makeTrail();
     trail.position.copy(start);
     this.scene.add(trail);
-    const bullet = { mesh, trail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, openingShot, previous: start.clone() };
+    const flatTrail = this.makeTrail();
+    flatTrail.visible = !this.is3D;
+    this.scene.add(flatTrail);
+    const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, openingShot, previous: start.clone() };
     this.bullets.push(bullet);
     return bullet;
   }
@@ -91,10 +108,15 @@ export class Effects {
       bullet.age += delta;
       bullet.previous.copy(bullet.mesh.position);
       bullet.mesh.position.addScaledVector(bullet.velocity, delta);
+      bullet.flatMesh.position.set(bullet.mesh.position.x, 0.14, bullet.mesh.position.z);
       const trailPositions = bullet.trail.geometry.attributes.position;
       trailPositions.setXYZ(0, bullet.previous.x, bullet.previous.y, bullet.previous.z);
       trailPositions.setXYZ(1, bullet.mesh.position.x, bullet.mesh.position.y, bullet.mesh.position.z);
       trailPositions.needsUpdate = true;
+      const flatTrailPositions = bullet.flatTrail.geometry.attributes.position;
+      flatTrailPositions.setXYZ(0, bullet.previous.x, 0.14, bullet.previous.z);
+      flatTrailPositions.setXYZ(1, bullet.mesh.position.x, 0.14, bullet.mesh.position.z);
+      flatTrailPositions.needsUpdate = true;
       let hit = null;
       if (!bullet.miss) {
         for (const ball of balls) {
@@ -125,21 +147,29 @@ export class Effects {
 
   removeBullet(index) {
     const bullet = this.bullets[index];
-    this.scene.remove(bullet.mesh, bullet.trail);
+    this.scene.remove(bullet.mesh, bullet.flatMesh, bullet.trail, bullet.flatTrail);
     bullet.trail.geometry.dispose();
     bullet.trail.material.dispose();
+    bullet.flatTrail.geometry.dispose();
+    bullet.flatTrail.material.dispose();
     this.bullets.splice(index, 1);
   }
 
   burst(position, count = 12) {
     const available = Math.max(0, 220 - this.particles.length);
     for (let i = 0; i < Math.min(count, available); i++) {
-      const particle = new THREE.Mesh(this.geometry, this.materials[Math.floor(Math.random() * this.materials.length)]);
+      const materialIndex = Math.floor(Math.random() * this.materials.length);
+      const particle = new THREE.Mesh(this.geometry, this.materials[materialIndex]);
       particle.position.copy(position);
       particle.scale.setScalar(0.6 + Math.random() * 1.5);
+      const flatMesh = new THREE.Mesh(this.flatParticleGeometry, this.flatParticleMaterials[materialIndex]);
+      flatMesh.rotation.x = -Math.PI / 2;
+      flatMesh.position.set(position.x, 0.16, position.z);
+      flatMesh.scale.setScalar(particle.scale.x);
+      flatMesh.visible = !this.is3D;
       const velocity = new THREE.Vector3((Math.random() - .5) * 4, Math.random() * 3.2, (Math.random() - .5) * 4);
-      this.scene.add(particle);
-      this.particles.push({ mesh: particle, velocity, life: 0.38 + Math.random() * 0.48 });
+      this.scene.add(particle, flatMesh);
+      this.particles.push({ mesh: particle, flatMesh, velocity, life: 0.38 + Math.random() * 0.48 });
     }
   }
 
@@ -171,12 +201,28 @@ export class Effects {
       const particle = this.particles[i];
       particle.life -= delta;
       particle.mesh.position.addScaledVector(particle.velocity, delta);
+      particle.flatMesh.position.set(particle.mesh.position.x, 0.16, particle.mesh.position.z);
       particle.velocity.y -= delta * 2.3;
       particle.mesh.scale.multiplyScalar(Math.max(0, 1 - delta * 1.4));
+      particle.flatMesh.scale.setScalar(particle.mesh.scale.x);
       if (particle.life <= 0) {
-        this.scene.remove(particle.mesh);
+        this.scene.remove(particle.mesh, particle.flatMesh);
         this.particles.splice(i, 1);
       }
+    }
+  }
+
+  set3D(enabled) {
+    this.is3D = enabled;
+    for (const bullet of this.bullets) {
+      bullet.mesh.visible = enabled;
+      bullet.flatMesh.visible = !enabled;
+      bullet.trail.visible = enabled;
+      bullet.flatTrail.visible = !enabled;
+    }
+    for (const particle of this.particles) {
+      particle.mesh.visible = enabled;
+      particle.flatMesh.visible = !enabled;
     }
   }
 
@@ -185,7 +231,7 @@ export class Effects {
       const index = this.bullets.indexOf(bullet);
       if (index >= 0) this.removeBullet(index);
     }
-    for (const particle of this.particles) this.scene.remove(particle.mesh);
+    for (const particle of this.particles) this.scene.remove(particle.mesh, particle.flatMesh);
     this.particles.length = 0;
     for (const shadow of this.shadows) {
       this.arenaGroup.remove(shadow.mesh);

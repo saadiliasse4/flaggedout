@@ -15,18 +15,16 @@ ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
 scene.background = null;
 scene.fog = new THREE.FogExp2(0x080d16, 0.025);
-
-const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
-const victoryLookAt = new THREE.Vector3(0, 0.85, 0);
-const victoryCameraPosition = new THREE.Vector3(0, 8.2, 13.5);
-camera.position.set(0, 11.2, 18.4);
-camera.lookAt(0, 0.35, 0);
-
 let renderer;
 let physics;
 let arena;
 let soldier;
 let effects;
+const camera2D = new THREE.OrthographicCamera(-7, 7, 7, -7, 0.1, 60);
+camera2D.position.set(0, 24, 0);
+camera2D.up.set(0, 0, -1);
+camera2D.lookAt(0, 0, 0);
+const camera = camera2D;
 let balls = [];
 let state = 'MENU';
 let configuredCountryCount = null;
@@ -130,31 +128,23 @@ function resize() {
   if (!renderer) return;
   const width = canvas.clientWidth || window.innerWidth;
   const height = canvas.clientHeight || window.innerHeight;
-  const portrait = width / height <= 0.8;
-  camera.aspect = width / height;
-  camera.fov = portrait ? 54 : 38;
+  const aspect = width / height;
+  const frameSize = aspect < 1 ? 14 : 16;
+  const viewHeight = frameSize / Math.min(1, aspect);
+  const viewWidth = viewHeight * aspect;
+  camera2D.left = -viewWidth / 2;
+  camera2D.right = viewWidth / 2;
+  camera2D.top = viewHeight / 2;
+  camera2D.bottom = -viewHeight / 2;
+  camera2D.updateProjectionMatrix();
   if (state !== 'VICTORY') applyDefaultFraming();
-  victoryCameraPosition.set(0, portrait ? 12 : 8.2, portrait ? 11 : 13.5);
-  camera.updateProjectionMatrix();
   renderer.setSize(width, height, false);
 }
 
 function applyDefaultFraming() {
-  const width = canvas.clientWidth || window.innerWidth;
-  const height = canvas.clientHeight || window.innerHeight;
-  const aspect = width / height;
-  const portrait = aspect <= 0.8;
-  if (portrait) {
-    const availableHeight = Math.max(280, height - 340);
-    const arenaDiameter = Math.min(width * 0.9, availableHeight);
-    const frameWidth = 14 * (width * 0.9 / arenaDiameter);
-    const distance = frameWidth / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect);
-    cameraTarget.set(0, -2.15, 0);
-    camera.position.set(0, cameraTarget.y + distance * 0.956, cameraTarget.z + distance * 0.293);
-    return;
-  }
-  camera.position.set(0, 11.2, 18.4);
-  cameraTarget.set(0, 0.35, 0);
+  cameraTarget.set(0, 0, 0);
+  camera2D.position.set(0, 24, 0);
+  camera2D.up.set(0, 0, -1);
 }
 
 function restoreCamera() {
@@ -729,14 +719,12 @@ function animate(now) {
     } else {
       victoryTime += deltaTime;
       champion?.group.scale.setScalar(THREE.MathUtils.lerp(1, 2.5, Math.min(1, victoryTime / 0.8)));
-      cameraTarget.lerp(victoryLookAt, Math.min(1, deltaTime * 1.8));
-      camera.position.lerp(victoryCameraPosition, Math.min(1, deltaTime * 1.1));
     }
   }
   camera.lookAt(cameraTarget);
   if (shake > 0) {
     camera.position.x += (Math.random() - 0.5) * shake;
-    camera.position.y += (Math.random() - 0.5) * shake;
+    camera.position.z += (Math.random() - 0.5) * shake;
     shake = Math.max(0, shake - deltaTime);
   }
   renderer.render(scene, camera);
@@ -753,9 +741,12 @@ async function init() {
     createRenderer();
     physics = await createPhysics();
     arena = createArena(scene);
+    arena.set3D(false);
     soldier = createSoldier(scene);
+    soldier.set3D(false);
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
+    effects.set3D(false);
     ui.setReady();
     ui.showLaunch(true);
     ui.setState('MENU');
