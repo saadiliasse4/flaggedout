@@ -1,0 +1,134 @@
+import * as THREE from 'three';
+import { createFlagTexture } from './flags.js';
+import { PORTAL_KEEP_OUT_RADIUS } from './constants.js';
+
+export const BALL_RADIUS = 0.4;
+const ARENA_RADIUS = 5.95;
+const flagGeometry = new THREE.CircleGeometry(BALL_RADIUS, 48);
+const rimGeometry = new THREE.RingGeometry(BALL_RADIUS * 0.92, BALL_RADIUS * 1.045, 48);
+const shadowGeometry = new THREE.CircleGeometry(BALL_RADIUS * 1.1, 40);
+
+export class CountryBall {
+  constructor(scene, physics, country, index, position, velocity) {
+    this.name = country.name;
+    this.code = country.code;
+    this.radius = BALL_RADIUS;
+    this.active = true;
+    this.eliminating = false;
+    this.eliminationTime = 0;
+    this.group = new THREE.Group();
+    this.group.position.copy(position);
+    this.group.rotation.y = Math.random() * Math.PI * 2;
+    const flag = createFlagTexture(THREE, country.code, index);
+    this.texture = flag.texture;
+    this.material = new THREE.MeshBasicMaterial({
+      map: flag.texture,
+      side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    this.mesh = new THREE.Mesh(flagGeometry, this.material);
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = -BALL_RADIUS + 0.016;
+    this.group.add(this.mesh);
+    this.shadowMaterial = new THREE.MeshBasicMaterial({
+      color: 0x02060b,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false
+    });
+    this.shadow = new THREE.Mesh(shadowGeometry, this.shadowMaterial);
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = -BALL_RADIUS + 0.003;
+    this.group.add(this.shadow);
+    this.rimMaterial = new THREE.MeshBasicMaterial({
+      color: 0xe9faff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      toneMapped: false
+    });
+    this.rim = new THREE.Mesh(rimGeometry, this.rimMaterial);
+    this.rim.rotation.x = -Math.PI / 2;
+    this.rim.position.y = -BALL_RADIUS + 0.019;
+    this.rim.renderOrder = 1;
+    this.group.add(this.rim);
+    scene.add(this.group);
+    this.physics = physics.addBall(position, velocity, BALL_RADIUS);
+    this.phase = Math.random() * Math.PI * 2;
+    this.driftTimer = Math.random() * 1.5;
+  }
+
+  sync(position) {
+    this.group.position.set(position.x, position.y, position.z);
+  }
+
+  nudge(body, elapsed, delta) {
+    if (!this.active || this.eliminating) return;
+    this.driftTimer -= delta;
+    if (this.driftTimer <= 0) {
+      this.driftTimer = 0.8 + Math.random() * 1.2;
+      const angle = Math.random() * Math.PI * 2;
+      const position = body.translation();
+      const distance = Math.hypot(position.x, position.z);
+      const nearWall = distance > ARENA_RADIUS - this.radius - 0.7;
+      const inwardStrength = nearWall && distance > 0.001 ? 0.12 : 0;
+      body.applyImpulse({
+        x: Math.cos(angle) * 0.16 - (position.x / Math.max(distance, 0.001)) * inwardStrength,
+        y: Math.sin(elapsed * 1.4 + this.phase) * 0.045,
+        z: Math.sin(angle) * 0.16 - (position.z / Math.max(distance, 0.001)) * inwardStrength
+      }, true);
+    }
+    const v = body.linvel();
+    const horizontal = Math.hypot(v.x, v.z);
+    if (horizontal > 3.2) body.setLinvel({ x: v.x * 3.2 / horizontal, y: v.y, z: v.z * 3.2 / horizontal }, true);
+    else if (horizontal < 0.8) {
+      const angle = this.phase + elapsed * 0.4;
+      body.applyImpulse({ x: Math.cos(angle) * 0.045, y: 0, z: Math.sin(angle) * 0.045 }, true);
+    }
+  }
+
+  eliminate() {
+    this.eliminating = true;
+    this.eliminationTime = 0;
+    if (this.physics?.body) {
+      this.physics.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.physics.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      this.physics.collider.setEnabled(false);
+      this.physics.body.setBodyType(1, true);
+    }
+  }
+
+  updateElimination(delta) {
+    if (!this.eliminating) return false;
+    this.eliminationTime += delta;
+    const t = Math.min(this.eliminationTime / 0.48, 1);
+    this.group.scale.setScalar(Math.max(0.001, 1 - t));
+    this.material.opacity = 1 - t;
+    this.material.transparent = true;
+    return t >= 1;
+  }
+
+  dispose(scene, physics) {
+    this.active = false;
+    scene.remove(this.group);
+    physics.removeBall(this.physics);
+    this.texture.dispose();
+    this.material.dispose();
+    this.rimMaterial.dispose();
+    this.shadowMaterial.dispose();
+  }
+}
+
+export function randomSpawn(index, count) {
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const innerRadius = PORTAL_KEEP_OUT_RADIUS + BALL_RADIUS + 0.05;
+  const spread = Math.sqrt((index + 0.5) / count);
+  const radius = innerRadius + (4.65 - innerRadius) * spread * (0.92 + Math.random() * 0.08);
+  const angle = index * golden + Math.random() * 0.4;
+  const speed = 0.8 + Math.random() * 1.4;
+  const direction = Math.random() * Math.PI * 2;
+  return {
+    position: { x: Math.cos(angle) * radius, y: BALL_RADIUS + 0.015, z: Math.sin(angle) * radius },
+    velocity: { x: Math.cos(direction) * speed, y: 0, z: Math.sin(direction) * speed }
+  };
+}
