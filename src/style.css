@@ -476,4 +476,56 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .main-menu-actions { margin-top: 14px; }
   .topbar { padding-top: 11px; }
   .footer { padding-bottom: 9px; }
+  .game-brand {
+    top: calc(9px + env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    font-size: 13px;
+  }
+  .game-prompt { top: calc(6px + env(safe-area-inset-top)); }
+  .game-prompt strong { font-size: 15px; }
+  .hud { inset: calc(48px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom)); }
+  .hud-stats {
+    left: 50%;
+    width: min(38%, 300px);
+    transform: translateX(-50%);
+  }
+  .stat { min-width: 0; padding: 5px 8px 4px; }
+  .shot-reload { top: 0; right: 0; width: 38px; height: 38px; }
+  .elimination-board {
+    position: fixed;
+    right: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    grid-template-rows: 18px minmax(0, 1fr) 3px 12px;
+    gap: 3px;
+    width: min(250px, 32vw);
+    height: min(108px, 30vh);
+    padding: 4px 8px;
+  }
+  .elimination-heading { min-height: 18px; }
+  .elimination-heading h2 { font-size: 14px; }
+  .eliminated-flags {
+    grid-template-columns: repeat(auto-fill, minmax(16px, 1fr));
+    grid-auto-rows: min-content;
+    align-content: start;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .eliminated-flags::-webkit-scrollbar { display: none; }
+  .elimination-progress { height: 3px; }
+  .elimination-summary { line-height: 1; }
+  .game-cta {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: auto;
+    display: flex;
+    width: min(250px, 32vw);
+    min-height: 32px;
+    margin: 0;
+    padding: 0 8px;
+    font-size: 9px;
+  }
+  .settings-gear { top: calc(8px + env(safe-area-inset-top)); }
 }
