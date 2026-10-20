@@ -93,7 +93,7 @@ export function createFlagTexture(THREE, code, index = 0) {
       SD: () => {stripes(['#d21034','#fff','#000']);ctx.fillStyle='#007229';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(175,128);ctx.lineTo(0,256);ctx.fill();}
     };
     if (designs[id]) designs[id]();
-  } else if (['MA','TN','TR','DZ','EG','GH','CN','VN','CM','CI','SN','ET','IN','SA','IL','PH','JM','TZ','KE','NP','CH','DK','NO','SE','IS','GB','NZ','AU','PK'].includes(id)) {
+  } else if (['MA','TN','TR','DZ','EG','GH','CN','VN','CM','CI','SN','ET','IN','SA','IL','PH','JM','TZ','KE','NP','CH','DK','NO','SE','IS','GB','NZ','AU','PK','BD','IQ','IR','JO','KZ','LB','MN','MM','OM','SY','TW','UZ','YE'].includes(id)) {
     if (id === 'MA' || id === 'TN' || id === 'TR') {
       ctx.fillStyle=primary;ctx.fillRect(0,0,512,256);ctx.strokeStyle=secondary;ctx.lineWidth=10;
       if(id==='MA'){ctx.fillStyle=secondary;star(ctx,256,128,48,21);}
@@ -115,7 +115,97 @@ export function createFlagTexture(THREE, code, index = 0) {
     else if (id==='GH') {stripes(['#ce1126','#fcd116','#006b3f']);ctx.fillStyle='#000';star(ctx,256,128,30,13);}
     else if (id==='VN') {ctx.fillStyle='#da251d';ctx.fillRect(0,0,512,256);ctx.fillStyle='#ff0';star(ctx,256,128,65,27);}
     else if (id==='ET') {stripes(['#078930','#fcd116','#da121a']);ctx.fillStyle='#0f47af';ctx.beginPath();ctx.arc(256,128,44,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fcd116';star(ctx,256,128,30,13);}
-    else if (id==='SA') {ctx.fillStyle='#006c35';ctx.fillRect(0,0,512,256);ctx.fillStyle='#fff';ctx.fillRect(125,162,265,9);ctx.fillRect(170,172,172,5);}
+    else if (id==='SA') {
+      ctx.fillStyle='#006c35';ctx.fillRect(0,0,512,256);
+      ctx.save();
+      ctx.direction='rtl';
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.font='bold 29px Arial, sans-serif';
+      ctx.lineJoin='round';
+      ctx.strokeStyle='#006c35';
+      ctx.lineWidth=5;
+      ctx.strokeText('لا إله إلا الله محمد رسول الله',256,94,420);
+      ctx.fillStyle='#fff';
+      ctx.fillText('لا إله إلا الله محمد رسول الله',256,94,420);
+      ctx.restore();
+      ctx.fillStyle='#fff';
+      ctx.beginPath();
+      ctx.moveTo(144,166);ctx.lineTo(382,166);ctx.lineTo(360,180);ctx.lineTo(158,180);ctx.closePath();ctx.fill();
+      ctx.fillRect(132,157,17,27);
+      ctx.fillRect(150,158,9,25);
+      ctx.beginPath();ctx.arc(143,155,9,Math.PI,Math.PI*2);ctx.fill();
+    }
+    else if (id==='KE') {
+      stripes(['#000','#fff','#bb0000','#fff','#006600']);
+      ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=8;
+      ctx.beginPath();ctx.moveTo(256,66);ctx.lineTo(292,103);ctx.lineTo(286,172);ctx.lineTo(256,202);ctx.lineTo(226,172);ctx.lineTo(220,103);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#bb0000';ctx.beginPath();ctx.moveTo(256,82);ctx.lineTo(277,108);ctx.lineTo(273,164);ctx.lineTo(256,183);ctx.lineTo(239,164);ctx.lineTo(235,108);ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#fff';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(241,87);ctx.lineTo(271,169);ctx.moveTo(271,87);ctx.lineTo(241,169);ctx.stroke();
+    }
+    else if (id==='BD') {
+      ctx.fillStyle='#006a4e';ctx.fillRect(0,0,512,256);
+      ctx.fillStyle='#f42a41';ctx.beginPath();ctx.ellipse(238,128,55,55,0,0,Math.PI*2);ctx.fill();
+    }
+    else if (id==='IQ') {
+      stripes(['#ce1126','#fff','#000']);
+      ctx.fillStyle='#007a3d';ctx.font='bold 43px Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('الله أكبر',256,128,350);
+    }
+    else if (id==='IR') {
+      stripes(['#239f40','#fff','#da0000']);
+      ctx.fillStyle='#da0000';ctx.beginPath();ctx.moveTo(256,97);ctx.lineTo(273,120);ctx.lineTo(256,159);ctx.lineTo(239,120);ctx.closePath();ctx.fill();
+      ctx.fillRect(251,91,10,16);ctx.fillRect(251,149,10,16);
+    }
+    else if (id==='JO') {
+      stripes(['#000','#fff','#007a3d']);
+      ctx.fillStyle='#ce1126';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(214,128);ctx.lineTo(0,256);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#fff';star(ctx,70,128,34,14);
+    }
+    else if (id==='KZ') {
+      ctx.fillStyle='#00afca';ctx.fillRect(0,0,512,256);
+      ctx.fillStyle='#f6c800';ctx.beginPath();ctx.ellipse(256,91,34,34,0,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<16;i++){const a=i*Math.PI/8;ctx.beginPath();ctx.moveTo(256+Math.cos(a)*39,91+Math.sin(a)*39);ctx.lineTo(256+Math.cos(a)*55,91+Math.sin(a)*55);ctx.lineWidth=5;ctx.strokeStyle='#f6c800';ctx.stroke();}
+      ctx.fillStyle='#f6c800';ctx.beginPath();ctx.moveTo(192,151);ctx.quadraticCurveTo(255,110,320,151);ctx.quadraticCurveTo(280,141,256,173);ctx.quadraticCurveTo(232,141,192,151);ctx.fill();
+    }
+    else if (id==='LB') {
+      stripes(['#ed1c24','#fff','#ed1c24']);
+      ctx.fillStyle='#007a3d';ctx.beginPath();ctx.moveTo(256,62);ctx.lineTo(232,123);ctx.lineTo(246,115);ctx.lineTo(224,164);ctx.lineTo(251,146);ctx.lineTo(238,191);ctx.lineTo(256,179);ctx.lineTo(274,191);ctx.lineTo(261,146);ctx.lineTo(288,164);ctx.lineTo(266,115);ctx.lineTo(280,123);ctx.closePath();ctx.fill();
+      ctx.fillRect(216,192,80,8);
+    }
+    else if (id==='MN') {
+      stripes(['#c4272f','#015197','#c4272f'],false);
+      ctx.fillStyle='#f7d116';ctx.fillRect(70,62,10,132);ctx.beginPath();ctx.arc(75,84,20,Math.PI,Math.PI*2);ctx.fill();
+      ctx.fillRect(53,103,44,8);ctx.fillRect(57,119,36,8);ctx.beginPath();ctx.arc(75,161,18,0,Math.PI*2);ctx.fill();
+    }
+    else if (id==='MM') {
+      stripes(['#fecb00','#34b233','#ea2839']);
+      ctx.fillStyle='#fff';star(ctx,256,128,69,30);
+    }
+    else if (id==='OM') {
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,512,256);
+      ctx.fillStyle='#db161b';ctx.fillRect(0,0,114,256);
+      ctx.fillStyle='#db161b';ctx.fillRect(114,0,398,85);
+      ctx.fillStyle='#009739';ctx.fillRect(114,171,398,85);
+      ctx.fillStyle='#fff';ctx.fillRect(114,85,398,86);
+    }
+    else if (id==='SY') {
+      stripes(['#ce1126','#fff','#000']);
+      ctx.fillStyle='#007a3d';star(ctx,184,128,25,11);star(ctx,328,128,25,11);
+    }
+    else if (id==='TW') {
+      ctx.fillStyle='#fe0000';ctx.fillRect(0,0,512,256);
+      ctx.fillStyle='#000095';ctx.fillRect(0,0,226,128);
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(113,64,32,32,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#000095';ctx.beginPath();ctx.ellipse(113,64,21,21,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#fff';for(let i=0;i<12;i++){const a=i*Math.PI/6;ctx.beginPath();ctx.moveTo(113+Math.cos(a)*22,64+Math.sin(a)*22);ctx.lineTo(113+Math.cos(a)*43,64+Math.sin(a)*43);ctx.lineWidth=5;ctx.strokeStyle='#fff';ctx.stroke();}
+    }
+    else if (id==='UZ') {
+      stripes(['#0099b5','#fff','#1eb53a']);
+      ctx.fillStyle='#ce1126';ctx.fillRect(0,81,512,7);ctx.fillRect(0,168,512,7);
+      ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(83,40,23,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle='#fff';for(let i=0;i<8;i++)star(ctx,133+(i%4)*25,34+Math.floor(i/4)*30,7,3);
+    }
+    else if (id==='YE') stripes(['#ce1126','#fff','#000']);
     else if (id==='IL') {ctx.fillStyle='#fff';ctx.fillRect(0,0,512,256);ctx.fillStyle='#0038b8';ctx.fillRect(0,45,512,22);ctx.fillRect(0,189,512,22);ctx.strokeStyle='#0038b8';ctx.lineWidth=8;for(const y of [103,153]){ctx.beginPath();ctx.moveTo(256,y-22);ctx.lineTo(286,y+28);ctx.lineTo(226,y+28);ctx.closePath();ctx.stroke();}}
     else if (id==='JM') {ctx.fillStyle='#009b3a';ctx.fillRect(0,0,512,256);ctx.fillStyle='#ffb81c';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(44,0);ctx.lineTo(512,212);ctx.lineTo(512,256);ctx.lineTo(468,256);ctx.lineTo(0,44);ctx.fill();ctx.beginPath();ctx.moveTo(512,0);ctx.lineTo(468,0);ctx.lineTo(0,212);ctx.lineTo(0,256);ctx.lineTo(44,256);ctx.lineTo(512,44);ctx.fill();ctx.fillStyle='#000';ctx.fillRect(0,0,512,23);ctx.fillRect(0,233,512,23);}
     else if (id==='GB' || id==='AU' || id==='NZ') {ctx.fillStyle=id==='GB'?'#012169':'#012169';ctx.fillRect(0,0,512,256);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(45,0);ctx.lineTo(512,220);ctx.lineTo(512,256);ctx.lineTo(467,256);ctx.lineTo(0,36);ctx.fill();ctx.beginPath();ctx.moveTo(512,0);ctx.lineTo(467,0);ctx.lineTo(0,220);ctx.lineTo(0,256);ctx.lineTo(45,256);ctx.lineTo(512,36);ctx.fill();ctx.fillStyle='#c8102e';ctx.fillRect(0,104,512,48);ctx.fillRect(228,0,56,256);ctx.fillStyle='#fff';ctx.fillRect(0,113,512,30);ctx.fillRect(237,0,38,256);if(id!=='GB'){ctx.fillStyle='#fff';for(const [x,y] of [[350,75],[430,145],[340,200],[465,65]])star(ctx,x,y,8,3);}}
