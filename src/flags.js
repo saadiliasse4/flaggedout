@@ -97,7 +97,16 @@ export function createFlagTexture(THREE, code, index = 0) {
     if (id === 'MA' || id === 'TN' || id === 'TR') {
       ctx.fillStyle=primary;ctx.fillRect(0,0,512,256);ctx.strokeStyle=secondary;ctx.lineWidth=10;
       if(id==='MA'){ctx.fillStyle=secondary;star(ctx,256,128,48,21);}
-      else {ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(256,128,65,0,Math.PI*2);ctx.fill();ctx.fillStyle=primary;ctx.beginPath();ctx.arc(278,120,52,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e30a17';star(ctx,298,128,25,10);}
+      else if(id==='TN') {
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(256,128,67,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=primary;ctx.beginPath();ctx.arc(277,128,47,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(298,128,39,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=primary;star(ctx,307,128,29,13);
+      } else {
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(256,128,67,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=primary;ctx.beginPath();ctx.arc(281,128,50,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#fff';star(ctx,324,128,31,14);
+      }
     } else if (id==='DZ') {ctx.fillStyle='#fff';ctx.fillRect(0,0,256,256);ctx.fillStyle='#006233';ctx.fillRect(256,0,256,256);ctx.fillStyle='#d21034';ctx.beginPath();ctx.arc(256,128,57,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(277,113,47,0,Math.PI*2);ctx.fill();ctx.fillStyle='#d21034';star(ctx,299,128,26,11);}
     else if (id==='EG') {stripes(['#ce1126','#fff','#000']);ctx.fillStyle='#c09300';ctx.beginPath();ctx.arc(256,128,22,0,Math.PI*2);ctx.fill();}
     else if (id==='PK') {ctx.fillStyle='#01411c';ctx.fillRect(0,0,512,256);ctx.fillStyle='#fff';ctx.fillRect(0,0,95,256);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(276,128,63,0,Math.PI*2);ctx.fill();ctx.fillStyle='#01411c';ctx.beginPath();ctx.arc(300,111,51,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';star(ctx,333,112,24,10);}
