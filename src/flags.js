@@ -50,10 +50,16 @@ function star(ctx, x, y, outer, inner, points = 5) {
   ctx.closePath(); ctx.fill();
 }
 
+export function getFlagUrl(code, index = 0) {
+  const entry = countries.find((country) => country[1] === code) || countries[index % countries.length];
+  return `/flags/${entry[1].toLowerCase()}.svg`;
+}
+
 export function createFlagTexture(THREE, code, index = 0) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 256;
+  canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d');
+  ctx.scale(1, 2);
   const entry = countries.find((c) => c[1] === code) || countries[index % countries.length];
   const [name, id, primary, secondary] = entry;
   ctx.fillStyle = primary; ctx.fillRect(0, 0, 512, 256);
@@ -222,7 +228,20 @@ export function createFlagTexture(THREE, code, index = 0) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  return { texture, name };
+  const src = getFlagUrl(id, index);
+  const flagImage = new Image();
+  flagImage.onload = () => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.beginPath();
+    ctx.arc(256, 256, 256, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(flagImage, 0, 0, 512, 512);
+    texture.needsUpdate = true;
+  };
+  flagImage.onerror = () => console.error(`Could not load the ${name} flag from ${src}.`);
+  flagImage.src = src;
+  return { texture, name, src };
 }
 
 export function getCountries() { return countries.map(([name, code]) => ({ name, code })); }

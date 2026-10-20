@@ -18,7 +18,6 @@ export class CountryBall {
     this.eliminationTime = 0;
     this.group = new THREE.Group();
     this.group.position.copy(position);
-    this.group.rotation.y = Math.random() * Math.PI * 2;
     const flag = createFlagTexture(THREE, country.code, index);
     this.texture = flag.texture;
     this.material = new THREE.MeshBasicMaterial({

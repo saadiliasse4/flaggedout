@@ -1,5 +1,4 @@
-import { createFlagTexture } from './flags.js';
-import * as THREE from 'three';
+import { getFlagUrl } from './flags.js';
 
 export function createUI(onAction) {
   const byId = (id) => document.getElementById(id);
@@ -319,8 +318,7 @@ export function createUI(onAction) {
   }
   function showElimination(ball) {
     ui.feed.textContent = ball.name;
-    const flag = createFlagTexture(THREE, ball.code);
-    const image = flag.texture.image.toDataURL();
+    const image = getFlagUrl(ball.code);
     ui.feedFlag.style.backgroundImage = `url(${image})`;
     ui.feedFlag.classList.add('visible');
     const badge = document.createElement('span');
@@ -330,7 +328,6 @@ export function createUI(onAction) {
     badge.title = ball.name;
     badge.style.backgroundImage = `url(${image})`;
     ui.eliminatedFlags.prepend(badge);
-    flag.texture.dispose();
     ui.eliminationAlert.classList.remove('visible');
     requestAnimationFrame(() => ui.eliminationAlert.classList.add('visible'));
     clearTimeout(eliminationTimer);
@@ -341,10 +338,8 @@ export function createUI(onAction) {
     ui.finalEliminations.textContent = String(stats.eliminated);
     ui.finalTime.textContent = formatTime(stats.elapsed);
     byId('winner-cycle').textContent = `CYCLE ${stats.cycle} COMPLETE`;
-    const flag = createFlagTexture(THREE, ball.code);
-    ui.winnerFlag.style.backgroundImage = `url(${flag.texture.image.toDataURL()})`;
+    ui.winnerFlag.style.backgroundImage = `url(${getFlagUrl(ball.code)})`;
     ui.winnerFlag.style.backgroundSize = 'cover';
-    flag.texture.dispose();
     startWinnerConfetti();
   }
   function startWinnerConfetti() {
