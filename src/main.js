@@ -129,7 +129,8 @@ function resize() {
   const width = canvas.clientWidth || window.innerWidth;
   const height = canvas.clientHeight || window.innerHeight;
   const aspect = width / height;
-  const frameSize = aspect < 1 ? 14 : 16;
+  const desktopLandscape = width >= 1024 && aspect >= 1;
+  const frameSize = aspect < 1 ? 14 : desktopLandscape ? THREE.MathUtils.clamp(height / 29.5, 16, 25) : 16;
   const viewHeight = frameSize / Math.min(1, aspect);
   const viewWidth = viewHeight * aspect;
   camera2D.left = -viewWidth / 2;
@@ -142,8 +143,14 @@ function resize() {
 }
 
 function applyDefaultFraming() {
+  const width = canvas.clientWidth || window.innerWidth;
+  const height = canvas.clientHeight || window.innerHeight;
   cameraTarget.set(0, 0, 0);
   camera2D.position.set(0, 24, 0);
+  if (width >= 1024 && width / height >= 1) {
+    cameraTarget.z = 0.5;
+    camera2D.position.z = 0.5;
+  }
   camera2D.up.set(0, 0, -1);
 }
 

@@ -303,6 +303,14 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .winner-confetti.active .winner-confetti-piece { animation: none; opacity: .8; }
 }
 .toast { position: absolute; z-index: 4; top: 90px; left: 50%; max-width: 90vw; padding: 10px 15px; transform: translateX(-50%); border: 1px solid rgba(255,120,100,.4); border-radius: 4px; background: rgba(48,20,24,.94); color: #ffd6cf; font-size: 11px; text-align: center; }
+@media (min-width: 1024px) and (orientation: landscape) {
+  .hud-stats .stat { min-width: 98px; padding: 12px 14px 9px; }
+  .hud-stats .stat span { font-size: 9px; }
+  .hud-stats .stat strong { font-size: 26px; }
+  .game-prompt { top: calc(60px + env(safe-area-inset-top)); gap: 3px; }
+  .game-prompt span { font-size: 9px; }
+  .game-prompt strong { font-size: 22px; }
+}
 @media (max-width: 700px) {
   .topbar, .footer { padding: 14px 17px; }
   .menu-panel { width: 100%; padding: 23px 22px 17px; }
