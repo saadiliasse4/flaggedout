@@ -53,8 +53,6 @@ const gunshotAudio = new Audio('/audio/shot-sound.mp3');
 gunshotAudio.preload = 'auto';
 let gunshotBufferPromise = null;
 let gunshotPlaybackWarningShown = false;
-let backgroundMusicSource = null;
-let backgroundMusicGain = null;
 const defaultBackgroundMusicUrl = '/audio/keep-climbing-the-soundings.mp3';
 let uploadedMusicBlob = null;
 let uploadedMusicUrl = null;
@@ -266,25 +264,6 @@ function stopBackgroundMusic() {
   if (uploadedMusicAudio && !uploadedMusicAudio.paused) uploadedMusicAudio.pause();
 }
 
-function disconnectBackgroundMusicAudio() {
-  backgroundMusicSource?.disconnect();
-  backgroundMusicGain?.disconnect();
-  backgroundMusicSource = null;
-  backgroundMusicGain = null;
-}
-
-function connectBackgroundMusicAudio() {
-  if (!audioContext || !uploadedMusicAudio || backgroundMusicSource || typeof audioContext.createMediaElementSource !== 'function') return;
-  try {
-    backgroundMusicSource = audioContext.createMediaElementSource(uploadedMusicAudio);
-    backgroundMusicGain = audioContext.createGain();
-    backgroundMusicSource.connect(backgroundMusicGain).connect(audioContext.destination);
-  } catch (error) {
-    disconnectBackgroundMusicAudio();
-    console.warn('Background music volume control could not be initialized.', error);
-  }
-}
-
 function unlockGameAudio() {
   try {
     if (ensureAudioContext()) loadGunshotBuffer().catch(reportGunshotPlaybackError);
@@ -309,13 +288,13 @@ function updateBackgroundMusic() {
   const musicFile = ui.getBackgroundMusicFile();
   if (!uploadedMusicAudio || musicFile !== uploadedMusicBlob) {
     stopBackgroundMusic();
-    disconnectBackgroundMusicAudio();
     if (uploadedMusicAudio) uploadedMusicAudio.pause();
     if (uploadedMusicUrl) URL.revokeObjectURL(uploadedMusicUrl);
     uploadedMusicBlob = musicFile;
     uploadedMusicUrl = musicFile ? URL.createObjectURL(musicFile) : null;
     uploadedMusicAudio = new Audio(uploadedMusicUrl || defaultBackgroundMusicUrl);
     uploadedMusicAudio.loop = true;
+    uploadedMusicAudio.autoplay = true;
     uploadedMusicAudio.preload = 'auto';
     uploadedMusicAudio.addEventListener('error', () => {
       if (uploadedMusicPlaybackWarningShown) return;
@@ -330,14 +309,8 @@ function updateBackgroundMusic() {
   }
   if (!uploadedMusicAudio) return;
 
-  connectBackgroundMusicAudio();
   const musicLevel = settings.musicVolume ** 2;
-  if (backgroundMusicGain) {
-    uploadedMusicAudio.volume = 1;
-    backgroundMusicGain.gain.setTargetAtTime(musicLevel, audioContext.currentTime, 0.03);
-  } else {
-    uploadedMusicAudio.volume = musicLevel;
-  }
+  uploadedMusicAudio.volume = musicLevel;
   if (uploadedMusicAudio.paused) {
     uploadedMusicAudio.play().then(() => {
       uploadedMusicPlaybackWarningShown = false;
@@ -808,6 +781,8 @@ async function init() {
         ui.setState(state);
         lastFrame = performance.now();
         updateBackgroundMusic();
+      } else if (!document.hidden && state === 'MENU' && !ui.launch.classList.contains('hidden')) {
+        startLaunchCountdown();
       }
     });
     requestAnimationFrame((time) => { lastFrame = time; animate(time); });
