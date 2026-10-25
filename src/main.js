@@ -72,27 +72,21 @@ const LAUNCH_COUNTDOWN_SECONDS = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
 let launchCountdownInterval = null;
-let launchStartTimeout = null;
+let launchCountdownDeadline = null;
+let lastLaunchCountdownSecond = null;
 
 function clearLaunchCountdown() {
   window.clearInterval(launchCountdownInterval);
-  window.clearTimeout(launchStartTimeout);
   launchCountdownInterval = null;
-  launchStartTimeout = null;
+  launchCountdownDeadline = null;
+  lastLaunchCountdownSecond = null;
 }
 
 function startLaunchCountdown() {
-  clearLaunchCountdown();
-  let remaining = LAUNCH_COUNTDOWN_SECONDS;
-  ui.setLaunchCountdown(remaining);
-  launchCountdownInterval = window.setInterval(() => {
-    remaining--;
-    if (remaining > 0) ui.setLaunchCountdown(remaining);
-  }, 1000);
-  launchStartTimeout = window.setTimeout(() => {
-    clearLaunchCountdown();
-    startBattle();
-  }, LAUNCH_COUNTDOWN_SECONDS * 1000);
+  if (launchCountdownDeadline !== null || state !== 'MENU') return;
+  launchCountdownDeadline = performance.now() + LAUNCH_COUNTDOWN_SECONDS * 1000;
+  lastLaunchCountdownSecond = LAUNCH_COUNTDOWN_SECONDS;
+  ui.setLaunchCountdown(LAUNCH_COUNTDOWN_SECONDS);
 }
 
 function placeSoldierAtArenaCenter() {
@@ -678,6 +672,15 @@ function animate(now) {
   requestAnimationFrame(animate);
   deltaTime = Math.min((now - lastFrame) / 1000, 0.06);
   lastFrame = now;
+  if (state === 'MENU' && launchCountdownDeadline !== null) {
+    const remaining = Math.max(0, (launchCountdownDeadline - now) / 1000);
+    const countdownSecond = Math.ceil(remaining);
+    if (countdownSecond !== lastLaunchCountdownSecond && countdownSecond > 0) {
+      lastLaunchCountdownSecond = countdownSecond;
+      ui.setLaunchCountdown(countdownSecond);
+    }
+    if (remaining <= 0) startBattle();
+  }
   const active = state === 'PLAYING';
   const gameSpeed = ui.getSettings().gameSpeed;
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
