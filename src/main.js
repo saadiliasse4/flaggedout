@@ -105,7 +105,13 @@ function createBackdrop() {
 createBackdrop();
 
 function createRenderer() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    alpha: true,
+    powerPreference: 'low-power',
+    failIfMajorPerformanceCaveat: false
+  });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.32;
@@ -724,12 +730,12 @@ function animate(now) {
 
 async function init() {
   try {
-    try {
-      await ui.loadMusicFile();
-    } catch (error) {
+    ui.loadMusicFile().then(() => {
+      updateBackgroundMusic();
+    }).catch((error) => {
       console.error('Could not restore the saved background music.', error);
       ui.showToast('Saved background music could not be restored. Choose an audio file in settings.');
-    }
+    });
     createRenderer();
     physics = await createPhysics();
     arena = createArena(scene);
@@ -758,8 +764,12 @@ async function init() {
     requestAnimationFrame((time) => { lastFrame = time; animate(time); });
   } catch (error) {
     console.error('Game initialization failed.', error);
-    ui.showToast(`Unable to start the game: ${error.message || 'WebGL or physics initialization failed.'}`);
-    ui.status.textContent = 'INITIALIZATION ERROR';
+    const webglUnavailable = /webgl|context/i.test(error.message || '');
+    const message = webglUnavailable
+      ? 'OBS could not create a WebGL context. Enable Browser Source hardware acceleration in OBS settings, then restart OBS.'
+      : `Unable to start the game: ${error.message || 'Physics initialization failed.'}`;
+    ui.showToast(message);
+    ui.status.textContent = webglUnavailable ? 'WEBGL UNAVAILABLE' : 'INITIALIZATION ERROR';
   }
 }
 
