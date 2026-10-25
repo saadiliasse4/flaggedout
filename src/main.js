@@ -53,6 +53,8 @@ const gunshotAudio = new Audio('/audio/shot-sound.mp3');
 gunshotAudio.preload = 'auto';
 let gunshotBufferPromise = null;
 let gunshotPlaybackWarningShown = false;
+let backgroundMusicSource = null;
+let backgroundMusicGain = null;
 const defaultBackgroundMusicUrl = '/audio/keep-climbing-the-soundings.mp3';
 let uploadedMusicBlob = null;
 let uploadedMusicUrl = null;
@@ -70,7 +72,6 @@ let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
-
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
   soldier.root.rotation.set(0, 0, 0);
@@ -105,13 +106,7 @@ function createBackdrop() {
 createBackdrop();
 
 function createRenderer() {
-  renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: false,
-    alpha: true,
-    powerPreference: 'low-power',
-    failIfMajorPerformanceCaveat: false
-  });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.32;
@@ -246,6 +241,25 @@ function stopBackgroundMusic() {
   if (uploadedMusicAudio && !uploadedMusicAudio.paused) uploadedMusicAudio.pause();
 }
 
+function disconnectBackgroundMusicAudio() {
+  backgroundMusicSource?.disconnect();
+  backgroundMusicGain?.disconnect();
+  backgroundMusicSource = null;
+  backgroundMusicGain = null;
+}
+
+function connectBackgroundMusicAudio() {
+  if (!audioContext || !uploadedMusicAudio || backgroundMusicSource || typeof audioContext.createMediaElementSource !== 'function') return;
+  try {
+    backgroundMusicSource = audioContext.createMediaElementSource(uploadedMusicAudio);
+    backgroundMusicGain = audioContext.createGain();
+    backgroundMusicSource.connect(backgroundMusicGain).connect(audioContext.destination);
+  } catch (error) {
+    disconnectBackgroundMusicAudio();
+    console.warn('Background music volume control could not be initialized.', error);
+  }
+}
+
 function unlockGameAudio() {
   try {
     if (ensureAudioContext()) loadGunshotBuffer().catch(reportGunshotPlaybackError);
@@ -254,29 +268,18 @@ function unlockGameAudio() {
   }
 }
 
-function unlockAudioOnFirstInteraction() {
-  const unlock = () => {
-    document.removeEventListener('pointerdown', unlock);
-    document.removeEventListener('keydown', unlock);
-    unlockGameAudio();
-    updateBackgroundMusic();
-  };
-  document.addEventListener('pointerdown', unlock, { once: true });
-  document.addEventListener('keydown', unlock, { once: true });
-}
-
 function updateBackgroundMusic() {
   const settings = ui.getSettings();
   const musicFile = ui.getBackgroundMusicFile();
   if (!uploadedMusicAudio || musicFile !== uploadedMusicBlob) {
     stopBackgroundMusic();
+    disconnectBackgroundMusicAudio();
     if (uploadedMusicAudio) uploadedMusicAudio.pause();
     if (uploadedMusicUrl) URL.revokeObjectURL(uploadedMusicUrl);
     uploadedMusicBlob = musicFile;
     uploadedMusicUrl = musicFile ? URL.createObjectURL(musicFile) : null;
     uploadedMusicAudio = new Audio(uploadedMusicUrl || defaultBackgroundMusicUrl);
     uploadedMusicAudio.loop = true;
-    uploadedMusicAudio.autoplay = true;
     uploadedMusicAudio.preload = 'auto';
     uploadedMusicAudio.addEventListener('error', () => {
       if (uploadedMusicPlaybackWarningShown) return;
@@ -291,8 +294,14 @@ function updateBackgroundMusic() {
   }
   if (!uploadedMusicAudio) return;
 
+  connectBackgroundMusicAudio();
   const musicLevel = settings.musicVolume ** 2;
-  uploadedMusicAudio.volume = musicLevel;
+  if (backgroundMusicGain) {
+    uploadedMusicAudio.volume = 1;
+    backgroundMusicGain.gain.setTargetAtTime(musicLevel, audioContext.currentTime, 0.03);
+  } else {
+    uploadedMusicAudio.volume = musicLevel;
+  }
   if (uploadedMusicAudio.paused) {
     uploadedMusicAudio.play().then(() => {
       uploadedMusicPlaybackWarningShown = false;
@@ -397,7 +406,7 @@ function startBattle() {
   unlockGameAudio();
   state = 'STARTING';
   nextCycleTimer = 0;
-  ui.setStarted(true);
+  ui.showLaunch(false);
   ui.setState(state);
   resetBattle();
   const settings = ui.getSettings();
@@ -730,12 +739,12 @@ function animate(now) {
 
 async function init() {
   try {
-    ui.loadMusicFile().then(() => {
-      updateBackgroundMusic();
-    }).catch((error) => {
+    try {
+      await ui.loadMusicFile();
+    } catch (error) {
       console.error('Could not restore the saved background music.', error);
       ui.showToast('Saved background music could not be restored. Choose an audio file in settings.');
-    });
+    }
     createRenderer();
     physics = await createPhysics();
     arena = createArena(scene);
@@ -745,9 +754,9 @@ async function init() {
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
-    unlockAudioOnFirstInteraction();
+    ui.setReady();
+    ui.showLaunch(true);
     ui.setState('MENU');
-    startBattle();
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && state === 'PLAYING') {
@@ -764,12 +773,8 @@ async function init() {
     requestAnimationFrame((time) => { lastFrame = time; animate(time); });
   } catch (error) {
     console.error('Game initialization failed.', error);
-    const webglUnavailable = /webgl|context/i.test(error.message || '');
-    const message = webglUnavailable
-      ? 'OBS could not create a WebGL context. Enable Browser Source hardware acceleration in OBS settings, then restart OBS.'
-      : `Unable to start the game: ${error.message || 'Physics initialization failed.'}`;
-    ui.showToast(message);
-    ui.status.textContent = webglUnavailable ? 'WEBGL UNAVAILABLE' : 'INITIALIZATION ERROR';
+    ui.showToast(`Unable to start the game: ${error.message || 'WebGL or physics initialization failed.'}`);
+    ui.status.textContent = 'INITIALIZATION ERROR';
   }
 }
 
