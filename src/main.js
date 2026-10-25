@@ -70,8 +70,33 @@ let victoryTime = 0;
 let nextCycleTimer = 0;
 let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
+const LAUNCH_COUNTDOWN_SECONDS = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
+let launchCountdownInterval = null;
+let launchStartTimeout = null;
+
+function clearLaunchCountdown() {
+  window.clearInterval(launchCountdownInterval);
+  window.clearTimeout(launchStartTimeout);
+  launchCountdownInterval = null;
+  launchStartTimeout = null;
+}
+
+function startLaunchCountdown() {
+  clearLaunchCountdown();
+  let remaining = LAUNCH_COUNTDOWN_SECONDS;
+  ui.setLaunchCountdown(remaining);
+  launchCountdownInterval = window.setInterval(() => {
+    remaining--;
+    if (remaining > 0) ui.setLaunchCountdown(remaining);
+  }, 1000);
+  launchStartTimeout = window.setTimeout(() => {
+    clearLaunchCountdown();
+    startBattle();
+  }, LAUNCH_COUNTDOWN_SECONDS * 1000);
+}
+
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
   soldier.root.rotation.set(0, 0, 0);
@@ -268,6 +293,17 @@ function unlockGameAudio() {
   }
 }
 
+function unlockAudioOnFirstInteraction() {
+  const unlock = () => {
+    document.removeEventListener('pointerdown', unlock);
+    document.removeEventListener('keydown', unlock);
+    unlockGameAudio();
+    updateBackgroundMusic();
+  };
+  document.addEventListener('pointerdown', unlock, { once: true });
+  document.addEventListener('keydown', unlock, { once: true });
+}
+
 function updateBackgroundMusic() {
   const settings = ui.getSettings();
   const musicFile = ui.getBackgroundMusicFile();
@@ -403,6 +439,8 @@ function resolveOpeningShot(bullet) {
 }
 
 function startBattle() {
+  clearLaunchCountdown();
+  ui.setLaunchCountdown(null);
   unlockGameAudio();
   state = 'STARTING';
   nextCycleTimer = 0;
@@ -754,8 +792,10 @@ async function init() {
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
+    unlockAudioOnFirstInteraction();
     ui.setReady();
     ui.showLaunch(true);
+    startLaunchCountdown();
     ui.setState('MENU');
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {

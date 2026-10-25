@@ -369,6 +369,9 @@ export function createUI(onAction) {
   return {
     ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
     setReady() { byId('play-button').disabled = false; },
+    setLaunchCountdown(seconds) {
+      byId('play-button').querySelector('span').textContent = seconds === null ? 'PLAY NOW' : `PLAY NOW · ${seconds}`;
+    },
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },
