@@ -6,7 +6,7 @@ export function createUI(onAction) {
   const musicDatabaseName = 'flaggedout.audio.v1';
   const ui = {
     app: byId('app'),
-    launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
+    settingsBackdrop: byId('settings-backdrop'),
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), voiceVolume: byId('voice-volume-input'), speed: byId('speed-input'), quality: byId('quality-input'),
@@ -255,11 +255,6 @@ export function createUI(onAction) {
     if (open) byId('close-settings-button').focus();
     else ui.gear.focus();
   }
-  function showLaunch(open) {
-    ui.launch.classList.toggle('hidden', !open);
-    ui.launch.setAttribute('aria-hidden', String(!open));
-    ui.app.classList.toggle('started', !open);
-  }
   function setState(state) {
     ui.victoryPanel.classList.toggle('hidden', state !== 'VICTORY');
     if (state !== 'VICTORY') ui.winnerConfetti.classList.remove('active');
@@ -366,10 +361,8 @@ export function createUI(onAction) {
   updateSettingLabels();
 
   return {
-    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
-    setLaunchCountdown(seconds) {
-      byId('launch-countdown').textContent = seconds === null ? 'STARTING...' : `STARTING IN ${seconds}`;
-    },
+    ...ui, showToast, showSettings, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
+    setStarted(started) { ui.app.classList.toggle('started', started); },
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },

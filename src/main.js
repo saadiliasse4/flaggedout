@@ -68,42 +68,8 @@ let victoryTime = 0;
 let nextCycleTimer = 0;
 let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
-const LAUNCH_COUNTDOWN_SECONDS = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
-let launchCountdownInterval = null;
-let launchStartTimeout = null;
-let launchCountdownDeadline = null;
-let lastLaunchCountdownSecond = null;
-
-function clearLaunchCountdown() {
-  window.clearInterval(launchCountdownInterval);
-  window.clearTimeout(launchStartTimeout);
-  launchCountdownInterval = null;
-  launchStartTimeout = null;
-  launchCountdownDeadline = null;
-  lastLaunchCountdownSecond = null;
-}
-
-function updateLaunchCountdown(now = performance.now()) {
-  if (state !== 'MENU' || launchCountdownDeadline === null) return;
-  const remaining = Math.max(0, (launchCountdownDeadline - now) / 1000);
-  const countdownSecond = Math.ceil(remaining);
-  if (countdownSecond !== lastLaunchCountdownSecond && countdownSecond > 0) {
-    lastLaunchCountdownSecond = countdownSecond;
-    ui.setLaunchCountdown(countdownSecond);
-  }
-  if (remaining <= 0) startBattle();
-}
-
-function startLaunchCountdown() {
-  if (launchCountdownDeadline !== null || state !== 'MENU') return;
-  launchCountdownDeadline = performance.now() + LAUNCH_COUNTDOWN_SECONDS * 1000;
-  lastLaunchCountdownSecond = LAUNCH_COUNTDOWN_SECONDS;
-  ui.setLaunchCountdown(LAUNCH_COUNTDOWN_SECONDS);
-  launchCountdownInterval = window.setInterval(() => updateLaunchCountdown(), 200);
-  launchStartTimeout = window.setTimeout(() => updateLaunchCountdown(), LAUNCH_COUNTDOWN_SECONDS * 1000);
-}
 
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
@@ -422,12 +388,10 @@ function resolveOpeningShot(bullet) {
 }
 
 function startBattle() {
-  clearLaunchCountdown();
-  ui.setLaunchCountdown(null);
   unlockGameAudio();
   state = 'STARTING';
   nextCycleTimer = 0;
-  ui.showLaunch(false);
+  ui.setStarted(true);
   ui.setState(state);
   resetBattle();
   const settings = ui.getSettings();
@@ -688,7 +652,6 @@ function animate(now) {
   requestAnimationFrame(animate);
   deltaTime = Math.min((now - lastFrame) / 1000, 0.06);
   lastFrame = now;
-  updateLaunchCountdown(now);
   const active = state === 'PLAYING';
   const gameSpeed = ui.getSettings().gameSpeed;
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
@@ -777,9 +740,8 @@ async function init() {
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
     unlockAudioOnFirstInteraction();
-    ui.showLaunch(true);
-    startLaunchCountdown();
     ui.setState('MENU');
+    startBattle();
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && state === 'PLAYING') {
@@ -791,8 +753,6 @@ async function init() {
         ui.setState(state);
         lastFrame = performance.now();
         updateBackgroundMusic();
-      } else if (!document.hidden && state === 'MENU' && !ui.launch.classList.contains('hidden')) {
-        startLaunchCountdown();
       }
     });
     requestAnimationFrame((time) => { lastFrame = time; animate(time); });
