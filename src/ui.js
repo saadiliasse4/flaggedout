@@ -148,7 +148,6 @@ export function createUI(onAction) {
     ui.removeMusicFile.classList.toggle('hidden', !backgroundMusicFile);
   }
 
-  byId('play-button').addEventListener('click', () => onAction('start'));
   ui.gear.addEventListener('click', () => showSettings(true));
   byId('close-settings-button').addEventListener('click', () => showSettings(false));
   ui.settingsBackdrop.addEventListener('click', (event) => {
@@ -368,9 +367,8 @@ export function createUI(onAction) {
 
   return {
     ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
-    setReady() { byId('play-button').disabled = false; },
     setLaunchCountdown(seconds) {
-      byId('play-button').querySelector('span').textContent = seconds === null ? 'PLAY NOW' : `PLAY NOW · ${seconds}`;
+      byId('launch-countdown').textContent = seconds === null ? 'STARTING...' : `STARTING IN ${seconds}`;
     },
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },

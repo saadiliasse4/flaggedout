@@ -769,7 +769,6 @@ async function init() {
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
     unlockAudioOnFirstInteraction();
-    ui.setReady();
     ui.showLaunch(true);
     startLaunchCountdown();
     ui.setState('MENU');
