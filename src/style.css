@@ -27,12 +27,38 @@ button { color: inherit; }
   height: 100vh;
   height: 100dvh;
   background-image:
-    radial-gradient(ellipse at 0% 32%, rgba(17, 105, 218, .4), transparent 36%),
-    radial-gradient(ellipse at 100% 39%, rgba(186, 49, 72, .32), transparent 35%),
+    radial-gradient(ellipse at 0% 38%, rgba(27, 151, 255, .32), transparent 36%),
+    radial-gradient(ellipse at 100% 42%, rgba(160, 65, 255, .3), transparent 35%),
     radial-gradient(ellipse at 52% 58%, rgba(18, 37, 73, .7), transparent 51%),
     radial-gradient(ellipse at 50% 48%, rgba(66, 112, 166, .12), transparent 65%),
-    repeating-linear-gradient(116deg, transparent 0 50px, rgba(143, 194, 230, .022) 51px, transparent 52px 100px),
     linear-gradient(180deg, #101a2a, #090f1b 62%, #111521);
+}
+.arena-backdrop { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.arena-backdrop::before {
+  position: absolute;
+  inset: -18%;
+  background-image:
+    radial-gradient(ellipse at center, transparent 0 39%, rgba(99,232,255,.16) 39.05% 39.13%, transparent 39.2% 46%, rgba(174,83,255,.13) 46.08% 46.16%, transparent 46.25% 54%, rgba(99,232,255,.07) 54.08% 54.14%, transparent 54.25%),
+    repeating-linear-gradient(0deg, transparent 0 53px, rgba(114,190,228,.045) 54px, transparent 55px 108px),
+    repeating-linear-gradient(90deg, transparent 0 53px, rgba(114,190,228,.045) 54px, transparent 55px 108px);
+  content: '';
+  opacity: .72;
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 39%, #000 63%);
+  mask-image: radial-gradient(ellipse at center, transparent 0 39%, #000 63%);
+}
+.arena-backdrop::after {
+  position: absolute;
+  inset: -8%;
+  background:
+    radial-gradient(ellipse at 4% 48%, rgba(39,177,255,.2), transparent 30%),
+    radial-gradient(ellipse at 96% 42%, rgba(176,67,255,.2), transparent 31%);
+  content: '';
+  filter: blur(14px);
+  animation: backdrop-breathe 10s ease-in-out infinite alternate;
+}
+@keyframes backdrop-breathe {
+  from { opacity: .55; transform: scale(.98); }
+  to { opacity: 1; transform: scale(1.02); }
 }
 #app::before {
   position: absolute;
@@ -81,6 +107,9 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
 .interface-screen.active { visibility: visible; opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
 .game-screen { display: block; padding: 0; transform: none; }
 .game-screen.active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .arena-backdrop::after { animation: none; }
+}
 .launch-overlay { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(4,9,16,.16); backdrop-filter: blur(2px); opacity: 1; transition: opacity .3s ease, visibility .3s; }
 .launch-overlay.hidden { visibility: hidden; opacity: 0; pointer-events: none; }
 .launch-card { width: min(360px, 100%); padding: 27px 28px 25px; border-radius: 8px; text-align: center; animation: launch-in .4s ease both; }
