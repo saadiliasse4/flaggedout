@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const ARENA_RADIUS = 5.95;
+const ARENA_SURFACE_COLOR = 0x101b32;
 const SHADOW_ROTATION_SPEED = 0.32;
 const BORDER_ROTATION_SPEED = (Math.PI * 2) / 9;
 
@@ -94,10 +95,7 @@ export function createArena(scene) {
   const surface = new THREE.Mesh(
     new THREE.CircleGeometry(ARENA_RADIUS, 160),
     new THREE.MeshBasicMaterial({
-      color: 0x315477,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
+      color: ARENA_SURFACE_COLOR,
       fog: false
     })
   );
@@ -169,11 +167,7 @@ export function createArena(scene) {
 
   const solidSurface = new THREE.Mesh(
     new THREE.CylinderGeometry(5.98, 5.98, 0.035, 128),
-    new THREE.MeshStandardMaterial({
-      color: 0x111b2a,
-      metalness: 0.08,
-      roughness: 0.82
-    })
+    new THREE.MeshBasicMaterial({ color: ARENA_SURFACE_COLOR, fog: false })
   );
   solidSurface.position.y = -0.035;
   solidSurface.receiveShadow = true;
