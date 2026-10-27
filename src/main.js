@@ -39,7 +39,6 @@ let openingShotsFired = 0;
 let appearanceShotsRemaining = 0;
 const appearanceTargets = new Set();
 let shotTimer = 4;
-let lastCountdownSecond = null;
 let soldierHideTimer = 0;
 let aimTarget = null;
 let aimTimer = 0;
@@ -252,11 +251,6 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06) {
   }
 }
 
-function playCountdownTick(second) {
-  const pitch = second === 1 ? 1040 : 780;
-  playTone(pitch, 0.055, 'square', 0.055);
-}
-
 function playGoJingle() {
   [392, 587.33, 880].forEach((frequency, index) => {
     setTimeout(() => playTone(frequency, index === 2 ? 0.24 : 0.13, 'triangle', 0.04), index * 85);
@@ -413,7 +407,6 @@ function startBattle() {
   const cycleNumber = completedCycles + 1;
   ui.updateCycle(cycleNumber);
   shotTimer = ui.getSettings().interval; soldierHideTimer = 0;
-  lastCountdownSecond = Math.ceil(shotTimer);
   aimTarget = null; aimTimer = 0; victoryStarted = false;
   ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
   ui.feed.textContent = 'Soldier is tracking targets';
@@ -423,7 +416,6 @@ function startBattle() {
   ui.setState(state);
   updateBackgroundMusic();
   playTone(440, 0.12);
-  playCountdownTick(lastCountdownSecond);
 }
 
 function syncCountryCount(count) {
@@ -520,7 +512,6 @@ function fireAtTarget() {
         appearanceTargets.add(aimTarget);
         aimTimer = OPENING_SHOT_AIM_DURATION;
         shotTimer = OPENING_SHOT_INTERVAL;
-        lastCountdownSecond = Math.ceil(shotTimer);
         soldier.aimAt(aimTarget.group.position);
         return;
       }
@@ -530,7 +521,6 @@ function fireAtTarget() {
     soldier.hide();
     appearanceShotsRemaining = 0;
     shotTimer = ui.getSettings().interval;
-    lastCountdownSecond = Math.ceil(shotTimer);
     return;
   }
   soldier.aimAt(aimTarget.group.position);
@@ -563,7 +553,6 @@ function fireAtTarget() {
   ui.feed.textContent = `Firing on ${aimTarget.name}`;
   playGunshot();
   shotTimer = continueOpeningShots || continueAppearance ? OPENING_SHOT_INTERVAL : ui.getSettings().interval;
-  lastCountdownSecond = Math.ceil(shotTimer);
   soldierHideTimer = continueOpeningShots || continueAppearance ? 0 : 0.48;
   ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
   if (continueAppearance) {
@@ -649,11 +638,6 @@ function animate(now) {
     shotTimer -= simulationDelta;
     if (!aimTarget) {
       ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
-      const countdownSecond = Math.ceil(Math.max(0, shotTimer));
-      if (countdownSecond < lastCountdownSecond && countdownSecond > 0) {
-        lastCountdownSecond = countdownSecond;
-        playCountdownTick(countdownSecond);
-      }
     }
     if (aimTarget) {
       aimTimer -= simulationDelta;
@@ -690,7 +674,6 @@ function animate(now) {
     if (countdownSecond !== lastNextCycleSecond) {
       lastNextCycleSecond = countdownSecond;
       ui.updateNextCycleCountdown(countdownSecond);
-      if (countdownSecond > 0) playCountdownTick(countdownSecond);
     }
     if (nextCycleTimer <= 0) {
       playTone(880, 0.14, 'sine', 0.045);
