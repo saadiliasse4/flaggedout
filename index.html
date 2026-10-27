@@ -68,11 +68,11 @@
                 <label class="setting"><span>OPENING SHOTS <b id="opening-shots-value">1</b></span><input id="opening-shots-input" type="range" min="1" max="60" step="1" value="1" /></label>
                 <label class="setting"><span>SHOTS PER APPEARANCE <b id="appearance-shots-value">1</b></span><input id="appearance-shots-input" type="range" min="1" max="3" step="1" value="1" /></label>
                 <label class="setting"><span>HIT PROBABILITY <b id="accuracy-value">75%</b></span><input id="accuracy-input" type="range" min="25" max="100" step="5" value="75" /></label>
-                <label class="setting"><span>TIMER &amp; EFFECT VOLUME <b id="volume-value">80%</b></span><input id="volume-input" type="range" min="0" max="100" step="5" value="80" /></label>
-                <label class="setting"><span>SHOT VOLUME <b id="shot-volume-value">80%</b></span><input id="shot-volume-input" type="range" min="0" max="100" step="5" value="80" /></label>
+                <label class="setting"><span>TIMER &amp; EFFECT VOLUME <b id="volume-value">60%</b></span><input id="volume-input" type="range" min="0" max="100" step="5" value="60" /></label>
+                <label class="setting"><span>SHOT VOLUME <b id="shot-volume-value">45%</b></span><input id="shot-volume-input" type="range" min="0" max="100" step="5" value="45" /></label>
                 <label class="setting"><span>VOICE VOLUME <b id="voice-volume-value">80%</b></span><input id="voice-volume-input" type="range" min="0" max="100" step="5" value="80" /></label>
                 <label class="setting music-toggle-setting"><span>BACKGROUND MUSIC <b id="music-enabled-value">ON</b></span><input id="music-enabled-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
-                <label class="setting"><span>MUSIC VOLUME <b id="music-volume-value">60%</b></span><input id="music-volume-input" type="range" min="0" max="100" step="5" value="60" /></label>
+                <label class="setting"><span>MUSIC VOLUME <b id="music-volume-value">35%</b></span><input id="music-volume-input" type="range" min="0" max="100" step="5" value="35" /></label>
                 <div class="setting music-upload-setting">
                   <span>BACKGROUND MUSIC FILE</span>
                   <div class="music-file-controls">
@@ -83,17 +83,6 @@
                   <span class="music-file-name" id="music-file-name">No music uploaded</span>
                 </div>
                 <label class="setting"><span>GAME SPEED <b id="speed-value">1.0×</b></span><input id="speed-input" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
-                <div class="setting quality-setting">
-                  <span>GRAPHICS QUALITY</span>
-                  <div class="quality-options" role="group" aria-label="Graphics quality">
-                    <button class="quality-option" type="button" data-quality="low" aria-pressed="false">LOW</button>
-                    <button class="quality-option selected" type="button" data-quality="medium" aria-pressed="true">MEDIUM</button>
-                    <button class="quality-option" type="button" data-quality="high" aria-pressed="false">HIGH</button>
-                  </div>
-                  <select id="quality-input" class="visually-hidden" tabindex="-1" aria-hidden="true">
-                    <option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option>
-                  </select>
-                </div>
               </div>
               <div class="settings-footer">
                 <button class="secondary-button sound-toggle" id="sound-button" aria-pressed="true"><span class="sound-icon">♫</span><span>SOUND ON</span></button>

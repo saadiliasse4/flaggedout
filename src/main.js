@@ -45,7 +45,6 @@ let lastCountdownSecond = null;
 let soldierHideTimer = 0;
 let aimTarget = null;
 let aimTimer = 0;
-let quality = 'medium';
 let audioContext = null;
 let effectsGainNode = null;
 let gunshotGainNode = null;
@@ -72,6 +71,9 @@ let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
+const HIGH_QUALITY_RENDER_WIDTH = 1080;
+const HIGH_QUALITY_RENDER_HEIGHT = 1920;
+const MOBILE_ARENA_FRAME_WIDTH = 13.2;
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
   soldier.root.rotation.set(0, 0, 0);
@@ -110,27 +112,33 @@ function createRenderer() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.32;
-  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  setQuality(ui.getSettings().quality);
+  setMaximumRenderQuality();
   resize();
 }
 
-function setQuality(next) {
-  quality = next;
+function setMaximumRenderQuality() {
   if (!renderer) return;
-  const pixelCap = quality === 'high' ? 1.75 : quality === 'low' ? 1 : 1.35;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelCap));
-  renderer.shadowMap.enabled = quality !== 'low';
+  const width = canvas.clientWidth || window.innerWidth;
+  const height = canvas.clientHeight || window.innerHeight;
+  const aspect = width / height;
+  const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
+  const devicePixelRatio = window.devicePixelRatio || 1;
+  const pixelRatio = isVerticalFullHdViewport
+    ? Math.max(devicePixelRatio, HIGH_QUALITY_RENDER_WIDTH / width, HIGH_QUALITY_RENDER_HEIGHT / height)
+    : devicePixelRatio;
+  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  renderer.shadowMap.enabled = true;
 }
 
 function resize() {
   if (!renderer) return;
   const width = canvas.clientWidth || window.innerWidth;
   const height = canvas.clientHeight || window.innerHeight;
+  setMaximumRenderQuality();
   const aspect = width / height;
   const desktopLandscape = width >= 1024 && aspect >= 1;
-  const frameSize = aspect < 1 ? 14 : desktopLandscape ? THREE.MathUtils.clamp(height / 29.5, 16, 25) : 16;
+  const frameSize = aspect < 1 ? MOBILE_ARENA_FRAME_WIDTH : desktopLandscape ? THREE.MathUtils.clamp(height / 29.5, 16, 25) : 16;
   const viewHeight = frameSize / Math.min(1, aspect);
   const viewWidth = viewHeight * aspect;
   camera2D.left = -viewWidth / 2;
@@ -410,7 +418,6 @@ function startBattle() {
   ui.setState(state);
   resetBattle();
   const settings = ui.getSettings();
-  if (settings.quality !== quality) setQuality(settings.quality);
   openingShotsRemaining = settings.openingShots;
   openingShotsFired = 0;
   openingShotsSummaryPending = settings.openingShots > 0;
@@ -504,8 +511,6 @@ function handleAction(action) {
     const settings = ui.getSettings();
     if ((!soundEnabled || settings.voiceVolume <= 0) && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     updateAudioVolumes();
-    const requestedQuality = settings.quality;
-    if (requestedQuality !== quality) setQuality(requestedQuality);
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
     updateBackgroundMusic();
   }

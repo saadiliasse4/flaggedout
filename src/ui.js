@@ -9,7 +9,7 @@ export function createUI(onAction) {
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
-    volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), voiceVolume: byId('voice-volume-input'), speed: byId('speed-input'), quality: byId('quality-input'),
+    volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), voiceVolume: byId('voice-volume-input'), speed: byId('speed-input'),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
     musicFile: byId('music-file-input'), musicFileName: byId('music-file-name'), removeMusicFile: byId('remove-music-file'),
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
@@ -34,10 +34,6 @@ export function createUI(onAction) {
         openingShots: ui.openingShots,
         appearanceShots: ui.appearanceShots,
         accuracy: ui.accuracy,
-        volume: ui.volume,
-        shotVolume: ui.shotVolume,
-        voiceVolume: ui.voiceVolume,
-        musicVolume: ui.musicVolume,
         gameSpeed: ui.speed
       };
       for (const [key, input] of Object.entries(inputs)) {
@@ -46,8 +42,21 @@ export function createUI(onAction) {
           input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
         }
       }
+      if (savedSettings.audioProfile === 2) {
+        const audioInputs = {
+          volume: ui.volume,
+          shotVolume: ui.shotVolume,
+          voiceVolume: ui.voiceVolume,
+          musicVolume: ui.musicVolume
+        };
+        for (const [key, input] of Object.entries(audioInputs)) {
+          const value = savedSettings[key];
+          if (typeof value === 'number' && Number.isFinite(value)) {
+            input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
+          }
+        }
+      }
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
-      if (['low', 'medium', 'high'].includes(savedSettings.quality)) ui.quality.value = savedSettings.quality;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
     }
   } catch (error) {
@@ -68,7 +77,7 @@ export function createUI(onAction) {
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
-        quality: ui.quality.value,
+        audioProfile: 2,
         soundEnabled
       }));
     } catch (error) {
@@ -155,26 +164,11 @@ export function createUI(onAction) {
     if (event.target === ui.settingsBackdrop) showSettings(false);
   });
   ui.sound.addEventListener('click', () => onAction('sound'));
-  const qualityButtons = [...document.querySelectorAll('.quality-setting .quality-option')];
-  for (const button of qualityButtons) {
-    const selected = button.dataset.quality === ui.quality.value;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', String(selected));
-    button.addEventListener('click', () => {
-      ui.quality.value = button.dataset.quality;
-      for (const option of qualityButtons) {
-        const isSelected = option === button;
-        option.classList.toggle('selected', isSelected);
-        option.setAttribute('aria-pressed', String(isSelected));
-      }
-      ui.quality.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-  }
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !ui.settingsBackdrop.classList.contains('hidden')) showSettings(false);
   });
 
-  const settingsInputs = [ui.count, ui.interval, ui.openingShots, ui.appearanceShots, ui.accuracy, ui.volume, ui.shotVolume, ui.voiceVolume, ui.musicVolume, ui.speed, ui.quality];
+  const settingsInputs = [ui.count, ui.interval, ui.openingShots, ui.appearanceShots, ui.accuracy, ui.volume, ui.shotVolume, ui.voiceVolume, ui.musicVolume, ui.speed];
   for (const input of settingsInputs) input.addEventListener('input', () => {
     updateSettingLabels();
     saveSettings();
@@ -216,17 +210,6 @@ export function createUI(onAction) {
       showToast(error.message || 'The audio file could not be removed.');
     }
   });
-  ui.quality.addEventListener('change', () => {
-    updateSettingLabels();
-    for (const button of qualityButtons) {
-      const selected = button.dataset.quality === ui.quality.value;
-      button.classList.toggle('selected', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    }
-    saveSettings();
-    onAction('settings-change');
-  });
-
   let toastTimer;
   let eliminationTimer;
   let goImpactTimer;
@@ -384,8 +367,7 @@ export function createUI(onAction) {
         voiceVolume: Number(ui.voiceVolume.value) / 100,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value) / 100,
-        gameSpeed: Number(ui.speed.value),
-        quality: ui.quality.value
+        gameSpeed: Number(ui.speed.value)
       };
     },
     toggleSound(enabled) {
