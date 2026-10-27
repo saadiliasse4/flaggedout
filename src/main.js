@@ -61,16 +61,6 @@ let uploadedMusicUrl = null;
 let uploadedMusicAudio = null;
 let uploadedMusicPlaybackWarningShown = false;
 let speechUnavailableWarningShown = false;
-let speechUnsupportedToastShown = false;
-let speechEngine = null;
-let speechVoices = [];
-let speechQueue = [];
-let currentSpeechUtterance = null;
-let speechVoiceWaitTimer = null;
-let speechWatchdogTimer = null;
-let speechInitialized = false;
-let speechDefaultVoiceFallbackReady = false;
-let speechNoVoicesWarningShown = false;
 let lastFrame = performance.now();
 let cameraTarget = new THREE.Vector3(0, 0.35, 0);
 let shake = 0;
@@ -373,170 +363,34 @@ function reportGunshotPlaybackError(error) {
   ui.showToast('Gunshot audio could not be loaded. Check the audio file and browser settings.');
 }
 
-function updateSpeechVoices() {
-  try {
-    const voices = speechEngine.getVoices();
-    speechVoices = Array.isArray(voices) ? voices : [];
-  } catch (error) {
-    speechVoices = [];
-    console.warn('[TTS] Could not retrieve available speech voices.', error);
-    return;
-  }
-
-  const englishVoices = speechVoices.filter((voice) =>
-    typeof voice.lang === 'string' && voice.lang.toLowerCase().startsWith('en')
-  );
-  console.info('[TTS] Voice list updated.', {
-    totalVoices: speechVoices.length,
-    englishVoices: englishVoices.map((voice) => `${voice.name} (${voice.lang})`)
-  });
-  if (speechVoices.length > 0) speechNoVoicesWarningShown = false;
-
-  if (speechVoices.length > 0 && speechVoiceWaitTimer !== null) {
-    clearTimeout(speechVoiceWaitTimer);
-    speechVoiceWaitTimer = null;
-    pumpSpeechQueue();
-  }
-}
-
-function initializeSpeechSynthesis() {
-  if (speechInitialized) return Boolean(speechEngine);
-  speechInitialized = true;
-
+function speakAnnouncement(text) {
+  if (!soundEnabled || ui.getSettings().voiceVolume <= 0) return;
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
     if (!speechUnavailableWarningShown) {
       speechUnavailableWarningShown = true;
-      console.warn('[TTS] Speech synthesis is not supported by this browser.');
-    }
-    return false;
-  }
-
-  speechEngine = window.speechSynthesis;
-  if (typeof speechEngine.addEventListener === 'function') {
-    speechEngine.addEventListener('voiceschanged', updateSpeechVoices);
-  } else {
-    speechEngine.onvoiceschanged = updateSpeechVoices;
-  }
-  updateSpeechVoices();
-  return true;
-}
-
-function selectSpeechVoice() {
-  const englishVoices = speechVoices.filter((voice) =>
-    typeof voice.lang === 'string' && voice.lang.toLowerCase().startsWith('en')
-  );
-  const preferredVoice = englishVoices.find((voice) =>
-    /\b(female|woman|samantha|victoria|karen|zira|aria|jenny|susan|sara|sally|serena|ava|allison|joanna|kendra|kimberly|salli|tessa|moira|fiona)\b/i.test(voice.name)
-  );
-  const voice = preferredVoice || englishVoices[0] || speechVoices[0] || null;
-  if (voice && !englishVoices.includes(voice)) {
-    console.warn('[TTS] No English voice is available; falling back to another installed voice.', {
-      name: voice.name,
-      lang: voice.lang
-    });
-  }
-  return voice;
-}
-
-function finishSpeech(utterance, error = null) {
-  if (currentSpeechUtterance !== utterance) return;
-  currentSpeechUtterance = null;
-  if (speechWatchdogTimer !== null) {
-    clearTimeout(speechWatchdogTimer);
-    speechWatchdogTimer = null;
-  }
-  if (error && error !== 'canceled' && error !== 'interrupted') {
-    console.warn('[TTS] Speech announcement failed.', error);
-  }
-  setTimeout(pumpSpeechQueue, 0);
-}
-
-function pumpSpeechQueue() {
-  if (!speechEngine || currentSpeechUtterance || speechQueue.length === 0) return;
-  if (speechVoices.length === 0 && !speechDefaultVoiceFallbackReady) {
-    if (!speechNoVoicesWarningShown) {
-      speechNoVoicesWarningShown = true;
-      console.warn('[TTS] No voices are currently available; waiting for voiceschanged.');
-    }
-    if (speechVoiceWaitTimer === null) {
-      speechVoiceWaitTimer = setTimeout(() => {
-        speechVoiceWaitTimer = null;
-        if (speechVoices.length === 0) {
-          speechDefaultVoiceFallbackReady = true;
-          console.warn('[TTS] No voices became available; attempting the browser default voice.');
-          pumpSpeechQueue();
-        }
-      }, 2000);
-    }
-    return;
-  }
-
-  const { text, volume } = speechQueue.shift();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voice = selectSpeechVoice();
-  utterance.voice = voice;
-  utterance.lang = voice?.lang || 'en-US';
-  utterance.rate = 0.95;
-  utterance.pitch = 1.08;
-  utterance.volume = volume;
-  utterance.onend = () => finishSpeech(utterance);
-  utterance.onerror = (event) => finishSpeech(utterance, event.error);
-  currentSpeechUtterance = utterance;
-
-  const wordCount = text.trim().split(/\s+/).length;
-  speechWatchdogTimer = setTimeout(() => {
-    if (currentSpeechUtterance !== utterance) return;
-    console.warn('[TTS] Speech engine timed out; resetting it before the next announcement.');
-    currentSpeechUtterance = null;
-    speechWatchdogTimer = null;
-    try {
-      speechEngine.cancel();
-    } catch (error) {
-      console.warn('[TTS] Could not reset the speech engine after a timeout.', error);
-    }
-    setTimeout(pumpSpeechQueue, 250);
-  }, Math.min(45000, 10000 + wordCount * 1500));
-
-  try {
-    speechEngine.speak(utterance);
-    console.info('[TTS] Announcement queued.', { text, voice: voice?.name || 'browser default' });
-  } catch (error) {
-    finishSpeech(utterance, error);
-  }
-}
-
-function cancelSpeechAnnouncements() {
-  speechQueue = [];
-  if (speechVoiceWaitTimer !== null) {
-    clearTimeout(speechVoiceWaitTimer);
-    speechVoiceWaitTimer = null;
-  }
-  if (speechWatchdogTimer !== null) {
-    clearTimeout(speechWatchdogTimer);
-    speechWatchdogTimer = null;
-  }
-  currentSpeechUtterance = null;
-  if (speechEngine) {
-    try {
-      speechEngine.cancel();
-    } catch (error) {
-      console.warn('[TTS] Could not cancel speech announcements.', error);
-    }
-  }
-}
-
-function speakAnnouncement(text) {
-  if (!soundEnabled || ui.getSettings().voiceVolume <= 0) return;
-  if (!initializeSpeechSynthesis()) {
-    if (!speechUnsupportedToastShown) {
-      speechUnsupportedToastShown = true;
+      console.warn('Speech announcements are not supported by this browser.');
       ui.showToast('This browser does not support voice announcements.');
     }
     return;
   }
 
-  speechQueue.push({ text, volume: ui.getSettings().voiceVolume });
-  pumpSpeechQueue();
+  const synthesis = window.speechSynthesis;
+  const utterance = new SpeechSynthesisUtterance(text);
+  const englishVoices = synthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith('en'));
+  const femaleVoice = englishVoices.find((voice) =>
+    /\b(female|woman|samantha|victoria|karen|zira|aria|jenny|susan|sara|sally|serena|ava|allison|joanna|kendra|kimberly|salli|tessa|moira|fiona)\b/i.test(voice.name)
+  );
+  utterance.voice = femaleVoice || englishVoices[0] || null;
+  utterance.lang = utterance.voice?.lang || 'en-US';
+  utterance.rate = 0.95;
+  utterance.pitch = 1.08;
+  utterance.volume = ui.getSettings().voiceVolume;
+  utterance.onerror = (event) => {
+    if (event.error !== 'canceled' && event.error !== 'interrupted') {
+      console.warn('Voice announcement could not be played.', event.error);
+    }
+  };
+  synthesis.speak(utterance);
 }
 
 function resolveOpeningShot(bullet) {
@@ -639,7 +493,7 @@ function handleAction(action) {
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);
-    if (!soundEnabled) cancelSpeechAnnouncements();
+    if (!soundEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     updateAudioVolumes();
     updateBackgroundMusic();
     if (soundEnabled) {
@@ -648,7 +502,7 @@ function handleAction(action) {
     }
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
-    if ((!soundEnabled || settings.voiceVolume <= 0) && speechEngine) cancelSpeechAnnouncements();
+    if ((!soundEnabled || settings.voiceVolume <= 0) && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     updateAudioVolumes();
     const requestedQuality = settings.quality;
     if (requestedQuality !== quality) setQuality(requestedQuality);
@@ -885,7 +739,6 @@ function animate(now) {
 
 async function init() {
   try {
-    initializeSpeechSynthesis();
     try {
       await ui.loadMusicFile();
     } catch (error) {
