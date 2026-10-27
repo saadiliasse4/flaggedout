@@ -95,7 +95,7 @@ export function createArena(scene) {
     new THREE.MeshBasicMaterial({
       color: 0x111b2a,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.34,
       depthWrite: false
     })
   );

@@ -28,11 +28,11 @@ button { color: inherit; }
   height: 100vh;
   height: 100dvh;
   background-image:
-    radial-gradient(ellipse at 4% 43%, rgba(16, 105, 166, .16), transparent 38%),
-    radial-gradient(ellipse at 96% 42%, rgba(150, 48, 77, .12), transparent 36%),
-    radial-gradient(ellipse at 54% 60%, rgba(37, 68, 135, .2), transparent 46%),
-    radial-gradient(ellipse at 48% 5%, rgba(76, 128, 202, .1), transparent 38%),
-    linear-gradient(180deg, #101a2a 0%, #0a1422 54%, #100e19 100%);
+    linear-gradient(180deg, rgba(7, 14, 29, .2), rgba(7, 12, 24, .38)),
+    url('/arena-galaxy.jpg');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 .arena-backdrop { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
 .arena-backdrop::before {
