@@ -93,9 +93,9 @@ export function createArena(scene) {
   const surface = new THREE.Mesh(
     new THREE.CircleGeometry(ARENA_RADIUS, 160),
     new THREE.MeshBasicMaterial({
-      color: 0x111b2a,
+      color: 0x315477,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.42,
       depthWrite: false
     })
   );
@@ -129,6 +129,10 @@ export function createArena(scene) {
   center.position.y = -0.012;
   flatGroup.add(center);
 
+  const arenaEdge = addRing(flatGroup, ARENA_RADIUS, 0.06, 0x85bce0, 0.9);
+  arenaEdge.position.y = -0.012;
+  arenaEdge.renderOrder = 1;
+
   const animatedBorder = new THREE.Group();
   const border = new THREE.Mesh(
     new THREE.RingGeometry(ARENA_RADIUS - 0.19, ARENA_RADIUS + 0.025, 192),
@@ -143,9 +147,13 @@ export function createArena(scene) {
   );
   border.rotation.x = -Math.PI / 2;
   border.renderOrder = 2;
-  animatedBorder.position.y = -0.015;
+  animatedBorder.position.y = -0.006;
   animatedBorder.add(border);
   flatGroup.add(animatedBorder);
+
+  const edgeHighlight = addRing(flatGroup, ARENA_RADIUS, 0.012, 0x8beaff, 0.72);
+  edgeHighlight.position.y = 0.001;
+  edgeHighlight.renderOrder = 3;
 
   const solidFloor = new THREE.Mesh(
     new THREE.CylinderGeometry(6.22, 6.22, 0.3, 128),
