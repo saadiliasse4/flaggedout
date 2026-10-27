@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+const MAX_PARTICLES = 140;
+const PARTICLE_BURST_SCALE = 0.65;
+
 export class Effects {
   constructor(scene, arenaGroup) {
     this.scene = scene;
@@ -156,8 +159,9 @@ export class Effects {
   }
 
   burst(position, count = 12) {
-    const available = Math.max(0, 220 - this.particles.length);
-    for (let i = 0; i < Math.min(count, available); i++) {
+    const available = Math.max(0, MAX_PARTICLES - this.particles.length);
+    const particleCount = count > 0 ? Math.max(1, Math.round(count * PARTICLE_BURST_SCALE)) : 0;
+    for (let i = 0; i < Math.min(particleCount, available); i++) {
       const materialIndex = Math.floor(Math.random() * this.materials.length);
       const particle = new THREE.Mesh(this.geometry, this.materials[materialIndex]);
       particle.position.copy(position);

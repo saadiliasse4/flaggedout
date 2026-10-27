@@ -111,11 +111,6 @@ const ambient = new THREE.HemisphereLight(0xb8dcff, 0x29384b, 2.15);
 scene.add(ambient);
 const keyLight = new THREE.DirectionalLight(0xe2f4ff, 4.1);
 keyLight.position.set(-5, 12, 7);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);
-keyLight.shadow.camera.left = -12; keyLight.shadow.camera.right = 12;
-keyLight.shadow.camera.top = 12; keyLight.shadow.camera.bottom = -12;
-keyLight.shadow.bias = -0.0004;
 scene.add(keyLight);
 const rimLight = new THREE.PointLight(0x2d9eff, 28, 18, 2);
 rimLight.position.set(-7, 5, -5);
@@ -138,7 +133,6 @@ function createRenderer() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.32;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   setRenderResolution();
   resize();
 }
@@ -153,7 +147,7 @@ function setRenderResolution() {
     ? PORTRAIT_RENDER_WIDTH / width
     : devicePixelRatio;
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = false;
 }
 
 function resize() {
