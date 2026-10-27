@@ -72,7 +72,7 @@ let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
-const HIGH_QUALITY_RENDER_WIDTH = 1080;
+const PORTRAIT_RENDER_WIDTH = 900;
 const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 13.2;
 
@@ -143,18 +143,18 @@ function createRenderer() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  setMaximumRenderQuality();
+  setRenderResolution();
   resize();
 }
 
-function setMaximumRenderQuality() {
+function setRenderResolution() {
   if (!renderer) return;
   const { width, height } = getCanvasLayoutSize();
   const aspect = width / height;
   const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
   const devicePixelRatio = window.devicePixelRatio || 1;
   const pixelRatio = isVerticalFullHdViewport
-    ? HIGH_QUALITY_RENDER_WIDTH / width
+    ? PORTRAIT_RENDER_WIDTH / width
     : devicePixelRatio;
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
@@ -164,7 +164,7 @@ function resize() {
   if (!renderer) return;
   updateAppViewport();
   const { width, height } = getCanvasLayoutSize();
-  setMaximumRenderQuality();
+  setRenderResolution();
   const aspect = width / height;
   const desktopLandscape = width >= 1024 && aspect >= 1;
   const frameSize = aspect < 1 ? MOBILE_ARENA_FRAME_WIDTH : desktopLandscape ? THREE.MathUtils.clamp(height / 29.5, 16, 25) : 16;
