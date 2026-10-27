@@ -72,7 +72,6 @@ const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
 const HIGH_QUALITY_RENDER_WIDTH = 1080;
-const HIGH_QUALITY_RENDER_HEIGHT = 1920;
 const MOBILE_ARENA_FRAME_WIDTH = 13.2;
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
@@ -125,7 +124,7 @@ function setMaximumRenderQuality() {
   const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
   const devicePixelRatio = window.devicePixelRatio || 1;
   const pixelRatio = isVerticalFullHdViewport
-    ? Math.max(devicePixelRatio, HIGH_QUALITY_RENDER_WIDTH / width, HIGH_QUALITY_RENDER_HEIGHT / height)
+    ? HIGH_QUALITY_RENDER_WIDTH / width
     : devicePixelRatio;
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;

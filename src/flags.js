@@ -236,7 +236,9 @@ export function createFlagTexture(THREE, code, index = 0) {
     ctx.beginPath();
     ctx.arc(256, 256, 256, 0, Math.PI * 2);
     ctx.clip();
+    ctx.filter = 'saturate(1.18) brightness(1.1)';
     ctx.drawImage(flagImage, 0, 0, 512, 512);
+    ctx.filter = 'none';
     texture.needsUpdate = true;
   };
   flagImage.onerror = () => console.error(`Could not load the ${name} flag from ${src}.`);

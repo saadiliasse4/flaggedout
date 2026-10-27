@@ -23,6 +23,7 @@ export class CountryBall {
     this.material = new THREE.MeshBasicMaterial({
       map: flag.texture,
       side: THREE.DoubleSide,
+      fog: false,
       toneMapped: false
     });
     this.mesh = new THREE.Mesh(flagGeometry, this.material);
