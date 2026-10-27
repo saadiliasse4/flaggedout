@@ -28,40 +28,38 @@ button { color: inherit; }
   height: 100vh;
   height: 100dvh;
   background-image:
-    radial-gradient(ellipse at 4% 43%, rgba(16, 141, 255, .3), transparent 38%),
-    radial-gradient(ellipse at 96% 42%, rgba(255, 54, 91, .21), transparent 36%),
-    radial-gradient(ellipse at 54% 60%, rgba(37, 68, 135, .42), transparent 46%),
-    radial-gradient(ellipse at 48% 5%, rgba(76, 128, 202, .18), transparent 38%),
-    linear-gradient(180deg, #111e34 0%, #0a1424 54%, #100e1b 100%);
+    radial-gradient(ellipse at 4% 43%, rgba(16, 105, 166, .16), transparent 38%),
+    radial-gradient(ellipse at 96% 42%, rgba(150, 48, 77, .12), transparent 36%),
+    radial-gradient(ellipse at 54% 60%, rgba(37, 68, 135, .2), transparent 46%),
+    radial-gradient(ellipse at 48% 5%, rgba(76, 128, 202, .1), transparent 38%),
+    linear-gradient(180deg, #101a2a 0%, #0a1422 54%, #100e19 100%);
 }
 .arena-backdrop { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
 .arena-backdrop::before {
   position: absolute;
-  inset: 0;
+  inset: -8%;
   background-image:
-    radial-gradient(ellipse at 50% 43%, transparent 0 38.5%, rgba(64,222,255,.2) 38.7% 39%, transparent 39.3% 45%, rgba(177,92,255,.12) 45.2% 45.45%, transparent 45.7% 54%),
-    radial-gradient(circle, rgba(201,226,255,.17) .65px, transparent .95px);
-  background-size: 100% 100%, 31px 37px;
-  background-position: center, 8px 11px;
+    radial-gradient(ellipse at 20% 46%, rgba(47, 105, 139, .12), transparent 38%),
+    radial-gradient(ellipse at 78% 39%, rgba(111, 58, 83, .09), transparent 36%),
+    radial-gradient(ellipse at 52% 88%, rgba(34, 47, 68, .18), transparent 44%);
   content: '';
-  opacity: .48;
-  -webkit-mask-image: radial-gradient(ellipse at center, transparent 0 37%, #000 75%);
-  mask-image: radial-gradient(ellipse at center, transparent 0 37%, #000 75%);
+  filter: blur(28px);
+  opacity: .8;
 }
 .arena-backdrop::after {
   position: absolute;
-  inset: 0;
+  inset: -10%;
   background:
-    radial-gradient(ellipse at 0% 32%, rgba(17,157,255,.28), transparent 39%),
-    radial-gradient(ellipse at 100% 34%, rgba(255,52,83,.19), transparent 38%),
-    radial-gradient(ellipse at 50% 100%, rgba(117,53,171,.13), transparent 42%),
-    repeating-linear-gradient(118deg, transparent 0 92px, rgba(148,196,255,.018) 94px, transparent 97px 180px);
+    radial-gradient(ellipse at 4% 35%, rgba(17, 112, 165, .1), transparent 39%),
+    radial-gradient(ellipse at 100% 34%, rgba(141, 48, 78, .08), transparent 38%),
+    radial-gradient(ellipse at 50% 100%, rgba(91, 57, 123, .07), transparent 42%);
   content: '';
+  filter: blur(38px);
   animation: backdrop-breathe 16s ease-in-out infinite alternate;
 }
 @keyframes backdrop-breathe {
-  from { opacity: .78; }
-  to { opacity: 1; }
+  from { opacity: .72; }
+  to { opacity: .94; }
 }
 #app::before {
   position: absolute;

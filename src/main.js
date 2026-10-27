@@ -68,6 +68,8 @@ const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
 const PORTRAIT_RENDER_WIDTH = 900;
+const FULL_HD_RENDER_WIDTH = 1920;
+const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
 const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 13.2;
 
@@ -144,7 +146,7 @@ function setRenderResolution() {
   const devicePixelRatio = window.devicePixelRatio || 1;
   const pixelRatio = isVerticalFullHdViewport
     ? PORTRAIT_RENDER_WIDTH / width
-    : devicePixelRatio;
+    : Math.max(devicePixelRatio, Math.min(MAX_SUPERSAMPLING_PIXEL_RATIO, FULL_HD_RENDER_WIDTH / width));
   if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = false;
 }

@@ -1,27 +1,8 @@
 import * as THREE from 'three';
 
 const ARENA_RADIUS = 5.95;
-const SHADOW_ROTATION_SPEED = 0.24;
-const BORDER_ROTATION_SPEED = (Math.PI * 2) / 12;
-
-function createSurfaceTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not create the arena surface texture.');
-
-  const gradient = context.createRadialGradient(512, 512, 36, 512, 512, 512);
-  gradient.addColorStop(0, '#1a3552');
-  gradient.addColorStop(0.62, '#142b45');
-  gradient.addColorStop(1, '#0b1b2e');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
+const SHADOW_ROTATION_SPEED = 0.32;
+const BORDER_ROTATION_SPEED = (Math.PI * 2) / 9;
 
 function createRotatingShadows() {
   const canvas = document.createElement('canvas');
@@ -111,7 +92,12 @@ export function createArena(scene) {
 
   const surface = new THREE.Mesh(
     new THREE.CircleGeometry(ARENA_RADIUS, 160),
-    new THREE.MeshBasicMaterial({ map: createSurfaceTexture() })
+    new THREE.MeshBasicMaterial({
+      color: 0x111b2a,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false
+    })
   );
   surface.rotation.x = -Math.PI / 2;
   surface.position.y = -0.035;
@@ -133,7 +119,16 @@ export function createArena(scene) {
   shadows.renderOrder = 1;
   shadowGroup.add(shadows);
 
-  addRing(flatGroup, ARENA_RADIUS - 0.04, 0.11, 0x192844, 0.95).position.y = -0.019;
+  addRing(flatGroup, 1.35, 0.018, 0x8beaff, 0.42).position.y = -0.014;
+
+  const center = new THREE.Mesh(
+    new THREE.CircleGeometry(1.16, 96),
+    new THREE.MeshBasicMaterial({ color: 0x17436a, transparent: true, opacity: 0.32, toneMapped: false })
+  );
+  center.rotation.x = -Math.PI / 2;
+  center.position.y = -0.012;
+  flatGroup.add(center);
+
   const animatedBorder = new THREE.Group();
   const border = new THREE.Mesh(
     new THREE.RingGeometry(ARENA_RADIUS - 0.19, ARENA_RADIUS + 0.025, 192),
@@ -152,28 +147,6 @@ export function createArena(scene) {
   animatedBorder.add(border);
   flatGroup.add(animatedBorder);
 
-  addRing(flatGroup, 5.36, 0.012, 0x8dc8eb, 0.24).position.y = -0.018;
-  addRing(flatGroup, 2.15, 0.012, 0x56c8f2, 0.3).position.y = -0.016;
-  addRing(flatGroup, 1.35, 0.018, 0x8beaff, 0.42).position.y = -0.014;
-
-  const center = new THREE.Mesh(
-    new THREE.CircleGeometry(1.16, 96),
-    new THREE.MeshBasicMaterial({ color: 0x17436a, transparent: true, opacity: 0.32, toneMapped: false })
-  );
-  center.rotation.x = -Math.PI / 2;
-  center.position.y = -0.012;
-  flatGroup.add(center);
-
-  const tickGeometry = new THREE.BoxGeometry(0.045, 0.008, 0.22);
-  const tickMaterial = new THREE.MeshBasicMaterial({ color: 0x91c9e8, transparent: true, opacity: 0.3 });
-  for (let i = 0; i < 24; i++) {
-    const angle = (i / 24) * Math.PI * 2;
-    const tick = new THREE.Mesh(tickGeometry, tickMaterial);
-    tick.position.set(Math.sin(angle) * 5.12, -0.015, Math.cos(angle) * 5.12);
-    tick.rotation.y = angle;
-    flatGroup.add(tick);
-  }
-
   const solidFloor = new THREE.Mesh(
     new THREE.CylinderGeometry(6.22, 6.22, 0.3, 128),
     new THREE.MeshStandardMaterial({ color: 0x101c2d, metalness: 0.72, roughness: 0.38 })
@@ -185,11 +158,9 @@ export function createArena(scene) {
   const solidSurface = new THREE.Mesh(
     new THREE.CylinderGeometry(5.98, 5.98, 0.035, 128),
     new THREE.MeshStandardMaterial({
-      color: 0x16365e,
-      metalness: 0.14,
-      roughness: 0.58,
-      emissive: 0x092653,
-      emissiveIntensity: 0.62
+      color: 0x111b2a,
+      metalness: 0.08,
+      roughness: 0.82
     })
   );
   solidSurface.position.y = -0.035;
@@ -249,18 +220,6 @@ export function createArena(scene) {
     support.position.set(Math.sin(angle) * 6.08, 0.65, Math.cos(angle) * 6.08);
     threeDGroup.add(support);
   }
-
-  const threeDRings = new THREE.Group();
-  threeDRings.add(
-    new THREE.Mesh(new THREE.TorusGeometry(5.48, 0.014, 6, 128), new THREE.MeshBasicMaterial({ color: 0x89ceff, transparent: true, opacity: 0.24 })),
-    new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.018, 8, 96), new THREE.MeshBasicMaterial({ color: 0x76dfff, transparent: true, opacity: 0.34 })),
-    new THREE.Mesh(new THREE.CircleGeometry(1.16, 64), new THREE.MeshBasicMaterial({ color: 0x1b4e82, transparent: true, opacity: 0.3 }))
-  );
-  threeDRings.children.forEach((ring) => {
-    ring.rotation.x = ring.geometry.type === 'CircleGeometry' ? -Math.PI / 2 : Math.PI / 2;
-    ring.position.y = -0.014;
-  });
-  threeDGroup.add(threeDRings);
 
   const threeDBorder = new THREE.Group();
   const threeDBorderMesh = new THREE.Mesh(
