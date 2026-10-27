@@ -65,7 +65,7 @@ export class Effects {
     this.arenaFlashes.push({ mesh, age: 0, duration: 0.42 });
   }
 
-  spawnBullet(start, target, miss, targetName, openingShot = false) {
+  spawnBullet(start, target, miss, targetName) {
     const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterial);
     mesh.position.copy(start);
     this.scene.add(mesh);
@@ -90,7 +90,7 @@ export class Effects {
     const flatTrail = this.makeTrail();
     flatTrail.visible = !this.is3D;
     this.scene.add(flatTrail);
-    const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, openingShot, previous: start.clone() };
+    const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, previous: start.clone() };
     this.bullets.push(bullet);
     return bullet;
   }

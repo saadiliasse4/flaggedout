@@ -36,9 +36,6 @@ let eliminated = 0;
 let completedCycles = 0;
 let openingShotsRemaining = 0;
 let openingShotsFired = 0;
-let openingShotsSummaryPending = false;
-let openingShotsEliminated = 0;
-const openingBulletsInFlight = new Set();
 let appearanceShotsRemaining = 0;
 const appearanceTargets = new Set();
 let shotTimer = 4;
@@ -60,7 +57,6 @@ let uploadedMusicBlob = null;
 let uploadedMusicUrl = null;
 let uploadedMusicAudio = null;
 let uploadedMusicPlaybackWarningShown = false;
-let speechUnavailableWarningShown = false;
 let lastFrame = performance.now();
 let cameraTarget = new THREE.Vector3(0, 0.35, 0);
 let shake = 0;
@@ -399,45 +395,6 @@ function reportGunshotPlaybackError(error) {
   ui.showToast('Gunshot audio could not be loaded. Check the audio file and browser settings.');
 }
 
-function speakAnnouncement(text) {
-  if (!soundEnabled || ui.getSettings().voiceVolume <= 0) return;
-  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-    if (!speechUnavailableWarningShown) {
-      speechUnavailableWarningShown = true;
-      console.warn('Speech announcements are not supported by this browser.');
-      ui.showToast('This browser does not support voice announcements.');
-    }
-    return;
-  }
-
-  const synthesis = window.speechSynthesis;
-  const utterance = new SpeechSynthesisUtterance(text);
-  const englishVoices = synthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith('en'));
-  const femaleVoice = englishVoices.find((voice) =>
-    /\b(female|woman|samantha|victoria|karen|zira|aria|jenny|susan|sara|sally|serena|ava|allison|joanna|kendra|kimberly|salli|tessa|moira|fiona)\b/i.test(voice.name)
-  );
-  utterance.voice = femaleVoice || englishVoices[0] || null;
-  utterance.lang = utterance.voice?.lang || 'en-US';
-  utterance.rate = 0.95;
-  utterance.pitch = 1.08;
-  utterance.volume = ui.getSettings().voiceVolume;
-  utterance.onerror = (event) => {
-    if (event.error !== 'canceled' && event.error !== 'interrupted') {
-      console.warn('Voice announcement could not be played.', event.error);
-    }
-  };
-  synthesis.speak(utterance);
-}
-
-function resolveOpeningShot(bullet) {
-  if (!bullet.openingShot) return;
-  openingBulletsInFlight.delete(bullet);
-  if (openingShotsSummaryPending && openingShotsRemaining === 0 && openingBulletsInFlight.size === 0 && state === 'PLAYING') {
-    openingShotsSummaryPending = false;
-    speakAnnouncement(`${openingShotsEliminated} ${openingShotsEliminated === 1 ? 'country' : 'countries'} eliminated`);
-  }
-}
-
 function startBattle() {
   unlockGameAudio();
   state = 'STARTING';
@@ -448,9 +405,6 @@ function startBattle() {
   const settings = ui.getSettings();
   openingShotsRemaining = settings.openingShots;
   openingShotsFired = 0;
-  openingShotsSummaryPending = settings.openingShots > 0;
-  openingShotsEliminated = 0;
-  openingBulletsInFlight.clear();
   appearanceShotsRemaining = 0;
   appearanceTargets.clear();
   const countries = getCountries();
@@ -474,7 +428,6 @@ function startBattle() {
   state = 'PLAYING';
   ui.setState(state);
   updateBackgroundMusic();
-  speakAnnouncement(`Cycle ${cycleNumber} started`);
   playTone(440, 0.12);
   playCountdownTick(lastCountdownSecond);
 }
@@ -528,7 +481,6 @@ function handleAction(action) {
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);
-    if (!soundEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     updateAudioVolumes();
     updateBackgroundMusic();
     if (soundEnabled) {
@@ -537,7 +489,6 @@ function handleAction(action) {
     }
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
-    if ((!soundEnabled || settings.voiceVolume <= 0) && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     updateAudioVolumes();
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
     updateBackgroundMusic();
@@ -594,8 +545,7 @@ function fireAtTarget() {
   const target = aimTarget.group.position.clone();
   target.y += 0.02;
   const miss = Math.random() > ui.getSettings().accuracy;
-  const bullet = effects.spawnBullet(start, target, miss, aimTarget.name, openingShotsRemaining > 0);
-  if (bullet.openingShot) openingBulletsInFlight.add(bullet);
+  const bullet = effects.spawnBullet(start, target, miss, aimTarget.name);
   shots++;
   const isOpeningShot = openingShotsRemaining > 0;
   if (isOpeningShot) {
@@ -634,18 +584,16 @@ function triggerArenaImpact() {
   shake = Math.max(shake, 0.1);
 }
 
-function eliminateBall(ball, point, openingShot = false) {
+function eliminateBall(ball, point) {
   if (!ball?.active || ball.eliminating || balls.filter((item) => item.active && !item.eliminating).length <= 1) return;
   ball.eliminate();
   hits++;
   eliminated++;
-  if (openingShot) openingShotsEliminated++;
   shake = 0.12;
   triggerArenaImpact();
   ui.triggerHitImpact();
   effects.burst(point, 22);
   ui.showElimination(ball);
-  if (!openingShot) speakAnnouncement(`${ball.name} eliminated`);
   playTone(220, 0.22, 'sawtooth', 0.06);
   setTimeout(() => playTone(110, 0.22, 'triangle', 0.04), 55);
 }
@@ -667,7 +615,6 @@ function triggerVictory(winner) {
   completedCycles++;
   ui.updateCycle(completedCycles, 'COMPLETE');
   ui.showWinner(winner, { eliminated, elapsed, cycle: completedCycles });
-  speakAnnouncement(`${winner.name} wins`);
   nextCycleTimer = NEXT_CYCLE_DELAY;
   lastNextCycleSecond = NEXT_CYCLE_DELAY;
   ui.updateNextCycleCountdown(NEXT_CYCLE_DELAY);
@@ -726,11 +673,9 @@ function animate(now) {
 
     for (const ball of balls) if (ball.active && !ball.eliminating) ball.nudge(ball.physics.body, elapsed, simulationDelta);
     physics.step(simulationDelta, balls);
-    effects.updateBullets(simulationDelta, balls, (ball, point, bullet) => {
-      eliminateBall(ball, point, bullet.openingShot);
-      resolveOpeningShot(bullet);
+    effects.updateBullets(simulationDelta, balls, (ball, point) => {
+      eliminateBall(ball, point);
     }, (bullet) => {
-      resolveOpeningShot(bullet);
       triggerArenaImpact();
       ui.feed.textContent = bullet.miss ? `${bullet.targetName} evaded the shot` : 'Shot missed';
       playTone(180, 0.12, 'triangle', 0.02);
