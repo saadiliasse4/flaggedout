@@ -9,6 +9,7 @@ import { createUI } from './ui.js';
 import { getCountries } from './flags.js';
 
 const canvas = document.getElementById('game-canvas');
+const app = document.getElementById('app');
 const ui = createUI(handleAction);
 let soundEnabled = ui.getSoundEnabled();
 ui.toggleSound(soundEnabled);
@@ -72,7 +73,37 @@ const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
 const HIGH_QUALITY_RENDER_WIDTH = 1080;
+const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 13.2;
+
+function updateAppViewport() {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const isLargePortraitViewport = viewportWidth > 700 && viewportWidth / viewportHeight < 4 / 5;
+
+  if (!isLargePortraitViewport) {
+    app.style.removeProperty('width');
+    app.style.removeProperty('height');
+    app.style.removeProperty('transform');
+    app.style.removeProperty('transform-origin');
+    return;
+  }
+
+  const scale = viewportWidth / MOBILE_LAYOUT_WIDTH;
+  app.style.width = `${MOBILE_LAYOUT_WIDTH}px`;
+  app.style.height = `${viewportHeight / scale}px`;
+  app.style.transformOrigin = 'top left';
+  app.style.transform = `scale(${scale})`;
+}
+
+function getCanvasLayoutSize() {
+  const styles = window.getComputedStyle(canvas);
+  return {
+    width: Number.parseFloat(styles.width) || canvas.clientWidth || window.innerWidth,
+    height: Number.parseFloat(styles.height) || canvas.clientHeight || window.innerHeight,
+  };
+}
+
 function placeSoldierAtArenaCenter() {
   soldier.root.position.set(0, -1.2, 0);
   soldier.root.rotation.set(0, 0, 0);
@@ -118,8 +149,7 @@ function createRenderer() {
 
 function setMaximumRenderQuality() {
   if (!renderer) return;
-  const width = canvas.clientWidth || window.innerWidth;
-  const height = canvas.clientHeight || window.innerHeight;
+  const { width, height } = getCanvasLayoutSize();
   const aspect = width / height;
   const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
   const devicePixelRatio = window.devicePixelRatio || 1;
@@ -132,8 +162,8 @@ function setMaximumRenderQuality() {
 
 function resize() {
   if (!renderer) return;
-  const width = canvas.clientWidth || window.innerWidth;
-  const height = canvas.clientHeight || window.innerHeight;
+  updateAppViewport();
+  const { width, height } = getCanvasLayoutSize();
   setMaximumRenderQuality();
   const aspect = width / height;
   const desktopLandscape = width >= 1024 && aspect >= 1;
@@ -150,8 +180,7 @@ function resize() {
 }
 
 function applyDefaultFraming() {
-  const width = canvas.clientWidth || window.innerWidth;
-  const height = canvas.clientHeight || window.innerHeight;
+  const { width, height } = getCanvasLayoutSize();
   cameraTarget.set(0, 0, 0);
   camera2D.position.set(0, 24, 0);
   if (width >= 1024 && width / height >= 1) {
