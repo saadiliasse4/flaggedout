@@ -72,6 +72,7 @@ function addRing(parent, radius, thickness, color, opacity = 1) {
       transparent: opacity < 1,
       opacity,
       side: THREE.DoubleSide,
+      fog: false,
       toneMapped: false
     })
   );
@@ -96,7 +97,8 @@ export function createArena(scene) {
       color: 0x315477,
       transparent: true,
       opacity: 0.42,
-      depthWrite: false
+      depthWrite: false,
+      fog: false
     })
   );
   surface.rotation.x = -Math.PI / 2;
@@ -111,6 +113,7 @@ export function createArena(scene) {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      fog: false,
       toneMapped: false
     })
   );
@@ -123,7 +126,7 @@ export function createArena(scene) {
 
   const center = new THREE.Mesh(
     new THREE.CircleGeometry(1.16, 96),
-    new THREE.MeshBasicMaterial({ color: 0x17436a, transparent: true, opacity: 0.32, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: 0x17436a, transparent: true, opacity: 0.32, fog: false, toneMapped: false })
   );
   center.rotation.x = -Math.PI / 2;
   center.position.y = -0.012;
@@ -142,6 +145,7 @@ export function createArena(scene) {
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      fog: false,
       toneMapped: false
     })
   );

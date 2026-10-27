@@ -28,8 +28,8 @@ button { color: inherit; }
   height: 100vh;
   height: 100dvh;
   background-image:
-    linear-gradient(180deg, rgba(7, 14, 29, .2), rgba(7, 12, 24, .38)),
-    url('/arena-galaxy.jpg');
+    linear-gradient(180deg, rgba(7, 14, 29, .12), rgba(7, 12, 24, .24)),
+    url('/arena-nebula.svg');
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
@@ -111,7 +111,7 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
 @media (prefers-reduced-motion: reduce) {
   .arena-backdrop::after { animation: none; }
 }
-.launch-overlay { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(4,9,16,.16); backdrop-filter: blur(2px); opacity: 1; transition: opacity .3s ease, visibility .3s; }
+.launch-overlay { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(4,9,16,.16); opacity: 1; transition: opacity .3s ease, visibility .3s; }
 .launch-overlay.hidden { visibility: hidden; opacity: 0; pointer-events: none; }
 .launch-card { width: min(360px, 100%); padding: 27px 28px 25px; border-radius: 8px; text-align: center; animation: launch-in .4s ease both; }
 @keyframes launch-in { from { opacity: 0; transform: translateY(9px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
