@@ -6,21 +6,21 @@
       <stop offset="1" stop-color="#050713"/>
     </linearGradient>
     <radialGradient id="blueCloud" cx="0" cy="0" r="1" gradientTransform="matrix(760 390 -490 955 510 555)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#127BA5" stop-opacity=".48"/>
-      <stop offset=".42" stop-color="#244E9C" stop-opacity=".27"/>
+      <stop stop-color="#127BA5" stop-opacity=".34"/>
+      <stop offset=".42" stop-color="#244E9C" stop-opacity=".16"/>
       <stop offset="1" stop-color="#102454" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="violetCloud" cx="0" cy="0" r="1" gradientTransform="matrix(720 300 -420 1010 1540 580)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#9B3D9C" stop-opacity=".34"/>
-      <stop offset=".45" stop-color="#44327F" stop-opacity=".25"/>
+      <stop stop-color="#9B3D9C" stop-opacity=".2"/>
+      <stop offset=".45" stop-color="#44327F" stop-opacity=".11"/>
       <stop offset="1" stop-color="#17133D" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="tealCloud" cx="0" cy="0" r="1" gradientTransform="matrix(470 170 -235 650 1040 275)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1685A4" stop-opacity=".27"/>
+      <stop stop-color="#1685A4" stop-opacity=".16"/>
       <stop offset="1" stop-color="#102454" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="haze" cx="0" cy="0" r="1" gradientTransform="matrix(760 120 -98 620 920 760)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#5378C6" stop-opacity=".13"/>
+      <stop stop-color="#5378C6" stop-opacity=".035"/>
       <stop offset="1" stop-color="#5378C6" stop-opacity="0"/>
     </radialGradient>
     <pattern id="fineStars" width="163" height="137" patternUnits="userSpaceOnUse">

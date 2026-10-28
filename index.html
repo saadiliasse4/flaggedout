@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a1422" />
+    <meta name="theme-color" content="#07101e" />
     <meta name="description" content="FLAGGED OUT GAME — a cinematic country-ball survival arena." />
     <title>FLAGGED OUT GAME</title>
   </head>
@@ -83,7 +83,65 @@
                   <span class="music-file-name" id="music-file-name">No music uploaded</span>
                 </div>
                 <label class="setting"><span>GAME SPEED <b id="speed-value">1.0×</b></span><input id="speed-input" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+                <section class="performance-settings" aria-labelledby="performance-settings-title">
+                  <h3 id="performance-settings-title">PERFORMANCE STATISTICS</h3>
+                  <button class="secondary-button show-statistics-button" id="show-performance-statistics" type="button" aria-controls="performance-statistics-panel">Show Statistics</button>
+                </section>
               </div>
+              <section class="performance-statistics-panel hidden" id="performance-statistics-panel" aria-labelledby="performance-statistics-title" aria-hidden="true">
+                <div class="performance-statistics-heading">
+                  <div>
+                    <div class="eyebrow"><span class="eyebrow-line"></span> LIVE RENDERER TELEMETRY</div>
+                    <h3 id="performance-statistics-title">PERFORMANCE STATISTICS</h3>
+                  </div>
+                  <button class="secondary-button" id="close-performance-statistics" type="button">BACK</button>
+                </div>
+                <dl class="performance-metrics">
+                  <div><dt>Current rendered FPS</dt><dd id="performance-current-fps">N/A</dd></div>
+                  <div><dt>10-second average FPS</dt><dd id="performance-average-fps">N/A</dd></div>
+                  <div><dt>Average frame time</dt><dd id="performance-frame-time">N/A</dd></div>
+                  <div><dt>1% low FPS</dt><dd id="performance-low-fps">N/A</dd></div>
+                  <div><dt>CPU-side WebGL time</dt><dd id="performance-render-time">N/A</dd></div>
+                  <div><dt>Canvas resolution</dt><dd id="performance-canvas-resolution">N/A</dd></div>
+                  <div><dt>Rendering mode</dt><dd id="performance-render-mode">N/A</dd></div>
+                  <div><dt>Draw calls</dt><dd id="performance-draw-calls">N/A</dd></div>
+                  <div><dt>Triangles</dt><dd id="performance-triangles">N/A</dd></div>
+                  <div class="performance-sample-status"><dt>Sample status</dt><dd id="performance-sample-status">WAITING FOR GAME FRAMES</dd></div>
+                </dl>
+                <p class="performance-statistics-note">Game-rendered FPS is not OBS output FPS. CPU-side time measures the synchronous WebGL render call, not GPU execution.</p>
+                <aside class="render-diagnostics hidden" id="render-diagnostics" aria-label="WebGL render diagnostics" aria-hidden="true">
+                  <header class="render-diagnostics-header">
+                    <strong>RENDER DIAGNOSTICS</strong>
+                    <button id="render-diagnostics-close" type="button" aria-label="Close render diagnostics">CLOSE · F8</button>
+                  </header>
+                  <p>Canvas-only experiments. Toggle one layer, wait 3 seconds, and compare; game and DOM UI are unchanged.</p>
+                  <dl class="render-metrics">
+                    <div><dt>Animation FPS</dt><dd id="diagnostic-animation-fps">—</dd></div>
+                    <div><dt>Canvas FPS</dt><dd id="diagnostic-canvas-fps">—</dd></div>
+                    <div><dt>Frame mean / p95</dt><dd id="diagnostic-frame-time">—</dd></div>
+                    <div><dt>Render CPU submit mean / p95</dt><dd id="diagnostic-render-time">—</dd></div>
+                    <div><dt>Draw calls / triangles</dt><dd id="diagnostic-draw-calls">—</dd></div>
+                    <div><dt>Canvas buffer</dt><dd id="diagnostic-buffer-size">—</dd></div>
+                  </dl>
+                  <div class="render-resolution-controls" aria-label="Canvas render resolution">
+                    <button type="button" data-render-scale="1" aria-pressed="true">ORIGINAL RESOLUTION</button>
+                    <button type="button" data-render-scale="0.5" aria-pressed="false">HALF RESOLUTION</button>
+                  </div>
+                  <fieldset class="render-layer-controls">
+                    <legend>ISOLATE A CANVAS LAYER</legend>
+                    <label><input type="checkbox" data-render-layer="arenaBorder" checked /> Arena border</label>
+                    <label><input type="checkbox" data-render-layer="arenaGlow" checked /> Arena glow</label>
+                    <label><input type="checkbox" data-render-layer="flags" checked /> Arena flags</label>
+                    <label><input type="checkbox" data-render-layer="soldier" checked /> Soldier / portal</label>
+                    <label><input type="checkbox" data-render-layer="bullets" checked /> Bullets / trails</label>
+                    <label><input type="checkbox" data-render-layer="particles" checked /> Particle effects</label>
+                    <label><input type="checkbox" data-render-layer="arenaEffects" checked /> Arena impact effects</label>
+                    <label><input type="checkbox" data-render-layer="background" checked /> Background points</label>
+                  </fieldset>
+                  <button class="render-diagnostics-reset" id="render-diagnostics-reset" type="button">RESTORE ORIGINAL MODE</button>
+                  <p class="render-cache-note">A separate sharp border pass would add a full-resolution composite. Test its border/glow cost on AmazingRDP before considering that extra pass; no cache is enabled.</p>
+                </aside>
+              </section>
               <div class="settings-footer">
                 <button class="secondary-button sound-toggle" id="sound-button" aria-pressed="true"><span class="sound-icon">♫</span><span>SOUND ON</span></button>
               </div>

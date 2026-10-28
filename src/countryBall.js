@@ -58,8 +58,8 @@ export class CountryBall {
     this.driftTimer = Math.random() * 1.5;
   }
 
-  sync(position) {
-    this.group.position.set(position.x, position.y, position.z);
+  sync(x, y, z) {
+    this.group.position.set(x, y, z);
   }
 
   nudge(body, elapsed, delta) {

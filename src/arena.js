@@ -31,8 +31,8 @@ function createRotatingShadows() {
     context.arc(center, center, innerRadius, start + width, start, true);
     context.closePath();
     context.fillStyle = gradient;
-    context.shadowColor = 'rgba(142, 126, 255, 0.72)';
-    context.shadowBlur = 28;
+    context.shadowColor = 'rgba(142, 126, 255, 0.45)';
+    context.shadowBlur = 12;
     context.fill();
   }
 
@@ -86,11 +86,13 @@ export function createArena(scene) {
   const floorGroup = new THREE.Group();
   const flatGroup = new THREE.Group();
   const threeDGroup = new THREE.Group();
+  const glowGroup = new THREE.Group();
   const shadowGroup = new THREE.Group();
   threeDGroup.visible = false;
   floorGroup.add(flatGroup, threeDGroup);
   scene.add(floorGroup);
-  flatGroup.add(shadowGroup);
+  flatGroup.add(glowGroup);
+  glowGroup.add(shadowGroup);
 
   const surface = new THREE.Mesh(
     new THREE.CircleGeometry(ARENA_RADIUS, 160),
@@ -120,7 +122,7 @@ export function createArena(scene) {
   shadows.renderOrder = 1;
   shadowGroup.add(shadows);
 
-  addRing(flatGroup, 1.35, 0.018, 0x8beaff, 0.42).position.y = -0.014;
+  addRing(glowGroup, 1.35, 0.018, 0x8beaff, 0.42).position.y = -0.014;
 
   const center = new THREE.Mesh(
     new THREE.CircleGeometry(1.16, 96),
@@ -128,9 +130,9 @@ export function createArena(scene) {
   );
   center.rotation.x = -Math.PI / 2;
   center.position.y = -0.012;
-  flatGroup.add(center);
+  glowGroup.add(center);
 
-  const arenaEdge = addRing(flatGroup, ARENA_RADIUS, 0.06, 0x85bce0, 0.9);
+  const arenaEdge = addRing(glowGroup, ARENA_RADIUS, 0.06, 0x85bce0, 0.9);
   arenaEdge.position.y = -0.012;
   arenaEdge.renderOrder = 1;
 
@@ -153,7 +155,7 @@ export function createArena(scene) {
   animatedBorder.add(border);
   flatGroup.add(animatedBorder);
 
-  const edgeHighlight = addRing(flatGroup, ARENA_RADIUS, 0.012, 0x8beaff, 0.72);
+  const edgeHighlight = addRing(glowGroup, ARENA_RADIUS, 0.012, 0x8beaff, 0.72);
   edgeHighlight.position.y = 0.001;
   edgeHighlight.renderOrder = 3;
 
@@ -262,6 +264,10 @@ export function createArena(scene) {
     set3D(enabled) {
       flatGroup.visible = !enabled;
       threeDGroup.visible = enabled;
+    },
+    setDiagnosticLayerVisible(layer, visible) {
+      if (layer === 'border') animatedBorder.visible = visible;
+      if (layer === 'glow') glowGroup.visible = visible;
     },
     get angularSpeed() { return BORDER_ROTATION_SPEED; },
     get radius() { return ARENA_RADIUS; }

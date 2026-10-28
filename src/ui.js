@@ -13,6 +13,9 @@ export function createUI(onAction) {
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
+    settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
+    performanceShow: byId('show-performance-statistics'), performanceClose: byId('close-performance-statistics'),
+    performancePanel: byId('performance-statistics-panel'),
     musicFile: byId('music-file-input'), musicFileName: byId('music-file-name'), removeMusicFile: byId('remove-music-file'),
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
     reloadTime: byId('shot-reload-time'), reloadProgress: byId('shot-reload-progress'),
@@ -27,6 +30,7 @@ export function createUI(onAction) {
   };
   let soundEnabled = true;
   let backgroundMusicFile = null;
+  let performanceStatsVisible = false;
   try {
     const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey) || 'null');
     if (savedSettings && typeof savedSettings === 'object' && !Array.isArray(savedSettings)) {
@@ -164,12 +168,17 @@ export function createUI(onAction) {
   });
   ui.gear.addEventListener('click', () => showSettings(true));
   byId('close-settings-button').addEventListener('click', () => showSettings(false));
+  ui.performanceShow.addEventListener('click', () => setPerformanceStatsVisible(true));
+  ui.performanceClose.addEventListener('click', () => setPerformanceStatsVisible(false));
   ui.settingsBackdrop.addEventListener('click', (event) => {
     if (event.target === ui.settingsBackdrop) showSettings(false);
   });
   ui.sound.addEventListener('click', () => onAction('sound'));
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !ui.settingsBackdrop.classList.contains('hidden')) showSettings(false);
+    if (event.key === 'Escape' && !ui.settingsBackdrop.classList.contains('hidden')) {
+      if (performanceStatsVisible) setPerformanceStatsVisible(false);
+      else showSettings(false);
+    }
   });
 
   const settingsInputs = [ui.count, ui.interval, ui.openingShots, ui.appearanceShots, ui.accuracy, ui.volume, ui.shotVolume, ui.musicVolume, ui.speed];
@@ -236,11 +245,44 @@ export function createUI(onAction) {
     toastTimer = setTimeout(() => ui.toast.classList.add('hidden'), 5000);
   }
   function showSettings(open) {
+    if (!open && performanceStatsVisible) setPerformanceStatsVisible(false);
     ui.settingsBackdrop.classList.toggle('hidden', !open);
     ui.settingsBackdrop.setAttribute('aria-hidden', String(!open));
     ui.gear.setAttribute('aria-expanded', String(open));
     if (open) byId('close-settings-button').focus();
     else ui.gear.focus();
+  }
+  function setPerformanceStatsVisible(visible) {
+    if (performanceStatsVisible === visible) return;
+    performanceStatsVisible = visible;
+    ui.settingsGrid.classList.toggle('hidden', visible);
+    ui.settingsFooter.classList.toggle('hidden', visible);
+    ui.performancePanel.classList.toggle('hidden', !visible);
+    ui.performancePanel.setAttribute('aria-hidden', String(!visible));
+    onAction('performance-stats', visible);
+    if (visible) ui.performanceClose.focus();
+    else if (!ui.settingsBackdrop.classList.contains('hidden')) ui.performanceShow.focus();
+  }
+  function updatePerformanceStatistics(stats) {
+    byId('performance-current-fps').textContent = stats.currentFps;
+    byId('performance-average-fps').textContent = stats.averageFps;
+    byId('performance-frame-time').textContent = stats.frameTime;
+    byId('performance-low-fps').textContent = stats.lowFps;
+    byId('performance-render-time').textContent = stats.renderTime;
+    byId('performance-canvas-resolution').textContent = stats.canvasResolution;
+    byId('performance-render-mode').textContent = stats.renderMode;
+    byId('performance-draw-calls').textContent = stats.drawCalls;
+    byId('performance-triangles').textContent = stats.triangles;
+    updatePerformanceSampleStatus(stats.sampleStatus);
+  }
+  function updatePerformanceSampleStatus(sampleStatusText) {
+    const sampleStatus = byId('performance-sample-status');
+    sampleStatus.textContent = sampleStatusText;
+    sampleStatus.dataset.state = sampleStatusText === 'LIVE GAMEPLAY'
+      ? 'live'
+      : sampleStatusText === 'STALE / PAUSED'
+        ? 'stale'
+        : 'waiting';
   }
   function showLaunch(open) {
     if (!open) clearInterval(launchCountdownTimer);
@@ -332,7 +374,7 @@ export function createUI(onAction) {
     ui.eliminationAlert.classList.remove('visible');
     requestAnimationFrame(() => ui.eliminationAlert.classList.add('visible'));
     clearTimeout(eliminationTimer);
-    eliminationTimer = setTimeout(() => ui.eliminationAlert.classList.remove('visible'), 3000);
+    eliminationTimer = setTimeout(() => ui.eliminationAlert.classList.remove('visible'), 2400);
   }
   function showWinner(ball, stats) {
     ui.winnerName.textContent = ball.name.toUpperCase();
@@ -368,7 +410,7 @@ export function createUI(onAction) {
   updateSettingLabels();
 
   return {
-    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
+    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner, setPerformanceStatsVisible, updatePerformanceStatistics, updatePerformanceSampleStatus,
     setReady() {
       playButton.disabled = false;
       startLaunchCountdown();
@@ -376,6 +418,7 @@ export function createUI(onAction) {
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },
+    getPerformanceStatsEnabled() { return performanceStatsVisible; },
     getSettings() {
       return {
         count: Number(ui.count.value),

@@ -7,6 +7,11 @@ export class Effects {
   constructor(scene, arenaGroup) {
     this.scene = scene;
     this.arenaGroup = arenaGroup;
+    this.bulletGroup = new THREE.Group();
+    this.particleGroup = new THREE.Group();
+    this.arenaEffectsGroup = new THREE.Group();
+    this.scene.add(this.bulletGroup, this.particleGroup);
+    this.arenaGroup.add(this.arenaEffectsGroup);
     this.particles = [];
     this.geometry = new THREE.SphereGeometry(0.045, 6, 5);
     this.materials = [
@@ -55,7 +60,7 @@ export class Effects {
     this.arenaGroup.worldToLocal(localPosition);
     mesh.position.set(localPosition.x, -0.008, localPosition.z);
     mesh.scale.setScalar(0.45);
-    this.arenaGroup.add(mesh);
+    this.arenaEffectsGroup.add(mesh);
     this.shadows.push({ mesh, age: 0, duration: 0.34 });
   }
 
@@ -64,19 +69,19 @@ export class Effects {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = -0.01;
     mesh.renderOrder = 2;
-    this.arenaGroup.add(mesh);
+    this.arenaEffectsGroup.add(mesh);
     this.arenaFlashes.push({ mesh, age: 0, duration: 0.42 });
   }
 
   spawnBullet(start, target, miss, targetName) {
     const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterial);
     mesh.position.copy(start);
-    this.scene.add(mesh);
+    this.bulletGroup.add(mesh);
     const flatMesh = new THREE.Mesh(this.flatBulletGeometry, this.flatBulletMaterial);
     flatMesh.rotation.x = -Math.PI / 2;
     flatMesh.position.set(start.x, 0.14, start.z);
     flatMesh.visible = !this.is3D;
-    this.scene.add(flatMesh);
+    this.bulletGroup.add(flatMesh);
     const end = target.clone();
     if (miss) {
       end.x += (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.35);
@@ -89,10 +94,10 @@ export class Effects {
     const velocity = direction.multiplyScalar(speed);
     const trail = this.makeTrail();
     trail.position.copy(start);
-    this.scene.add(trail);
+    this.bulletGroup.add(trail);
     const flatTrail = this.makeTrail();
     flatTrail.visible = !this.is3D;
-    this.scene.add(flatTrail);
+    this.bulletGroup.add(flatTrail);
     const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, previous: start.clone() };
     this.bullets.push(bullet);
     return bullet;
@@ -122,14 +127,27 @@ export class Effects {
       flatTrailPositions.needsUpdate = true;
       let hit = null;
       if (!bullet.miss) {
+        const segmentX = bullet.mesh.position.x - bullet.previous.x;
+        const segmentY = bullet.mesh.position.y - bullet.previous.y;
+        const segmentZ = bullet.mesh.position.z - bullet.previous.z;
+        const lengthSq = segmentX * segmentX + segmentY * segmentY + segmentZ * segmentZ;
         for (const ball of balls) {
           if (!ball.active || ball.eliminating) continue;
           const center = ball.group.position;
-          const segment = bullet.mesh.position.clone().sub(bullet.previous);
-          const lengthSq = segment.lengthSq();
-          const t = lengthSq ? THREE.MathUtils.clamp(center.clone().sub(bullet.previous).dot(segment) / lengthSq, 0, 1) : 0;
-          const closest = bullet.previous.clone().addScaledVector(segment, t);
-          if (closest.distanceToSquared(center) <= (ball.radius + 0.12) ** 2) { hit = ball; break; }
+          const offsetX = center.x - bullet.previous.x;
+          const offsetY = center.y - bullet.previous.y;
+          const offsetZ = center.z - bullet.previous.z;
+          const t = lengthSq
+            ? THREE.MathUtils.clamp(
+              (offsetX * segmentX + offsetY * segmentY + offsetZ * segmentZ) / lengthSq,
+              0,
+              1
+            )
+            : 0;
+          const dx = bullet.previous.x + segmentX * t - center.x;
+          const dy = bullet.previous.y + segmentY * t - center.y;
+          const dz = bullet.previous.z + segmentZ * t - center.z;
+          if (dx * dx + dy * dy + dz * dz <= (ball.radius + 0.12) ** 2) { hit = ball; break; }
         }
       }
       if (hit) {
@@ -150,7 +168,7 @@ export class Effects {
 
   removeBullet(index) {
     const bullet = this.bullets[index];
-    this.scene.remove(bullet.mesh, bullet.flatMesh, bullet.trail, bullet.flatTrail);
+    this.bulletGroup.remove(bullet.mesh, bullet.flatMesh, bullet.trail, bullet.flatTrail);
     bullet.trail.geometry.dispose();
     bullet.trail.material.dispose();
     bullet.flatTrail.geometry.dispose();
@@ -172,7 +190,7 @@ export class Effects {
       flatMesh.scale.setScalar(particle.scale.x);
       flatMesh.visible = !this.is3D;
       const velocity = new THREE.Vector3((Math.random() - .5) * 4, Math.random() * 3.2, (Math.random() - .5) * 4);
-      this.scene.add(particle, flatMesh);
+      this.particleGroup.add(particle, flatMesh);
       this.particles.push({ mesh: particle, flatMesh, velocity, life: 0.38 + Math.random() * 0.48 });
     }
   }
@@ -184,7 +202,7 @@ export class Effects {
       const progress = Math.min(1, flash.age / flash.duration);
       flash.mesh.material.opacity = Math.sin(progress * Math.PI) * 0.34;
       if (progress >= 1) {
-        this.arenaGroup.remove(flash.mesh);
+        this.arenaEffectsGroup.remove(flash.mesh);
         flash.mesh.material.dispose();
         this.arenaFlashes.splice(i, 1);
       }
@@ -196,7 +214,7 @@ export class Effects {
       shadow.mesh.scale.setScalar(0.45 + progress * 0.85);
       shadow.mesh.material.opacity = Math.sin(progress * Math.PI) * 0.42;
       if (progress >= 1) {
-        this.arenaGroup.remove(shadow.mesh);
+        this.arenaEffectsGroup.remove(shadow.mesh);
         shadow.mesh.material.dispose();
         this.shadows.splice(i, 1);
       }
@@ -210,7 +228,7 @@ export class Effects {
       particle.mesh.scale.multiplyScalar(Math.max(0, 1 - delta * 1.4));
       particle.flatMesh.scale.setScalar(particle.mesh.scale.x);
       if (particle.life <= 0) {
-        this.scene.remove(particle.mesh, particle.flatMesh);
+        this.particleGroup.remove(particle.mesh, particle.flatMesh);
         this.particles.splice(i, 1);
       }
     }
@@ -230,20 +248,26 @@ export class Effects {
     }
   }
 
+  setDiagnosticLayerVisible(layer, visible) {
+    if (layer === 'bullets') this.bulletGroup.visible = visible;
+    if (layer === 'particles') this.particleGroup.visible = visible;
+    if (layer === 'arenaEffects') this.arenaEffectsGroup.visible = visible;
+  }
+
   clear() {
     for (const bullet of [...this.bullets]) {
       const index = this.bullets.indexOf(bullet);
       if (index >= 0) this.removeBullet(index);
     }
-    for (const particle of this.particles) this.scene.remove(particle.mesh, particle.flatMesh);
+    for (const particle of this.particles) this.particleGroup.remove(particle.mesh, particle.flatMesh);
     this.particles.length = 0;
     for (const shadow of this.shadows) {
-      this.arenaGroup.remove(shadow.mesh);
+      this.arenaEffectsGroup.remove(shadow.mesh);
       shadow.mesh.material.dispose();
     }
     this.shadows.length = 0;
     for (const flash of this.arenaFlashes) {
-      this.arenaGroup.remove(flash.mesh);
+      this.arenaEffectsGroup.remove(flash.mesh);
       flash.mesh.material.dispose();
     }
     this.arenaFlashes.length = 0;

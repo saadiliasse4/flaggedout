@@ -98,11 +98,11 @@ export async function createPhysics() {
     for (const ball of balls) {
       if (!ball.active || !ball.physics?.body) continue;
       const p = ball.physics.body.translation();
-      ball.sync({
-        x: ball.physics.previous.x + (p.x - ball.physics.previous.x) * alpha,
-        y: ball.physics.previous.y + (p.y - ball.physics.previous.y) * alpha,
-        z: ball.physics.previous.z + (p.z - ball.physics.previous.z) * alpha
-      });
+      ball.sync(
+        ball.physics.previous.x + (p.x - ball.physics.previous.x) * alpha,
+        ball.physics.previous.y + (p.y - ball.physics.previous.y) * alpha,
+        ball.physics.previous.z + (p.z - ball.physics.previous.z) * alpha
+      );
     }
   }
 

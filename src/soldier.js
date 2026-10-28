@@ -10,6 +10,7 @@ export function createSoldier(scene) {
   let emergeProgress = 0;
   let portalProgress = 0;
   let movement = 'hidden';
+  let diagnosticVisible = true;
   const portal = new THREE.Group();
   portal.position.y = -0.002;
   portal.visible = false;
@@ -171,10 +172,10 @@ export function createSoldier(scene) {
   function syncRenderMode() {
     const bodyVisible = ['rising', 'standing', 'sinking'].includes(movement) && emergeProgress > 0;
     const portalVisible = movement !== 'hidden' && movement !== 'standing' && portalProgress > 0;
-    root.visible = is3D && bodyVisible;
-    portal.visible = is3D && portalVisible;
-    flatRoot.visible = !is3D && bodyVisible;
-    flatPortal.visible = !is3D && portalVisible;
+    root.visible = diagnosticVisible && is3D && bodyVisible;
+    portal.visible = diagnosticVisible && is3D && portalVisible;
+    flatRoot.visible = diagnosticVisible && !is3D && bodyVisible;
+    flatPortal.visible = diagnosticVisible && !is3D && portalVisible;
   }
 
   function addMesh(parent, geometry, material, position, rotation) {
@@ -306,6 +307,10 @@ export function createSoldier(scene) {
     set3D(enabled) {
       is3D = enabled;
       root.position.y = -1.2 * (1 - THREE.MathUtils.smoothstep(emergeProgress, 0, 1));
+      syncRenderMode();
+    },
+    setDiagnosticVisible(visible) {
+      diagnosticVisible = visible;
       syncRenderMode();
     },
     update(delta, time, active) {

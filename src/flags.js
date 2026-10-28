@@ -39,6 +39,8 @@ const countries = [
   ['Luxembourg', 'LU', '#ed2939', '#fff']
 ];
 
+const flagImageCache = new Map();
+
 function star(ctx, x, y, outer, inner, points = 5) {
   ctx.beginPath();
   for (let i = 0; i < points * 2; i++) {
@@ -229,8 +231,15 @@ export function createFlagTexture(THREE, code, index = 0) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   const src = getFlagUrl(id, index);
-  const flagImage = new Image();
-  flagImage.onload = () => {
+  let flagImage = flagImageCache.get(src);
+  if (!flagImage) {
+    flagImage = new Image();
+    flagImage.decoding = 'async';
+    flagImage.addEventListener('error', () => console.error(`Could not load the ${name} flag from ${src}.`), { once: true });
+    flagImage.src = src;
+    flagImageCache.set(src, flagImage);
+  }
+  const drawFlagImage = () => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, 512, 512);
     ctx.beginPath();
@@ -241,8 +250,8 @@ export function createFlagTexture(THREE, code, index = 0) {
     ctx.filter = 'none';
     texture.needsUpdate = true;
   };
-  flagImage.onerror = () => console.error(`Could not load the ${name} flag from ${src}.`);
-  flagImage.src = src;
+  if (flagImage.complete && flagImage.naturalWidth > 0) drawFlagImage();
+  else flagImage.addEventListener('load', drawFlagImage, { once: true });
   return { texture, name, src };
 }
 

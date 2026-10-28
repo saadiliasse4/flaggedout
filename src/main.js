@@ -11,6 +11,7 @@ import { getCountries } from './flags.js';
 const canvas = document.getElementById('game-canvas');
 const app = document.getElementById('app');
 const ui = createUI(handleAction);
+let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
 ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
@@ -29,6 +30,7 @@ const camera = camera2D;
 let balls = [];
 let state = 'MENU';
 let configuredCountryCount = null;
+let lastStatsRemaining = -1;
 let elapsed = 0;
 let shots = 0;
 let hits = 0;
@@ -67,11 +69,41 @@ let lastNextCycleSecond = 0;
 const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
-const PORTRAIT_RENDER_WIDTH = 900;
+const RENDER_FRAME_INTERVAL = 1 / 30;
+const PORTRAIT_RENDER_WIDTH = 1080;
 const FULL_HD_RENDER_WIDTH = 1920;
 const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
 const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 13.2;
+const diagnosticResolutionOptions = new Set([1, 0.5]);
+const diagnosticLayerVisibility = new Map([
+  ['arenaBorder', true],
+  ['arenaGlow', true],
+  ['flags', true],
+  ['soldier', true],
+  ['bullets', true],
+  ['particles', true],
+  ['arenaEffects', true],
+  ['background', true]
+]);
+const diagnosticsPanel = document.getElementById('render-diagnostics');
+const diagnosticsInitiallyOpen = new URLSearchParams(window.location.search).get('renderDiagnostics') === '1';
+let diagnosticsOpen = false;
+let diagnosticResolutionScale = 1;
+let diagnosticFrameSamples = [];
+let diagnosticRenderSamples = [];
+let diagnosticRenderIntervals = [];
+let lastDiagnosticRenderTime = null;
+let lastDiagnosticRefresh = 0;
+let performanceFrameSamples = [];
+let lastPerformanceRenderTime = null;
+let lastPerformanceStatsUpdate = 0;
+const diagnosticAnimationFps = document.getElementById('diagnostic-animation-fps');
+const diagnosticCanvasFps = document.getElementById('diagnostic-canvas-fps');
+const diagnosticFrameTime = document.getElementById('diagnostic-frame-time');
+const diagnosticRenderTime = document.getElementById('diagnostic-render-time');
+const diagnosticDrawCalls = document.getElementById('diagnostic-draw-calls');
+const diagnosticBufferSize = document.getElementById('diagnostic-buffer-size');
 
 function updateAppViewport() {
   const viewportWidth = window.innerWidth;
@@ -81,16 +113,15 @@ function updateAppViewport() {
   if (!isLargePortraitViewport) {
     app.style.removeProperty('width');
     app.style.removeProperty('height');
-    app.style.removeProperty('transform');
-    app.style.removeProperty('transform-origin');
+    app.style.removeProperty('zoom');
     return;
   }
 
   const scale = viewportWidth / MOBILE_LAYOUT_WIDTH;
   app.style.width = `${MOBILE_LAYOUT_WIDTH}px`;
   app.style.height = `${viewportHeight / scale}px`;
-  app.style.transformOrigin = 'top left';
-  app.style.transform = `scale(${scale})`;
+  // Layout zoom keeps DOM text and CSS UI sharp at the output resolution.
+  app.style.zoom = `${scale}`;
 }
 
 function getCanvasLayoutSize() {
@@ -125,9 +156,165 @@ function createBackdrop() {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   const material = new THREE.PointsMaterial({ color: 0x8ab5d1, size: 0.025, transparent: true, opacity: 0.6 });
-  scene.add(new THREE.Points(geometry, material));
+  const points = new THREE.Points(geometry, material);
+  scene.add(points);
+  return points;
 }
-createBackdrop();
+const backdropPoints = createBackdrop();
+
+function setDiagnosticLayerVisible(layer, visible) {
+  diagnosticLayerVisibility.set(layer, visible);
+  if (layer === 'arenaBorder') arena?.setDiagnosticLayerVisible('border', visible);
+  else if (layer === 'arenaGlow') arena?.setDiagnosticLayerVisible('glow', visible);
+  else if (layer === 'flags') {
+    for (const ball of balls) ball.group.visible = visible;
+  } else if (layer === 'soldier') soldier?.setDiagnosticVisible(visible);
+  else if (layer === 'background') backdropPoints.visible = visible;
+  else effects?.setDiagnosticLayerVisible(layer, visible);
+  resetDiagnosticSamples();
+}
+
+function setDiagnosticResolutionScale(scale) {
+  if (!diagnosticResolutionOptions.has(scale)) return;
+  diagnosticResolutionScale = scale;
+  if (renderer) resize();
+  performanceFrameSamples = [];
+  lastPerformanceRenderTime = null;
+  lastPerformanceStatsUpdate = 0;
+  resetDiagnosticSamples();
+  for (const button of diagnosticsPanel.querySelectorAll('[data-render-scale]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.renderScale) === scale));
+  }
+}
+
+function resetDiagnosticSamples() {
+  diagnosticFrameSamples = [];
+  diagnosticRenderSamples = [];
+  diagnosticRenderIntervals = [];
+  lastDiagnosticRenderTime = null;
+  lastDiagnosticRefresh = 0;
+}
+
+function setDiagnosticsOpen(open) {
+  diagnosticsOpen = open;
+  diagnosticsPanel.classList.toggle('hidden', !open);
+  diagnosticsPanel.setAttribute('aria-hidden', String(!open));
+  if (open) resetDiagnosticSamples();
+}
+
+function configureRenderDiagnostics() {
+  diagnosticsPanel.querySelector('#render-diagnostics-close').addEventListener('click', () => setDiagnosticsOpen(false));
+  diagnosticsPanel.querySelector('#render-diagnostics-reset').addEventListener('click', () => {
+    setDiagnosticResolutionScale(1);
+    for (const layer of diagnosticLayerVisibility.keys()) setDiagnosticLayerVisible(layer, true);
+    for (const input of diagnosticsPanel.querySelectorAll('[data-render-layer]')) input.checked = true;
+  });
+  for (const button of diagnosticsPanel.querySelectorAll('[data-render-scale]')) {
+    button.addEventListener('click', () => setDiagnosticResolutionScale(Number(button.dataset.renderScale)));
+  }
+  for (const input of diagnosticsPanel.querySelectorAll('[data-render-layer]')) {
+    input.addEventListener('change', () => setDiagnosticLayerVisible(input.dataset.renderLayer, input.checked));
+  }
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'F8' && !event.repeat) {
+      event.preventDefault();
+      setDiagnosticsOpen(!diagnosticsOpen);
+    }
+  });
+  setDiagnosticsOpen(diagnosticsInitiallyOpen);
+}
+
+function getPercentile(samples, percentile) {
+  if (samples.length === 0) return 0;
+  const sorted = [...samples].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * percentile) - 1)];
+}
+
+function recordRenderDiagnostics(now, frameTime, renderTime) {
+  if (!diagnosticsOpen) return;
+  diagnosticFrameSamples.push(frameTime);
+  if (renderTime > 0) {
+    diagnosticRenderSamples.push(renderTime);
+    if (lastDiagnosticRenderTime !== null) diagnosticRenderIntervals.push(now - lastDiagnosticRenderTime);
+    lastDiagnosticRenderTime = now;
+  }
+  diagnosticFrameSamples = diagnosticFrameSamples.slice(-180);
+  diagnosticRenderSamples = diagnosticRenderSamples.slice(-90);
+  diagnosticRenderIntervals = diagnosticRenderIntervals.slice(-90);
+  if (now - lastDiagnosticRefresh < 500) return;
+  lastDiagnosticRefresh = now;
+  const average = (samples) => samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : 0;
+  const frameAverage = average(diagnosticFrameSamples);
+  const canvasAverage = average(diagnosticRenderIntervals);
+  const context = renderer.getContext();
+  diagnosticAnimationFps.textContent = frameAverage ? `${(1000 / frameAverage).toFixed(1)}` : '—';
+  diagnosticCanvasFps.textContent = canvasAverage ? `${(1000 / canvasAverage).toFixed(1)}` : '—';
+  diagnosticFrameTime.textContent = `${frameAverage.toFixed(1)} / ${getPercentile(diagnosticFrameSamples, 0.95).toFixed(1)} ms`;
+  diagnosticRenderTime.textContent = `${average(diagnosticRenderSamples).toFixed(2)} / ${getPercentile(diagnosticRenderSamples, 0.95).toFixed(2)} ms`;
+  diagnosticDrawCalls.textContent = `${renderer.info.render.calls} / ${renderer.info.render.triangles.toLocaleString()}`;
+  diagnosticBufferSize.textContent = `${canvas.width} × ${canvas.height} · ${context.getParameter(context.MAX_TEXTURE_SIZE)} max texture`;
+}
+
+function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
+  if (state !== 'PLAYING') return;
+  const frameInterval = lastPerformanceRenderTime === null ? null : renderFinishedAt - lastPerformanceRenderTime;
+  lastPerformanceRenderTime = renderFinishedAt;
+  performanceFrameSamples.push({
+    time: renderFinishedAt,
+    frameTime: frameInterval !== null && frameInterval <= 1000 ? frameInterval : null,
+    renderTime: renderFinishedAt - renderStartedAt,
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles
+  });
+  const windowStart = renderFinishedAt - 10000;
+  while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
+    performanceFrameSamples.shift();
+  }
+  if (performanceFrameSamples.length > 600) performanceFrameSamples.shift();
+}
+
+function updatePerformanceStatistics(now) {
+  if (!performanceStatsEnabled || now - lastPerformanceStatsUpdate < 1000) return;
+  lastPerformanceStatsUpdate = now;
+  const windowStart = now - 10000;
+  while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
+    performanceFrameSamples.shift();
+  }
+  const samples = performanceFrameSamples;
+  const intervals = samples.map((sample) => sample.frameTime).filter((frameTime) => frameTime !== null);
+  const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  const fps = (frameTime) => frameTime === null ? 'N/A' : `${(1000 / frameTime).toFixed(1)}`;
+  const recentIntervals = samples
+    .filter((sample) => sample.time >= now - 1000)
+    .map((sample) => sample.frameTime)
+    .filter((frameTime) => frameTime !== null);
+  const recentFrameTime = average(recentIntervals);
+  const averageFrameTime = average(intervals);
+  const sortedIntervals = [...intervals].sort((a, b) => a - b);
+  const slowestOnePercentFrameTime = sortedIntervals.length >= 100
+    ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
+    : null;
+  const averageRenderTime = average(samples.map((sample) => sample.renderTime));
+  const latestSample = samples[samples.length - 1];
+  const sampleStatus = state === 'PLAYING' && lastPerformanceRenderTime !== null && now - lastPerformanceRenderTime <= 2000
+    ? 'LIVE GAMEPLAY'
+    : lastPerformanceRenderTime === null
+      ? 'WAITING FOR GAME FRAMES'
+      : 'STALE / PAUSED';
+
+  ui.updatePerformanceStatistics({
+    currentFps: fps(recentFrameTime),
+    averageFps: fps(averageFrameTime),
+    frameTime: averageFrameTime === null ? 'N/A' : `${averageFrameTime.toFixed(1)} ms`,
+    lowFps: fps(slowestOnePercentFrameTime),
+    renderTime: averageRenderTime === null ? 'N/A' : `${averageRenderTime.toFixed(2)} ms`,
+    canvasResolution: `${canvas.width} × ${canvas.height}`,
+    renderMode: diagnosticResolutionScale === 1 ? 'ORIGINAL WEBGL' : 'EXPERIMENTAL WEBGL',
+    drawCalls: latestSample ? latestSample.drawCalls.toLocaleString() : 'N/A',
+    triangles: latestSample ? latestSample.triangles.toLocaleString() : 'N/A',
+    sampleStatus
+  });
+}
 
 function createRenderer() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -144,10 +331,15 @@ function setRenderResolution() {
   const aspect = width / height;
   const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
   const devicePixelRatio = window.devicePixelRatio || 1;
+  const portraitPixelWidth = Math.min(
+    PORTRAIT_RENDER_WIDTH,
+    Math.max(width * devicePixelRatio, window.innerWidth)
+  );
   const pixelRatio = isVerticalFullHdViewport
-    ? PORTRAIT_RENDER_WIDTH / width
+    ? portraitPixelWidth / width
     : Math.max(devicePixelRatio, Math.min(MAX_SUPERSAMPLING_PIXEL_RATIO, FULL_HD_RENDER_WIDTH / width));
-  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  const experimentalPixelRatio = pixelRatio * diagnosticResolutionScale;
+  if (renderer.getPixelRatio() !== experimentalPixelRatio) renderer.setPixelRatio(experimentalPixelRatio);
   renderer.shadowMap.enabled = false;
 }
 
@@ -403,6 +595,7 @@ function startBattle() {
     const spawn = randomSpawn(i, settings.count);
     const country = countries[i % countries.length];
     const ball = new CountryBall(scene, physics, country, i, spawn.position, spawn.velocity);
+    ball.group.visible = diagnosticLayerVisibility.get('flags');
     balls.push(ball);
   }
   elapsed = 0; shots = 0; hits = 0; eliminated = 0;
@@ -413,6 +606,7 @@ function startBattle() {
   ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
   ui.feed.textContent = 'Soldier is tracking targets';
   ui.resetEliminations(settings.count);
+  lastStatsRemaining = balls.length;
   ui.updateStats({ remaining: balls.length, eliminated, elapsed, shots, hits, total: settings.count });
   state = 'PLAYING';
   ui.setState(state);
@@ -422,6 +616,7 @@ function startBattle() {
 
 function syncCountryCount(count) {
   const survivors = balls.filter((ball) => ball.active && !ball.eliminating);
+  let survivorCount = survivors.length;
   const targetSurvivors = Math.max(1, count - eliminated);
   if (targetSurvivors < survivors.length) {
     let removeCount = survivors.length - targetSurvivors;
@@ -430,20 +625,24 @@ function syncCountryCount(count) {
       if (!removeCount) break;
       ball.dispose(scene, physics);
       balls.splice(balls.indexOf(ball), 1);
+      survivorCount--;
       removeCount--;
     }
   } else if (targetSurvivors > survivors.length) {
     const countries = getCountries();
     let index = 0;
-    while (balls.filter((ball) => ball.active && !ball.eliminating).length < targetSurvivors) {
+    while (survivorCount < targetSurvivors) {
       const spawn = randomSpawn(balls.length + index, count);
       const country = countries[(balls.length + index) % countries.length];
-      balls.push(new CountryBall(scene, physics, country, balls.length + index, spawn.position, spawn.velocity));
+      const ball = new CountryBall(scene, physics, country, balls.length + index, spawn.position, spawn.velocity);
+      ball.group.visible = diagnosticLayerVisibility.get('flags');
+      balls.push(ball);
+      survivorCount++;
       index++;
     }
   }
   configuredCountryCount = count;
-  ui.feed.textContent = `Roster updated · ${eliminated + balls.filter((ball) => ball.active && !ball.eliminating).length} countries`;
+  ui.feed.textContent = `Roster updated · ${eliminated + survivorCount} countries`;
 }
 
 function resetBattle() {
@@ -463,7 +662,7 @@ function resetBattle() {
   restoreCamera();
 }
 
-function handleAction(action) {
+function handleAction(action, enabled) {
   if (action === 'start') {
     startBattle();
   } else if (action === 'sound') {
@@ -480,6 +679,9 @@ function handleAction(action) {
     updateAudioVolumes();
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
     updateBackgroundMusic();
+  } else if (action === 'performance-stats') {
+    performanceStatsEnabled = enabled;
+    lastPerformanceStatsUpdate = 0;
   }
 }
 
@@ -506,7 +708,7 @@ function selectTarget() {
 }
 
 function fireAtTarget() {
-  if (!aimTarget?.active || aimTarget.eliminating || balls.filter((ball) => ball.active && !ball.eliminating).length <= 1) {
+  if (!aimTarget?.active || aimTarget.eliminating || getSurvivorCount() <= 1) {
     if (openingShotsRemaining === 0 && appearanceShotsRemaining > 0) {
       const candidates = balls.filter((ball) => ball.active && !ball.eliminating && !appearanceTargets.has(ball));
       if (candidates.length > 0) {
@@ -570,7 +772,7 @@ function triggerArenaImpact() {
 }
 
 function eliminateBall(ball, point) {
-  if (!ball?.active || ball.eliminating || balls.filter((item) => item.active && !item.eliminating).length <= 1) return;
+  if (!ball?.active || ball.eliminating || getSurvivorCount() <= 1) return;
   ball.eliminate();
   hits++;
   eliminated++;
@@ -581,6 +783,14 @@ function eliminateBall(ball, point) {
   ui.showElimination(ball);
   playTone(220, 0.22, 'sawtooth', 0.06);
   setTimeout(() => playTone(110, 0.22, 'triangle', 0.04), 55);
+}
+
+function getSurvivorCount() {
+  let count = 0;
+  for (const ball of balls) {
+    if (ball.active && !ball.eliminating) count++;
+  }
+  return count;
 }
 
 function triggerVictory(winner) {
@@ -628,10 +838,13 @@ function removeEliminated() {
 
 let deltaTime = 0;
 let simulationDelta = 0;
+let renderAccumulator = 0;
 function animate(now) {
   requestAnimationFrame(animate);
-  deltaTime = Math.min((now - lastFrame) / 1000, 0.06);
+  const actualFrameTime = now - lastFrame;
+  deltaTime = Math.min(actualFrameTime / 1000, 0.06);
   lastFrame = now;
+  const frameTime = actualFrameTime;
   const active = state === 'PLAYING';
   const gameSpeed = ui.getSettings().gameSpeed;
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
@@ -661,9 +874,14 @@ function animate(now) {
       playTone(180, 0.12, 'triangle', 0.02);
     });
     removeEliminated();
-    const survivors = balls.filter((ball) => ball.active && !ball.eliminating);
-    ui.updateStats({ remaining: survivors.length, eliminated, elapsed, shots, hits, total: eliminated + survivors.length });
-    if (survivors.length === 1 && !aimTarget && effects.bullets.length === 0) triggerVictory(survivors[0]);
+    const survivorCount = getSurvivorCount();
+    if (survivorCount !== lastStatsRemaining) {
+      lastStatsRemaining = survivorCount;
+      ui.updateStats({ remaining: survivorCount, eliminated, elapsed, shots, hits, total: eliminated + survivorCount });
+    }
+    if (survivorCount === 1 && !aimTarget && effects.bullets.length === 0) {
+      triggerVictory(balls.find((ball) => ball.active && !ball.eliminating));
+    }
   }
 
   const animationDelta = active ? simulationDelta : deltaTime;
@@ -691,7 +909,21 @@ function animate(now) {
     camera.position.z += (Math.random() - 0.5) * shake;
     shake = Math.max(0, shake - deltaTime);
   }
-  renderer.render(scene, camera);
+  renderAccumulator += deltaTime;
+  let renderTime = 0;
+  if (renderAccumulator >= RENDER_FRAME_INTERVAL) {
+    const shouldMeasureRender = diagnosticsOpen || state === 'PLAYING';
+    const renderStarted = shouldMeasureRender ? performance.now() : 0;
+    renderer.render(scene, camera);
+    if (shouldMeasureRender) {
+      const renderFinished = performance.now();
+      renderTime = renderFinished - renderStarted;
+      recordPerformanceFrame(renderStarted, renderFinished);
+    }
+    renderAccumulator %= RENDER_FRAME_INTERVAL;
+  }
+  if (diagnosticsOpen) recordRenderDiagnostics(now, frameTime, renderTime);
+  if (performanceStatsEnabled) updatePerformanceStatistics(now);
 }
 
 async function init() {
@@ -711,6 +943,7 @@ async function init() {
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
+    configureRenderDiagnostics();
     ui.setReady();
     ui.showLaunch(true);
     ui.setState('MENU');
@@ -719,6 +952,7 @@ async function init() {
       if (document.hidden && state === 'PLAYING') {
         state = 'PAUSED';
         ui.setState(state);
+        if (performanceStatsEnabled) ui.updatePerformanceSampleStatus('STALE / PAUSED');
         updateBackgroundMusic();
       } else if (!document.hidden && state === 'PAUSED') {
         state = 'PLAYING';
