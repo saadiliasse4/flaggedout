@@ -260,6 +260,14 @@ export function createSoldier(scene) {
     rifle,
     flashMaterial,
     muzzleLight,
+    canvas2D: {
+      root: flatRoot,
+      image: flatSoldierCanvas,
+      flash: flatFlash,
+      portal: flatPortal,
+      portalMaterials: flatPortalMaterials,
+      portalDisk: flatPortalDisk
+    },
     emerge() {
       if (movement !== 'hidden') return;
       emergeProgress = 0;

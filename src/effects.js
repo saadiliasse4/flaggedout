@@ -191,7 +191,7 @@ export class Effects {
       flatMesh.visible = !this.is3D;
       const velocity = new THREE.Vector3((Math.random() - .5) * 4, Math.random() * 3.2, (Math.random() - .5) * 4);
       this.particleGroup.add(particle, flatMesh);
-      this.particles.push({ mesh: particle, flatMesh, velocity, life: 0.38 + Math.random() * 0.48 });
+      this.particles.push({ mesh: particle, flatMesh, velocity, life: 0.38 + Math.random() * 0.48, materialIndex });
     }
   }
 

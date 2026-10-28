@@ -11,6 +11,7 @@
     <div id="app">
       <div class="arena-backdrop" aria-hidden="true"></div>
       <canvas id="game-canvas" aria-label="FLAGGED OUT GAME arena"></canvas>
+      <canvas id="game-canvas-2d" aria-hidden="true" hidden></canvas>
       <div class="vignette" aria-hidden="true"></div>
       <span class="visually-hidden" id="status-label" aria-live="polite">SYSTEM READY</span>
 
@@ -83,6 +84,20 @@
                   <span class="music-file-name" id="music-file-name">No music uploaded</span>
                 </div>
                 <label class="setting"><span>GAME SPEED <b id="speed-value">1.0×</b></span><input id="speed-input" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+                <section class="rendering-engine-settings" aria-labelledby="rendering-engine-title">
+                  <h3 id="rendering-engine-title">RENDERING ENGINE</h3>
+                  <label class="engine-option">
+                    <input type="radio" name="rendering-engine" value="webgl" data-render-engine checked />
+                    <span><b>Original WebGL</b><small>Default renderer</small></span>
+                    <strong data-engine-active="webgl">ACTIVE</strong>
+                  </label>
+                  <label class="engine-option">
+                    <input type="radio" name="rendering-engine" value="canvas2d" data-render-engine />
+                    <span><b>Optimized Canvas 2D</b><small>Experimental renderer</small></span>
+                    <strong data-engine-active="canvas2d">ACTIVE</strong>
+                  </label>
+                  <p>Switches immediately; the current battle continues. Canvas 2D may look different and is not guaranteed to be faster.</p>
+                </section>
                 <section class="performance-settings" aria-labelledby="performance-settings-title">
                   <h3 id="performance-settings-title">PERFORMANCE STATISTICS</h3>
                   <button class="secondary-button show-statistics-button" id="show-performance-statistics" type="button" aria-controls="performance-statistics-panel">Show Statistics</button>
@@ -101,27 +116,41 @@
                   <div><dt>10-second average FPS</dt><dd id="performance-average-fps">N/A</dd></div>
                   <div><dt>Average frame time</dt><dd id="performance-frame-time">N/A</dd></div>
                   <div><dt>1% low FPS</dt><dd id="performance-low-fps">N/A</dd></div>
-                  <div><dt>CPU-side WebGL time</dt><dd id="performance-render-time">N/A</dd></div>
+                  <div><dt id="performance-render-time-label">CPU-side WebGL render-call time</dt><dd id="performance-render-time">N/A</dd></div>
                   <div><dt>Canvas resolution</dt><dd id="performance-canvas-resolution">N/A</dd></div>
+                  <div><dt>Device pixel ratio</dt><dd id="performance-device-pixel-ratio">N/A</dd></div>
                   <div><dt>Rendering mode</dt><dd id="performance-render-mode">N/A</dd></div>
-                  <div><dt>Draw calls</dt><dd id="performance-draw-calls">N/A</dd></div>
+                  <div><dt id="performance-draw-calls-label">WebGL draw calls</dt><dd id="performance-draw-calls">N/A</dd></div>
                   <div><dt>Triangles</dt><dd id="performance-triangles">N/A</dd></div>
                   <div class="performance-sample-status"><dt>Sample status</dt><dd id="performance-sample-status">WAITING FOR GAME FRAMES</dd></div>
                 </dl>
-                <p class="performance-statistics-note">Game-rendered FPS is not OBS output FPS. CPU-side time measures the synchronous WebGL render call, not GPU execution.</p>
+                <section class="renderer-benchmark" aria-labelledby="renderer-benchmark-title">
+                  <h4 id="renderer-benchmark-title">CONTROLLED A/B BENCHMARK</h4>
+                  <p>Requires a 1080×1920 viewport and canvas. Each renderer runs against the same frozen battle snapshot; simulation and scene animation pause to isolate render cost. Warm-up is 5 seconds, followed by a 30-second measurement. Use live statistics for full gameplay performance.</p>
+                  <div class="benchmark-controls">
+                    <button class="secondary-button" id="start-renderer-benchmark" type="button">Start 30s Benchmark</button>
+                    <button class="secondary-button" id="resume-renderer-game" type="button">Resume Gameplay</button>
+                  </div>
+                  <p id="renderer-benchmark-status" aria-live="polite">Start during a live battle to freeze a comparable scene.</p>
+                  <dl class="benchmark-results">
+                    <div><dt>Original WebGL</dt><dd id="benchmark-webgl-result">No completed run</dd></div>
+                    <div><dt>Optimized Canvas 2D</dt><dd id="benchmark-canvas2d-result">No completed run</dd></div>
+                  </dl>
+                </section>
+                <p class="performance-statistics-note">Game-rendered FPS is not OBS output FPS. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time and may not include deferred rasterization.</p>
                 <aside class="render-diagnostics hidden" id="render-diagnostics" aria-label="WebGL render diagnostics" aria-hidden="true">
                   <header class="render-diagnostics-header">
                     <strong>RENDER DIAGNOSTICS</strong>
                     <button id="render-diagnostics-close" type="button" aria-label="Close render diagnostics">CLOSE · F8</button>
                   </header>
-                  <p>Canvas-only experiments. Toggle one layer, wait 3 seconds, and compare; game and DOM UI are unchanged.</p>
+                  <p>Toggle one scene layer and compare; game simulation and DOM UI are unchanged.</p>
                   <dl class="render-metrics">
                     <div><dt>Animation FPS</dt><dd id="diagnostic-animation-fps">—</dd></div>
-                    <div><dt>Canvas FPS</dt><dd id="diagnostic-canvas-fps">—</dd></div>
+                    <div><dt id="diagnostic-canvas-fps-label">Rendered FPS</dt><dd id="diagnostic-canvas-fps">—</dd></div>
                     <div><dt>Frame mean / p95</dt><dd id="diagnostic-frame-time">—</dd></div>
-                    <div><dt>Render CPU submit mean / p95</dt><dd id="diagnostic-render-time">—</dd></div>
-                    <div><dt>Draw calls / triangles</dt><dd id="diagnostic-draw-calls">—</dd></div>
-                    <div><dt>Canvas buffer</dt><dd id="diagnostic-buffer-size">—</dd></div>
+                    <div><dt id="diagnostic-render-time-label">CPU WebGL call mean / p95</dt><dd id="diagnostic-render-time">—</dd></div>
+                    <div><dt id="diagnostic-draw-calls-label">Draw calls / triangles</dt><dd id="diagnostic-draw-calls">—</dd></div>
+                    <div><dt id="diagnostic-buffer-size-label">Canvas buffer</dt><dd id="diagnostic-buffer-size">—</dd></div>
                   </dl>
                   <div class="render-resolution-controls" aria-label="Canvas render resolution">
                     <button type="button" data-render-scale="1" aria-pressed="true">ORIGINAL RESOLUTION</button>

@@ -255,6 +255,14 @@ export function createArena(scene) {
     group: floorGroup,
     floorGroup,
     wallGroup: floorGroup,
+    canvas2D: {
+      radius: ARENA_RADIUS,
+      flatGroup,
+      glowGroup,
+      shadowGroup,
+      shadowImage: shadows.material.map.image,
+      animatedBorder
+    },
     update(delta) {
       shadowGroup.rotation.y += delta * SHADOW_ROTATION_SPEED;
       animatedBorder.rotation.y += delta * BORDER_ROTATION_SPEED;

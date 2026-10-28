@@ -4,6 +4,7 @@ export function createUI(onAction) {
   const byId = (id) => document.getElementById(id);
   const settingsStorageKey = 'flaggedout.settings.v1';
   const musicDatabaseName = 'flaggedout.audio.v1';
+  const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
   const ui = {
     app: byId('app'),
@@ -16,6 +17,7 @@ export function createUI(onAction) {
     settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
     performanceShow: byId('show-performance-statistics'), performanceClose: byId('close-performance-statistics'),
     performancePanel: byId('performance-statistics-panel'),
+    benchmarkStart: byId('start-renderer-benchmark'), benchmarkResume: byId('resume-renderer-game'),
     musicFile: byId('music-file-input'), musicFileName: byId('music-file-name'), removeMusicFile: byId('remove-music-file'),
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
     reloadTime: byId('shot-reload-time'), reloadProgress: byId('shot-reload-progress'),
@@ -31,6 +33,7 @@ export function createUI(onAction) {
   let soundEnabled = true;
   let backgroundMusicFile = null;
   let performanceStatsVisible = false;
+  let renderingEnginePreference = 'webgl';
   try {
     const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey) || 'null');
     if (savedSettings && typeof savedSettings === 'object' && !Array.isArray(savedSettings)) {
@@ -63,10 +66,12 @@ export function createUI(onAction) {
       }
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
+      if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
     }
   } catch (error) {
     console.error('Could not load saved game settings.', error);
   }
+  for (const input of renderEngineOptions) input.checked = input.value === renderingEnginePreference;
 
   function saveSettings() {
     try {
@@ -82,7 +87,8 @@ export function createUI(onAction) {
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
         audioProfile: 2,
-        soundEnabled
+        soundEnabled,
+        renderingEngine: renderingEnginePreference
       }));
     } catch (error) {
       console.error('Could not save game settings to this browser.', error);
@@ -170,6 +176,16 @@ export function createUI(onAction) {
   byId('close-settings-button').addEventListener('click', () => showSettings(false));
   ui.performanceShow.addEventListener('click', () => setPerformanceStatsVisible(true));
   ui.performanceClose.addEventListener('click', () => setPerformanceStatsVisible(false));
+  ui.benchmarkStart.addEventListener('click', () => onAction('benchmark-start'));
+  ui.benchmarkResume.addEventListener('click', () => onAction('benchmark-resume'));
+  for (const input of renderEngineOptions) {
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      renderingEnginePreference = input.value;
+      saveSettings();
+      onAction('render-engine', renderingEnginePreference);
+    });
+  }
   ui.settingsBackdrop.addEventListener('click', (event) => {
     if (event.target === ui.settingsBackdrop) showSettings(false);
   });
@@ -269,10 +285,16 @@ export function createUI(onAction) {
     byId('performance-frame-time').textContent = stats.frameTime;
     byId('performance-low-fps').textContent = stats.lowFps;
     byId('performance-render-time').textContent = stats.renderTime;
+    byId('performance-render-time-label').textContent = stats.renderTimeLabel;
     byId('performance-canvas-resolution').textContent = stats.canvasResolution;
+    byId('performance-device-pixel-ratio').textContent = stats.devicePixelRatio;
     byId('performance-render-mode').textContent = stats.renderMode;
     byId('performance-draw-calls').textContent = stats.drawCalls;
+    byId('performance-draw-calls-label').textContent = stats.drawCallsLabel;
     byId('performance-triangles').textContent = stats.triangles;
+    byId('renderer-benchmark-status').textContent = stats.benchmarkStatus;
+    byId('benchmark-webgl-result').textContent = stats.webglBenchmarkResult;
+    byId('benchmark-canvas2d-result').textContent = stats.canvas2DBenchmarkResult;
     updatePerformanceSampleStatus(stats.sampleStatus);
   }
   function updatePerformanceSampleStatus(sampleStatusText) {
@@ -419,6 +441,16 @@ export function createUI(onAction) {
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },
     getPerformanceStatsEnabled() { return performanceStatsVisible; },
+    getRenderingEnginePreference() { return renderingEnginePreference; },
+    setRenderingEngine(engine) {
+      renderingEnginePreference = engine;
+      for (const input of renderEngineOptions) input.checked = input.value === engine;
+    },
+    persistRenderingEnginePreference(engine) {
+      renderingEnginePreference = engine;
+      for (const input of renderEngineOptions) input.checked = input.value === engine;
+      saveSettings();
+    },
     getSettings() {
       return {
         count: Number(ui.count.value),

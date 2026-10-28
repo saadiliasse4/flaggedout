@@ -5,10 +5,12 @@ import { createArena } from './arena.js';
 import { CountryBall, randomSpawn } from './countryBall.js';
 import { createSoldier } from './soldier.js';
 import { Effects } from './effects.js';
+import { Canvas2DRenderer } from './canvas2dRenderer.js';
 import { createUI } from './ui.js';
 import { getCountries } from './flags.js';
 
 const canvas = document.getElementById('game-canvas');
+const canvas2DCanvas = document.getElementById('game-canvas-2d');
 const app = document.getElementById('app');
 const ui = createUI(handleAction);
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
@@ -18,6 +20,8 @@ const scene = new THREE.Scene();
 scene.background = null;
 scene.fog = new THREE.FogExp2(0x080d16, 0.025);
 let renderer;
+let renderer2D = null;
+let renderingEngine = 'webgl';
 let physics;
 let arena;
 let soldier;
@@ -98,12 +102,20 @@ let lastDiagnosticRefresh = 0;
 let performanceFrameSamples = [];
 let lastPerformanceRenderTime = null;
 let lastPerformanceStatsUpdate = 0;
+let benchmarkFrozen = false;
+let benchmarkRun = null;
+let benchmarkStatusMessage = 'Start during a live battle to freeze a comparable scene.';
+const benchmarkResults = { webgl: null, canvas2d: null };
 const diagnosticAnimationFps = document.getElementById('diagnostic-animation-fps');
 const diagnosticCanvasFps = document.getElementById('diagnostic-canvas-fps');
 const diagnosticFrameTime = document.getElementById('diagnostic-frame-time');
 const diagnosticRenderTime = document.getElementById('diagnostic-render-time');
 const diagnosticDrawCalls = document.getElementById('diagnostic-draw-calls');
 const diagnosticBufferSize = document.getElementById('diagnostic-buffer-size');
+const diagnosticCanvasFpsLabel = document.getElementById('diagnostic-canvas-fps-label');
+const diagnosticRenderTimeLabel = document.getElementById('diagnostic-render-time-label');
+const diagnosticDrawCallsLabel = document.getElementById('diagnostic-draw-calls-label');
+const diagnosticBufferSizeLabel = document.getElementById('diagnostic-buffer-size-label');
 
 function updateAppViewport() {
   const viewportWidth = window.innerWidth;
@@ -163,6 +175,10 @@ function createBackdrop() {
 const backdropPoints = createBackdrop();
 
 function setDiagnosticLayerVisible(layer, visible) {
+  if (benchmarkRun) {
+    benchmarkRun = null;
+    benchmarkStatusMessage = 'Benchmark stopped because a render layer changed; restart from the same scene.';
+  }
   diagnosticLayerVisibility.set(layer, visible);
   if (layer === 'arenaBorder') arena?.setDiagnosticLayerVisible('border', visible);
   else if (layer === 'arenaGlow') arena?.setDiagnosticLayerVisible('glow', visible);
@@ -176,11 +192,13 @@ function setDiagnosticLayerVisible(layer, visible) {
 
 function setDiagnosticResolutionScale(scale) {
   if (!diagnosticResolutionOptions.has(scale)) return;
+  if (benchmarkRun) {
+    benchmarkRun = null;
+    benchmarkStatusMessage = 'Benchmark stopped because canvas resolution changed; restart at the original resolution.';
+  }
   diagnosticResolutionScale = scale;
   if (renderer) resize();
-  performanceFrameSamples = [];
-  lastPerformanceRenderTime = null;
-  lastPerformanceStatsUpdate = 0;
+  resetPerformanceSamples();
   resetDiagnosticSamples();
   for (const button of diagnosticsPanel.querySelectorAll('[data-render-scale]')) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.renderScale) === scale));
@@ -193,6 +211,51 @@ function resetDiagnosticSamples() {
   diagnosticRenderIntervals = [];
   lastDiagnosticRenderTime = null;
   lastDiagnosticRefresh = 0;
+}
+
+function resetPerformanceSamples() {
+  performanceFrameSamples = [];
+  lastPerformanceRenderTime = null;
+  lastPerformanceStatsUpdate = 0;
+}
+
+function getDevicePixelRatio() {
+  return Number((window.devicePixelRatio || 1).toFixed(2));
+}
+
+function setRenderingEngine(engine) {
+  if (engine !== 'webgl' && engine !== 'canvas2d') return;
+  if (engine === renderingEngine) {
+    ui.setRenderingEngine(engine);
+    return;
+  }
+  if (benchmarkRun) {
+    benchmarkRun = null;
+    benchmarkFrozen = false;
+    benchmarkStatusMessage = 'Benchmark stopped because the rendering engine changed; gameplay resumed.';
+    lastFrame = performance.now();
+    renderAccumulator = 0;
+  }
+  try {
+    if (engine === 'canvas2d') {
+      renderer2D ||= new Canvas2DRenderer(canvas2DCanvas);
+      renderer2D.syncSize(canvas.width, canvas.height);
+    }
+  } catch (error) {
+    console.error('Could not activate the selected rendering engine.', error);
+    ui.showToast('The selected renderer could not be initialized. Original WebGL remains active.');
+    ui.setRenderingEngine(renderingEngine);
+    ui.persistRenderingEnginePreference(renderingEngine);
+    return;
+  }
+  renderingEngine = engine;
+  ui.setRenderingEngine(engine);
+  canvas.hidden = engine !== 'webgl';
+  canvas2DCanvas.hidden = engine !== 'canvas2d';
+  canvas.setAttribute('aria-hidden', String(engine !== 'webgl'));
+  canvas2DCanvas.setAttribute('aria-hidden', String(engine !== 'canvas2d'));
+  resetPerformanceSamples();
+  resetDiagnosticSamples();
 }
 
 function setDiagnosticsOpen(open) {
@@ -246,31 +309,132 @@ function recordRenderDiagnostics(now, frameTime, renderTime) {
   const average = (samples) => samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : 0;
   const frameAverage = average(diagnosticFrameSamples);
   const canvasAverage = average(diagnosticRenderIntervals);
-  const context = renderer.getContext();
+  const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
   diagnosticAnimationFps.textContent = frameAverage ? `${(1000 / frameAverage).toFixed(1)}` : '—';
   diagnosticCanvasFps.textContent = canvasAverage ? `${(1000 / canvasAverage).toFixed(1)}` : '—';
   diagnosticFrameTime.textContent = `${frameAverage.toFixed(1)} / ${getPercentile(diagnosticFrameSamples, 0.95).toFixed(1)} ms`;
   diagnosticRenderTime.textContent = `${average(diagnosticRenderSamples).toFixed(2)} / ${getPercentile(diagnosticRenderSamples, 0.95).toFixed(2)} ms`;
-  diagnosticDrawCalls.textContent = `${renderer.info.render.calls} / ${renderer.info.render.triangles.toLocaleString()}`;
-  diagnosticBufferSize.textContent = `${canvas.width} × ${canvas.height} · ${context.getParameter(context.MAX_TEXTURE_SIZE)} max texture`;
+  diagnosticCanvasFpsLabel.textContent = renderingEngine === 'webgl' ? 'WebGL render FPS' : 'Canvas 2D render FPS';
+  diagnosticRenderTimeLabel.textContent = renderingEngine === 'webgl'
+    ? 'CPU WebGL render-call mean / p95'
+    : 'Canvas 2D draw-time mean / p95';
+  diagnosticDrawCallsLabel.textContent = renderingEngine === 'webgl'
+    ? 'WebGL draw calls / triangles'
+    : 'Canvas draw operations / triangles';
+  diagnosticBufferSizeLabel.textContent = renderingEngine === 'webgl' ? 'WebGL buffer' : 'Canvas 2D buffer';
+  if (renderingEngine === 'webgl') {
+    const context = renderer.getContext();
+    diagnosticDrawCalls.textContent = `${renderer.info.render.calls} / ${renderer.info.render.triangles.toLocaleString()}`;
+    diagnosticBufferSize.textContent = `${activeCanvas.width} × ${activeCanvas.height} · ${context.getParameter(context.MAX_TEXTURE_SIZE)} max texture`;
+  } else {
+    diagnosticDrawCalls.textContent = `${renderer2D.lastWorkload.drawOperations.toLocaleString()} / N/A`;
+    diagnosticBufferSize.textContent = `${activeCanvas.width} × ${activeCanvas.height}`;
+  }
 }
 
 function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
   if (state !== 'PLAYING') return;
   const frameInterval = lastPerformanceRenderTime === null ? null : renderFinishedAt - lastPerformanceRenderTime;
   lastPerformanceRenderTime = renderFinishedAt;
-  performanceFrameSamples.push({
+  const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
+  const sample = {
     time: renderFinishedAt,
-    frameTime: frameInterval !== null && frameInterval <= 1000 ? frameInterval : null,
+    frameTime: frameInterval !== null && Number.isFinite(frameInterval) && frameInterval > 0 ? frameInterval : null,
     renderTime: renderFinishedAt - renderStartedAt,
-    drawCalls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles
-  });
+    drawCalls: renderingEngine === 'webgl' ? renderer.info.render.calls : renderer2D.lastWorkload.drawOperations,
+    triangles: renderingEngine === 'webgl' ? renderer.info.render.triangles : null,
+    engine: renderingEngine,
+    resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
+    devicePixelRatio: getDevicePixelRatio()
+  };
+  performanceFrameSamples.push(sample);
   const windowStart = renderFinishedAt - 10000;
   while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
     performanceFrameSamples.shift();
   }
   if (performanceFrameSamples.length > 600) performanceFrameSamples.shift();
+
+  if (!benchmarkRun) return;
+  if (renderFinishedAt < benchmarkRun.warmupEnd) return;
+  if (benchmarkRun.measurementStartedAt === null) benchmarkRun.measurementStartedAt = renderFinishedAt;
+  if (sample.frameTime !== null) benchmarkRun.frameTimes.push(sample.frameTime);
+  benchmarkRun.renderTimes.push(sample.renderTime);
+  benchmarkRun.frames++;
+  benchmarkRun.drawCalls = sample.drawCalls;
+  benchmarkRun.triangles = sample.triangles;
+  if (renderFinishedAt >= benchmarkRun.endAt) completeRendererBenchmark(renderFinishedAt);
+}
+
+function completeRendererBenchmark(finishedAt) {
+  if (!benchmarkRun) return;
+  const run = benchmarkRun;
+  benchmarkRun = null;
+  const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  const sortedIntervals = [...run.frameTimes].sort((a, b) => a - b);
+  const slowestOnePercent = sortedIntervals.length >= 100
+    ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
+    : null;
+  const duration = run.measurementStartedAt === null ? 0 : finishedAt - run.measurementStartedAt;
+  const result = {
+    fps: run.frames > 1 && duration > 0 ? (run.frames * 1000) / duration : null,
+    frameTime: average(run.frameTimes),
+    lowFps: slowestOnePercent === null ? null : 1000 / slowestOnePercent,
+    renderTime: average(run.renderTimes),
+    resolution: run.resolution,
+    devicePixelRatio: run.devicePixelRatio,
+    frames: run.frames
+  };
+  benchmarkResults[run.engine] = result;
+  benchmarkStatusMessage = `${run.engine === 'webgl' ? 'Original WebGL' : 'Optimized Canvas 2D'} run complete · scene remains frozen.`;
+}
+
+function formatBenchmarkResult(result) {
+  if (!result) return 'No completed run';
+  const fps = result.fps === null ? 'N/A' : `${result.fps.toFixed(1)} FPS`;
+  const frameTime = result.frameTime === null ? 'N/A' : `${result.frameTime.toFixed(1)} ms`;
+  const lowFps = result.lowFps === null ? 'N/A' : `${result.lowFps.toFixed(1)} FPS`;
+  const renderTime = result.renderTime === null ? 'N/A' : `${result.renderTime.toFixed(2)} ms render time`;
+  return `${fps} · ${frameTime} avg frame · ${lowFps} 1% low · ${renderTime} · ${result.resolution} · DPR ${result.devicePixelRatio} · ${result.frames} frames`;
+}
+
+function startRendererBenchmark() {
+  if (state !== 'PLAYING' || document.hidden) {
+    ui.showToast('Start a live battle before running a renderer benchmark.');
+    return;
+  }
+  const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
+  if (window.innerWidth !== 1080 || window.innerHeight !== 1920 || activeCanvas.width !== 1080 || activeCanvas.height !== 1920) {
+    ui.showToast('Controlled benchmarks require a 1080×1920 browser viewport and native 1080×1920 canvas.');
+    return;
+  }
+  benchmarkFrozen = true;
+  const now = performance.now();
+  lastFrame = now;
+  renderAccumulator = 0;
+  resetPerformanceSamples();
+  benchmarkRun = {
+    engine: renderingEngine,
+    resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
+    devicePixelRatio: getDevicePixelRatio(),
+    warmupEnd: now + 5000,
+    endAt: now + 35000,
+    measurementStartedAt: null,
+    frameTimes: [],
+    renderTimes: [],
+    frames: 0,
+    drawCalls: null,
+    triangles: null
+  };
+  benchmarkStatusMessage = `WARM-UP · ${renderingEngine === 'webgl' ? 'Original WebGL' : 'Optimized Canvas 2D'} · scene frozen`;
+}
+
+function resumeBenchmarkGameplay() {
+  benchmarkRun = null;
+  benchmarkFrozen = false;
+  benchmarkStatusMessage = 'Benchmark stopped; live gameplay resumed.';
+  lastFrame = performance.now();
+  renderAccumulator = 0;
+  resetPerformanceSamples();
 }
 
 function updatePerformanceStatistics(now) {
@@ -296,11 +460,16 @@ function updatePerformanceStatistics(now) {
     : null;
   const averageRenderTime = average(samples.map((sample) => sample.renderTime));
   const latestSample = samples[samples.length - 1];
-  const sampleStatus = state === 'PLAYING' && lastPerformanceRenderTime !== null && now - lastPerformanceRenderTime <= 2000
-    ? 'LIVE GAMEPLAY'
+  const sampleStatus = benchmarkFrozen
+    ? benchmarkRun
+      ? now < benchmarkRun.warmupEnd ? 'BENCHMARK WARM-UP · SCENE FROZEN' : 'BENCHMARK RUN · SCENE FROZEN'
+      : 'BENCHMARK SCENE FROZEN'
+    : state === 'PLAYING' && lastPerformanceRenderTime !== null && now - lastPerformanceRenderTime <= 2000
+      ? 'LIVE GAMEPLAY'
     : lastPerformanceRenderTime === null
       ? 'WAITING FOR GAME FRAMES'
       : 'STALE / PAUSED';
+  const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
 
   ui.updatePerformanceStatistics({
     currentFps: fps(recentFrameTime),
@@ -308,11 +477,23 @@ function updatePerformanceStatistics(now) {
     frameTime: averageFrameTime === null ? 'N/A' : `${averageFrameTime.toFixed(1)} ms`,
     lowFps: fps(slowestOnePercentFrameTime),
     renderTime: averageRenderTime === null ? 'N/A' : `${averageRenderTime.toFixed(2)} ms`,
-    canvasResolution: `${canvas.width} × ${canvas.height}`,
-    renderMode: diagnosticResolutionScale === 1 ? 'ORIGINAL WEBGL' : 'EXPERIMENTAL WEBGL',
+    renderTimeLabel: renderingEngine === 'webgl' ? 'CPU-side WebGL render-call time' : 'Canvas 2D synchronous draw time',
+    canvasResolution: `${activeCanvas.width} × ${activeCanvas.height}`,
+    devicePixelRatio: getDevicePixelRatio().toFixed(2),
+    renderMode: renderingEngine === 'webgl'
+      ? diagnosticResolutionScale === 1 ? 'ORIGINAL WEBGL' : 'EXPERIMENTAL WEBGL'
+      : 'OPTIMIZED CANVAS 2D (EXPERIMENTAL)',
     drawCalls: latestSample ? latestSample.drawCalls.toLocaleString() : 'N/A',
-    triangles: latestSample ? latestSample.triangles.toLocaleString() : 'N/A',
-    sampleStatus
+    drawCallsLabel: renderingEngine === 'webgl' ? 'WebGL draw calls' : 'Canvas draw operations',
+    triangles: latestSample?.triangles === null || !latestSample ? 'N/A' : latestSample.triangles.toLocaleString(),
+    sampleStatus,
+    benchmarkStatus: benchmarkRun
+      ? now < benchmarkRun.warmupEnd
+        ? `WARM-UP · ${Math.max(0, Math.ceil((benchmarkRun.warmupEnd - now) / 1000))}s remaining · simulation frozen`
+        : `MEASURING · ${Math.max(0, Math.ceil((benchmarkRun.endAt - now) / 1000))}s remaining · simulation frozen`
+      : benchmarkStatusMessage,
+    webglBenchmarkResult: formatBenchmarkResult(benchmarkResults.webgl),
+    canvas2DBenchmarkResult: formatBenchmarkResult(benchmarkResults.canvas2d)
   });
 }
 
@@ -360,6 +541,7 @@ function resize() {
   camera2D.updateProjectionMatrix();
   if (state !== 'VICTORY') applyDefaultFraming();
   renderer.setSize(width, height, false);
+  renderer2D?.syncSize(canvas.width, canvas.height);
 }
 
 function applyDefaultFraming() {
@@ -677,11 +859,21 @@ function handleAction(action, enabled) {
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
     updateAudioVolumes();
+    if (benchmarkFrozen && state === 'PLAYING' && settings.count !== configuredCountryCount) {
+      resumeBenchmarkGameplay();
+    }
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
     updateBackgroundMusic();
   } else if (action === 'performance-stats') {
     performanceStatsEnabled = enabled;
     lastPerformanceStatsUpdate = 0;
+    if (!enabled && benchmarkFrozen) resumeBenchmarkGameplay();
+  } else if (action === 'render-engine') {
+    setRenderingEngine(enabled);
+  } else if (action === 'benchmark-start') {
+    startRendererBenchmark();
+  } else if (action === 'benchmark-resume') {
+    resumeBenchmarkGameplay();
   }
 }
 
@@ -845,7 +1037,7 @@ function animate(now) {
   deltaTime = Math.min(actualFrameTime / 1000, 0.06);
   lastFrame = now;
   const frameTime = actualFrameTime;
-  const active = state === 'PLAYING';
+  const active = state === 'PLAYING' && !benchmarkFrozen;
   const gameSpeed = ui.getSettings().gameSpeed;
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
   if (active) {
@@ -884,7 +1076,7 @@ function animate(now) {
     }
   }
 
-  const animationDelta = active ? simulationDelta : deltaTime;
+  const animationDelta = benchmarkFrozen ? 0 : active ? simulationDelta : deltaTime;
   arena.update(animationDelta, state !== 'PLAYING' && state !== 'VICTORY');
   soldier.update(animationDelta, elapsed, active);
   effects.update(animationDelta);
@@ -904,7 +1096,7 @@ function animate(now) {
     }
   }
   camera.lookAt(cameraTarget);
-  if (shake > 0) {
+  if (shake > 0 && !benchmarkFrozen) {
     camera.position.x += (Math.random() - 0.5) * shake;
     camera.position.z += (Math.random() - 0.5) * shake;
     shake = Math.max(0, shake - deltaTime);
@@ -914,7 +1106,8 @@ function animate(now) {
   if (renderAccumulator >= RENDER_FRAME_INTERVAL) {
     const shouldMeasureRender = diagnosticsOpen || state === 'PLAYING';
     const renderStarted = shouldMeasureRender ? performance.now() : 0;
-    renderer.render(scene, camera);
+    if (renderingEngine === 'webgl') renderer.render(scene, camera);
+    else renderer2D.render({ arena, balls, soldier, effects, backdropPoints, camera });
     if (shouldMeasureRender) {
       const renderFinished = performance.now();
       renderTime = renderFinished - renderStarted;
@@ -943,6 +1136,7 @@ async function init() {
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
+    setRenderingEngine(ui.getRenderingEnginePreference());
     configureRenderDiagnostics();
     ui.setReady();
     ui.showLaunch(true);
@@ -950,6 +1144,13 @@ async function init() {
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && state === 'PLAYING') {
+        if (benchmarkRun) {
+          benchmarkRun = null;
+          benchmarkStatusMessage = 'Benchmark interrupted because the page was backgrounded; start a fresh run.';
+        }
+        benchmarkFrozen = false;
+        lastFrame = performance.now();
+        renderAccumulator = 0;
         state = 'PAUSED';
         ui.setState(state);
         if (performanceStatsEnabled) ui.updatePerformanceSampleStatus('STALE / PAUSED');
@@ -958,6 +1159,7 @@ async function init() {
         state = 'PLAYING';
         ui.setState(state);
         lastFrame = performance.now();
+        lastPerformanceRenderTime = null;
         updateBackgroundMusic();
       }
     });

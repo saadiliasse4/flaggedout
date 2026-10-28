@@ -20,6 +20,7 @@ export class CountryBall {
     this.group.position.copy(position);
     const flag = createFlagTexture(THREE, country.code, index);
     this.texture = flag.texture;
+    this.canvas2DFlagImage = flag.texture.image;
     this.material = new THREE.MeshBasicMaterial({
       map: flag.texture,
       side: THREE.DoubleSide,

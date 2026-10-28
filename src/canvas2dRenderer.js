@@ -1,0 +1,328 @@
+const ARENA_RADIUS = 5.95;
+const ARENA_CACHE_SIZE = 1024;
+const FLAG_COLORS = ['#65e8ff', '#ffa14f', '#f4f8ff'];
+
+function createArenaCache() {
+  const canvas = document.createElement('canvas');
+  canvas.width = ARENA_CACHE_SIZE;
+  canvas.height = ARENA_CACHE_SIZE;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not create the cached Canvas 2D arena layer.');
+
+  const center = ARENA_CACHE_SIZE / 2;
+  const radius = center - 1;
+  const unit = radius / ARENA_RADIUS;
+  context.translate(center, center);
+  const surface = context.createRadialGradient(-radius * 0.18, -radius * 0.2, radius * 0.08, 0, 0, radius);
+  surface.addColorStop(0, '#14243c');
+  surface.addColorStop(0.82, '#101b32');
+  surface.addColorStop(1, '#0b1325');
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.fillStyle = surface;
+  context.fill();
+
+  context.beginPath();
+  context.arc(0, 0, 1.16 * unit, 0, Math.PI * 2);
+  context.fillStyle = 'rgba(23, 67, 106, 0.32)';
+  context.fill();
+  context.beginPath();
+  context.arc(0, 0, 1.35 * unit, 0, Math.PI * 2);
+  context.strokeStyle = 'rgba(139, 234, 255, 0.42)';
+  context.lineWidth = 0.036 * unit;
+  context.stroke();
+  return canvas;
+}
+
+const arenaCache = createArenaCache();
+
+export class Canvas2DRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.context = canvas.getContext('2d', { alpha: true, desynchronized: true });
+    if (!this.context) throw new Error('Could not create the experimental Canvas 2D rendering context.');
+    this.arenaCache = arenaCache;
+    this.lastWorkload = { drawOperations: 0, flags: 0, bullets: 0, particles: 0 };
+  }
+
+  syncSize(width, height) {
+    if (this.canvas.width !== width) this.canvas.width = width;
+    if (this.canvas.height !== height) this.canvas.height = height;
+  }
+
+  render({ arena, balls, soldier, effects, backdropPoints, camera }) {
+    const context = this.context;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const horizontalSpan = camera.right - camera.left;
+    const verticalSpan = camera.top - camera.bottom;
+    const scaleX = width / horizontalSpan;
+    const scaleY = height / verticalSpan;
+    const centerX = camera.position.x;
+    const centerZ = camera.position.z;
+    const toX = (x) => (x - centerX - camera.left) * scaleX;
+    const toY = (z) => (z - centerZ + camera.top) * scaleY;
+    let drawOperations = 0;
+    let flagsDrawn = 0;
+    let bulletsDrawn = 0;
+    let particlesDrawn = 0;
+
+    context.clearRect(0, 0, width, height);
+    if (backdropPoints.visible) {
+      const positions = backdropPoints.geometry.attributes.position.array;
+      context.fillStyle = 'rgba(138,181,209,0.6)';
+      for (let index = 0; index < positions.length; index += 3) {
+        const x = toX(positions[index]);
+        const y = toY(positions[index + 2]);
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        context.fillRect(x, y, 1.5, 1.5);
+        drawOperations++;
+      }
+    }
+
+    const arenaCanvas = arena.canvas2D;
+    const arenaX = toX(0);
+    const arenaY = toY(0);
+    const radius = arenaCanvas.radius * (scaleX + scaleY) / 2;
+    context.drawImage(this.arenaCache, arenaX - radius, arenaY - radius, radius * 2, radius * 2);
+    drawOperations++;
+
+    if (arena.floorGroup.visible && arenaCanvas.flatGroup.visible) {
+      const shadowImage = arenaCanvas.shadowImage;
+      if (arenaCanvas.glowGroup.visible && shadowImage) {
+        context.save();
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius - 0.08 * scaleX, 0, Math.PI * 2);
+        context.clip();
+        context.translate(arenaX, arenaY);
+        context.rotate(-arenaCanvas.shadowGroup.rotation.y);
+        context.globalAlpha = 0.78;
+        context.drawImage(shadowImage, -radius, -radius, radius * 2, radius * 2);
+        context.restore();
+        drawOperations++;
+      }
+
+      for (const flash of effects.arenaFlashes) {
+        if (!effects.arenaEffectsGroup.visible || !flash.mesh.visible) continue;
+        context.globalAlpha = flash.mesh.material.opacity;
+        context.fillStyle = '#cfd2dc';
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+        drawOperations++;
+      }
+
+      if (arenaCanvas.glowGroup.visible) {
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(133, 188, 224, 0.9)';
+        context.lineWidth = Math.max(1, 0.12 * scaleX);
+        context.stroke();
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(139, 234, 255, 0.72)';
+        context.lineWidth = Math.max(1, 0.024 * scaleX);
+        context.stroke();
+        drawOperations += 2;
+      }
+
+      if (arenaCanvas.animatedBorder.visible) {
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius - 0.08 * scaleX, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(173, 73, 255, 0.82)';
+        context.lineWidth = Math.max(2, 0.16 * scaleX);
+        context.stroke();
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius - 0.11 * scaleX, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(204, 139, 255, 0.9)';
+        context.lineWidth = Math.max(1, 0.045 * scaleX);
+        context.stroke();
+        context.save();
+        context.beginPath();
+        context.arc(
+          arenaX,
+          arenaY,
+          radius - 0.08 * scaleX,
+          -arenaCanvas.animatedBorder.rotation.y - 0.24,
+          -arenaCanvas.animatedBorder.rotation.y + 0.24
+        );
+        context.strokeStyle = '#f1e8ff';
+        context.lineWidth = Math.max(1.5, 0.055 * scaleX);
+        context.lineCap = 'round';
+        context.stroke();
+        context.restore();
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius + 0.018 * scaleX, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(230, 246, 255, 0.92)';
+        context.lineWidth = Math.max(1, 0.018 * scaleX);
+        context.stroke();
+        context.beginPath();
+        context.arc(arenaX, arenaY, radius - 0.18 * scaleX, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(214, 180, 255, 0.72)';
+        context.lineWidth = Math.max(1, 0.025 * scaleX);
+        context.stroke();
+        drawOperations += 5;
+      }
+    }
+
+    if (effects.arenaEffectsGroup.visible) {
+      for (const shadow of effects.shadows) {
+        const mesh = shadow.mesh;
+        if (!mesh.visible || mesh.material.opacity <= 0) continue;
+        const x = toX(mesh.position.x);
+        const y = toY(mesh.position.z);
+        const shadowRadius = 0.72 * mesh.scale.x * (scaleX + scaleY) / 2;
+        context.globalAlpha = mesh.material.opacity;
+        context.fillStyle = '#02060b';
+        context.beginPath();
+        context.arc(x, y, shadowRadius, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+        drawOperations++;
+      }
+    }
+
+    const portal = soldier.canvas2D.portal;
+    if (portal.visible) {
+      const x = toX(portal.position.x);
+      const y = toY(portal.position.z);
+      const scale = portal.scale.x * (scaleX + scaleY) / 2;
+      this.drawPortal(context, x, y, scale, portal.rotation.y, soldier.canvas2D.portalMaterials, soldier.canvas2D.portalDisk.material.opacity);
+      drawOperations += 8;
+    }
+
+    for (const ball of balls) {
+      if (!ball.active || !ball.group.visible || !ball.mesh.visible) continue;
+      const x = toX(ball.group.position.x);
+      const y = toY(ball.group.position.z);
+      const scale = ball.group.scale.x;
+      const ballRadius = ball.radius * scale * (scaleX + scaleY) / 2;
+      const opacity = ball.material.opacity;
+      context.globalAlpha = opacity;
+      context.fillStyle = 'rgba(2,6,11,0.32)';
+      context.beginPath();
+      context.arc(x, y, ballRadius * 1.1, 0, Math.PI * 2);
+      context.fill();
+      context.save();
+      context.translate(x, y);
+      context.rotate(-ball.group.rotation.y);
+      context.beginPath();
+      context.arc(0, 0, ballRadius, 0, Math.PI * 2);
+      context.clip();
+      if (ball.canvas2DFlagImage) context.drawImage(ball.canvas2DFlagImage, -ballRadius, -ballRadius, ballRadius * 2, ballRadius * 2);
+      context.restore();
+      context.globalAlpha = opacity * 0.72;
+      context.strokeStyle = '#e9faff';
+      context.lineWidth = Math.max(1, ballRadius * 0.12);
+      context.beginPath();
+      context.arc(x, y, ballRadius * 0.98, 0, Math.PI * 2);
+      context.stroke();
+      context.globalAlpha = 1;
+      flagsDrawn++;
+      drawOperations += 3;
+    }
+
+    const flatSoldier = soldier.canvas2D;
+    if (flatSoldier.root.visible && flatSoldier.image) {
+      const x = toX(flatSoldier.root.position.x);
+      const y = toY(flatSoldier.root.position.z);
+      const worldScale = flatSoldier.root.scale.x;
+      const imageWidth = 1.05 * worldScale * scaleX;
+      const imageHeight = 1.35 * worldScale * scaleY;
+      context.save();
+      context.translate(x, y);
+      context.rotate(-flatSoldier.root.rotation.y);
+      context.drawImage(flatSoldier.image, -imageWidth / 2, -imageHeight / 2, imageWidth, imageHeight);
+      const flash = flatSoldier.flash.material.opacity;
+      if (flash > 0) {
+        context.globalAlpha = flash;
+        context.fillStyle = '#ffd18a';
+        context.beginPath();
+        context.arc(0, -0.73 * worldScale * scaleY, 0.17 * worldScale * scaleX, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+      drawOperations++;
+    }
+
+    if (effects.bulletGroup.visible) {
+      for (const bullet of effects.bullets) {
+        if (!bullet.flatMesh.visible) continue;
+        const startX = toX(bullet.previous.x);
+        const startY = toY(bullet.previous.z);
+        const endX = toX(bullet.flatMesh.position.x);
+        const endY = toY(bullet.flatMesh.position.z);
+        context.beginPath();
+        context.moveTo(startX, startY);
+        context.lineTo(endX, endY);
+        context.strokeStyle = 'rgba(137,237,255,0.85)';
+        context.lineWidth = Math.max(1, 0.035 * scaleX);
+        context.stroke();
+        context.fillStyle = '#ffd18a';
+        context.beginPath();
+        context.arc(endX, endY, 0.13 * scaleX, 0, Math.PI * 2);
+        context.fill();
+        bulletsDrawn++;
+        drawOperations += 2;
+      }
+    }
+
+    if (effects.particleGroup.visible) {
+      for (const particle of effects.particles) {
+        if (!particle.flatMesh.visible) continue;
+        const x = toX(particle.flatMesh.position.x);
+        const y = toY(particle.flatMesh.position.z);
+        const particleRadius = 0.045 * particle.flatMesh.scale.x * (scaleX + scaleY) / 2;
+        const color = FLAG_COLORS[particle.materialIndex ?? 0];
+        context.globalAlpha = Math.min(1, particle.life / 0.2);
+        context.fillStyle = color;
+        context.beginPath();
+        context.arc(x, y, Math.max(0.5, particleRadius), 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+        particlesDrawn++;
+        drawOperations++;
+      }
+    }
+
+    this.lastWorkload.drawOperations = drawOperations;
+    this.lastWorkload.flags = flagsDrawn;
+    this.lastWorkload.bullets = bulletsDrawn;
+    this.lastWorkload.particles = particlesDrawn;
+    return drawOperations;
+  }
+
+  drawPortal(context, x, y, scale, rotation, materials, diskOpacity) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(-rotation);
+    context.globalAlpha = diskOpacity;
+    context.fillStyle = '#27b9e9';
+    context.beginPath();
+    context.arc(0, 0, 0.66 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.globalAlpha = materials[0].opacity;
+    context.strokeStyle = '#42eaff';
+    context.lineWidth = 0.1 * scale;
+    context.beginPath();
+    context.arc(0, 0, 1.12 * scale, 0, Math.PI * 2);
+    context.stroke();
+    context.globalAlpha = materials[1].opacity;
+    context.strokeStyle = '#388eff';
+    context.lineWidth = 0.056 * scale;
+    context.beginPath();
+    context.arc(0, 0, 0.67 * scale, 0, Math.PI * 2);
+    context.stroke();
+    context.globalAlpha = materials[2].opacity;
+    context.strokeStyle = '#9bf5ff';
+    context.lineWidth = 0.048 * scale;
+    for (let index = 0; index < 3; index++) {
+      const start = index * Math.PI * 2 / 3;
+      context.beginPath();
+      context.arc(0, 0, 0.9 * scale, start, start + Math.PI * 0.44);
+      context.stroke();
+    }
+    context.restore();
+  }
+}
