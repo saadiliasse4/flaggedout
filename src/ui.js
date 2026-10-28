@@ -4,9 +4,11 @@ export function createUI(onAction) {
   const byId = (id) => document.getElementById(id);
   const settingsStorageKey = 'flaggedout.settings.v1';
   const musicDatabaseName = 'flaggedout.audio.v1';
+  let launchCountdownTimer;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
+    launchCountdown: byId('launch-countdown'),
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
@@ -155,7 +157,11 @@ export function createUI(onAction) {
     ui.removeMusicFile.classList.toggle('hidden', !backgroundMusicFile);
   }
 
-  byId('play-button').addEventListener('click', () => onAction('start'));
+  const playButton = byId('play-button');
+  playButton.addEventListener('click', () => {
+    clearInterval(launchCountdownTimer);
+    onAction('start');
+  });
   ui.gear.addEventListener('click', () => showSettings(true));
   byId('close-settings-button').addEventListener('click', () => showSettings(false));
   ui.settingsBackdrop.addEventListener('click', (event) => {
@@ -237,9 +243,24 @@ export function createUI(onAction) {
     else ui.gear.focus();
   }
   function showLaunch(open) {
+    if (!open) clearInterval(launchCountdownTimer);
     ui.launch.classList.toggle('hidden', !open);
     ui.launch.setAttribute('aria-hidden', String(!open));
     ui.app.classList.toggle('started', !open);
+  }
+  function startLaunchCountdown() {
+    let secondsRemaining = 5;
+    ui.launchCountdown.textContent = `GAME STARTS IN ${secondsRemaining} SECONDS`;
+    launchCountdownTimer = setInterval(() => {
+      secondsRemaining -= 1;
+      if (secondsRemaining === 0) {
+        clearInterval(launchCountdownTimer);
+        ui.launchCountdown.textContent = 'STARTING GAME…';
+        onAction('start');
+        return;
+      }
+      ui.launchCountdown.textContent = `GAME STARTS IN ${secondsRemaining} SECONDS`;
+    }, 1000);
   }
   function setState(state) {
     ui.victoryPanel.classList.toggle('hidden', state !== 'VICTORY');
@@ -348,7 +369,10 @@ export function createUI(onAction) {
 
   return {
     ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner,
-    setReady() { byId('play-button').disabled = false; },
+    setReady() {
+      playButton.disabled = false;
+      startLaunchCountdown();
+    },
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },
