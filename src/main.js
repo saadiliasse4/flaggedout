@@ -107,6 +107,8 @@ let lastPerformanceUiContext = null;
 let lastPerformanceStatsUpdate = 0;
 let lastPhysicsUpdateTime = 0;
 let lastHudUpdateTime = null;
+let lastAnimationUpdateTime = 0;
+let lastAnimationCallbackInterval = 0;
 let benchmarkFrozen = false;
 let benchmarkRun = null;
 let benchmarkStatusMessage = 'Start during a live battle to freeze a comparable scene.';
@@ -353,6 +355,8 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
     time: renderFinishedAt,
     frameTime: frameInterval !== null && Number.isFinite(frameInterval) && frameInterval > 0 ? frameInterval : null,
     renderTime: renderFinishedAt - renderStartedAt,
+    callbackInterval: lastAnimationCallbackInterval,
+    updateTime: lastAnimationUpdateTime,
     physicsTime: benchmarkFrozen ? null : lastPhysicsUpdateTime,
     hudTime: benchmarkFrozen ? null : lastHudUpdateTime,
     drawCalls: renderingEngine === 'webgl' ? renderer.info.render.calls : renderer2D.lastWorkload.drawOperations,
@@ -494,6 +498,14 @@ function updatePerformanceStatistics(now) {
       : null;
     const physicsSamples = samples.filter((sample) => Number.isFinite(sample.physicsTime));
     const hudSamples = samples.filter((sample) => Number.isFinite(sample.hudTime));
+    const averageSampleMetric = (metric) => {
+      const metricSamples = samples.filter((sample) => Number.isFinite(sample[metric]));
+      return metricSamples.length
+        ? metricSamples.reduce((sum, sample) => sum + sample[metric], 0) / metricSamples.length
+        : null;
+    };
+    const callbackInterval = averageSampleMetric('callbackInterval');
+    const updateTime = averageSampleMetric('updateTime');
     let sampleStatus;
     if (benchmarkFrozen) {
       sampleStatus = benchmarkRun
@@ -514,6 +526,8 @@ function updatePerformanceStatistics(now) {
       averageFps: averageFrameTime === null ? 'N/A' : `${(1000 / averageFrameTime).toFixed(1)}`,
       frameTime: averageFrameTime === null ? 'N/A' : `${averageFrameTime.toFixed(1)} ms`,
       lowFps: slowestOnePercentFrameTime === null ? 'N/A' : `${(1000 / slowestOnePercentFrameTime).toFixed(1)}`,
+      callbackInterval: callbackInterval === null ? 'N/A' : `${callbackInterval.toFixed(1)} ms`,
+      updateTime: updateTime === null ? 'N/A' : `${updateTime.toFixed(2)} ms`,
       renderTime: samples.length
         ? `${(samples.reduce((sum, sample) => sum + sample.renderTime, 0) / samples.length).toFixed(2)} ms`
         : 'N/A',
@@ -536,6 +550,8 @@ function updatePerformanceStatistics(now) {
     averageFps: closedSamples.averageFps,
     frameTime: closedSamples.frameTime,
     lowFps: closedSamples.lowFps,
+    callbackInterval: closedSamples.callbackInterval,
+    updateTime: closedSamples.updateTime,
     physicsTime: closedSamples.physicsTime,
     hudTime: closedSamples.hudTime,
     settingsFps: `${settingsSamples.currentFps} / ${settingsSamples.averageFps}`,
@@ -1102,7 +1118,9 @@ let simulationDelta = 0;
 let renderAccumulator = 0;
 function animate(now) {
   requestAnimationFrame(animate);
+  const updateStartedAt = performance.now();
   const actualFrameTime = now - lastFrame;
+  lastAnimationCallbackInterval = actualFrameTime;
   deltaTime = Math.min(actualFrameTime / 1000, 0.06);
   lastFrame = now;
   const frameTime = actualFrameTime;
@@ -1178,6 +1196,7 @@ function animate(now) {
     camera.position.add(cameraShakeOffset);
     shake = Math.max(0, shake - deltaTime);
   }
+  lastAnimationUpdateTime = performance.now() - updateStartedAt;
   renderAccumulator += deltaTime;
   let renderTime = 0;
   if (renderAccumulator >= RENDER_FRAME_INTERVAL) {

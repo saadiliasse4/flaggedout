@@ -117,6 +117,8 @@
                   <div><dt>10-second average FPS</dt><dd id="performance-average-fps">N/A</dd></div>
                   <div><dt>Average frame time</dt><dd id="performance-frame-time">N/A</dd></div>
                   <div><dt>1% low FPS</dt><dd id="performance-low-fps">N/A</dd></div>
+                  <div><dt>Animation callback interval</dt><dd id="performance-callback-interval">N/A</dd></div>
+                  <div><dt>Game update JavaScript time</dt><dd id="performance-update-time">N/A</dd></div>
                   <div><dt>CPU physics and collision update</dt><dd id="performance-physics-time">N/A</dd></div>
                   <div><dt>CPU reload-HUD update</dt><dd id="performance-hud-time">N/A</dd></div>
                   <div class="performance-sample-status"><dt>Closed-settings sample status</dt><dd id="performance-sample-status">WAITING FOR GAME FRAMES</dd></div>
@@ -148,7 +150,7 @@
                     <div><dt>Optimized Canvas 2D</dt><dd id="benchmark-canvas2d-result">No completed run</dd></div>
                   </dl>
                 </section>
-                <p class="performance-statistics-note">FPS samples are separated into gameplay with Settings closed, Settings open, and this Statistics panel open. Use the closed-settings group as the gameplay baseline. Game-rendered FPS is not OBS output FPS. Physics and HUD timings measure synchronous JavaScript work. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time. These timings do not include browser compositing or deferred rasterization.</p>
+                <p class="performance-statistics-note">FPS samples are separated into gameplay with Settings closed, Settings open, and this Statistics panel open. Use the closed-settings group as the gameplay baseline. Game-rendered FPS is not OBS output FPS. Callback, game-update, physics, and HUD timings measure synchronous JavaScript work. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time. Browser rasterization, compositing, presentation, and OBS capture time are not exposed reliably to page JavaScript.</p>
                 <aside class="render-diagnostics hidden" id="render-diagnostics" aria-label="WebGL render diagnostics" aria-hidden="true">
                   <header class="render-diagnostics-header">
                     <strong>RENDER DIAGNOSTICS</strong>
