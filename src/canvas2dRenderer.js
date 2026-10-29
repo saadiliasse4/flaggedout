@@ -8,7 +8,10 @@ function getFlagSprite(image, radius) {
   const diameter = radius * 2.2;
   const size = Math.ceil(diameter * FLAG_SPRITE_OVERSAMPLING);
   const cachedSprite = flagSpriteCache.get(image);
-  if (cachedSprite && cachedSprite.width >= size) return cachedSprite;
+  const flagRevision = image.flagRevision || 0;
+  if (cachedSprite && cachedSprite.revision === flagRevision && cachedSprite.canvas.width >= size) {
+    return cachedSprite.canvas;
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -35,7 +38,7 @@ function getFlagSprite(image, radius) {
   context.arc(center, center, flagRadius * 0.98, 0, Math.PI * 2);
   context.stroke();
 
-  flagSpriteCache.set(image, canvas);
+  flagSpriteCache.set(image, { canvas, revision: flagRevision });
   return canvas;
 }
 

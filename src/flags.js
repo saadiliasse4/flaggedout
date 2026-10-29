@@ -248,6 +248,7 @@ export function createFlagTexture(THREE, code, index = 0) {
     ctx.filter = 'saturate(1.18) brightness(1.1)';
     ctx.drawImage(flagImage, 0, 0, 512, 512);
     ctx.filter = 'none';
+    canvas.flagRevision = (canvas.flagRevision || 0) + 1;
     texture.needsUpdate = true;
   };
   if (flagImage.complete && flagImage.naturalWidth > 0) drawFlagImage();
