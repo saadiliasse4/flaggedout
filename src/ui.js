@@ -353,11 +353,15 @@ export function createUI(onAction) {
         return;
       }
       ui.launchCountdown.textContent = `GAME STARTS IN ${secondsRemaining} SECONDS`;
+      if (secondsRemaining === 1) onAction('cycle-countdown-last-second');
     }, 1000);
   }
   function setState(state) {
     ui.victoryPanel.classList.toggle('hidden', state !== 'VICTORY');
-    if (state !== 'VICTORY') ui.winnerConfetti.classList.remove('active');
+    if (state !== 'VICTORY') {
+      ui.winnerConfetti.classList.remove('active');
+      onAction('winner-popup-closed');
+    }
     const labels = { MENU: 'SYSTEM READY', STARTING: 'INITIALIZING', PLAYING: 'LIVE BATTLE', PAUSED: 'BATTLE PAUSED', VICTORY: 'BATTLE COMPLETE' };
     ui.status.textContent = labels[state] || 'SYSTEM READY';
   }
@@ -443,6 +447,7 @@ export function createUI(onAction) {
     ui.winnerFlag.style.backgroundImage = `url(${getFlagUrl(ball.code)})`;
     ui.winnerFlag.style.backgroundSize = 'cover';
     startWinnerConfetti();
+    onAction('winner-popup-shown', ball.name);
   }
   function startWinnerConfetti() {
     const colors = ['#35dff5', '#ff9b54', '#f4f8ff', '#ffd166', '#8b7bff', '#ff6384'];

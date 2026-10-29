@@ -8,6 +8,9 @@ import { Effects } from './effects.js';
 import { Canvas2DRenderer } from './canvas2dRenderer.js';
 import { createUI } from './ui.js';
 import { getCountries } from './flags.js';
+import { createEliminationAudioPlayer } from './eliminationAudio.js';
+import { createWinnerAudioPlayer } from './winnerAudio.js';
+import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
 
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
@@ -15,6 +18,12 @@ const app = document.getElementById('app');
 const ui = createUI(handleAction);
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
+const eliminationAudio = createEliminationAudioPlayer();
+const winnerAudio = createWinnerAudioPlayer();
+const cycleAnnouncementAudio = createCycleAnnouncementAudio();
+eliminationAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
+winnerAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
+cycleAnnouncementAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
 ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
 scene.background = null;
@@ -751,6 +760,9 @@ function setGainLevel(gainNode, level) {
 
 function updateAudioVolumes() {
   const settings = ui.getSettings();
+  eliminationAudio.setVolume(soundEnabled ? settings.volume : 0);
+  winnerAudio.setVolume(soundEnabled ? settings.volume : 0);
+  cycleAnnouncementAudio.setVolume(soundEnabled ? settings.volume : 0);
   setGainLevel(effectsGainNode, soundEnabled ? settings.volume : 0);
   setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume * 0.7 : 0);
   for (const fallbackAudio of gunshotFallbackPool) {
@@ -1015,6 +1027,7 @@ function reportGunshotPlaybackError(error) {
 }
 
 function startBattle() {
+  eliminationAudio.stopAndClear();
   unlockGameAudio();
   state = 'STARTING';
   nextCycleTimer = 0;
@@ -1083,6 +1096,7 @@ function syncCountryCount(count) {
 }
 
 function resetBattle() {
+  winnerAudio.stop();
   for (const ball of balls) ball.dispose(scene, physics);
   balls = [];
   effects.clear();
@@ -1102,6 +1116,13 @@ function resetBattle() {
 function handleAction(action, enabled) {
   if (action === 'start') {
     startBattle();
+  } else if (action === 'cycle-countdown-last-second') {
+    cycleAnnouncementAudio.play();
+  } else if (action === 'winner-popup-shown') {
+    eliminationAudio.stopAndClear();
+    winnerAudio.play(enabled);
+  } else if (action === 'winner-popup-closed') {
+    winnerAudio.stop();
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);
@@ -1230,6 +1251,7 @@ function eliminateBall(ball, point) {
   ui.triggerHitImpact();
   effects.burst(point, 22);
   ui.showElimination(ball);
+  eliminationAudio.enqueue(ball.name);
   playTone(220, 0.22, 'sawtooth', 0.06);
   playTone(110, 0.22, 'triangle', 0.04, 0.055);
 }
@@ -1358,6 +1380,7 @@ function animate(now) {
     if (countdownSecond !== lastNextCycleSecond) {
       lastNextCycleSecond = countdownSecond;
       ui.updateNextCycleCountdown(countdownSecond);
+      if (countdownSecond === 1) cycleAnnouncementAudio.play();
       if (countdownSecond > 0) playTone(660, 0.08, 'sine', 0.035);
     }
     if (nextCycleTimer <= 0) {
