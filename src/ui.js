@@ -6,6 +6,7 @@ export function createUI(onAction) {
   const musicDatabaseName = 'flaggedout.audio.v1';
   const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
+  let settingsVisible = false;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
@@ -262,6 +263,7 @@ export function createUI(onAction) {
   }
   function showSettings(open) {
     if (!open && performanceStatsVisible) setPerformanceStatsVisible(false);
+    settingsVisible = open;
     ui.settingsBackdrop.classList.toggle('hidden', !open);
     ui.settingsBackdrop.setAttribute('aria-hidden', String(!open));
     ui.gear.setAttribute('aria-expanded', String(open));
@@ -284,6 +286,10 @@ export function createUI(onAction) {
     byId('performance-average-fps').textContent = stats.averageFps;
     byId('performance-frame-time').textContent = stats.frameTime;
     byId('performance-low-fps').textContent = stats.lowFps;
+    byId('performance-settings-fps').textContent = stats.settingsFps;
+    byId('performance-settings-frame-time').textContent = stats.settingsFrameTime;
+    byId('performance-statistics-fps').textContent = stats.statisticsFps;
+    byId('performance-statistics-frame-time').textContent = stats.statisticsFrameTime;
     byId('performance-render-time').textContent = stats.renderTime;
     byId('performance-render-time-label').textContent = stats.renderTimeLabel;
     byId('performance-canvas-resolution').textContent = stats.canvasResolution;
@@ -296,13 +302,18 @@ export function createUI(onAction) {
     byId('benchmark-webgl-result').textContent = stats.webglBenchmarkResult;
     byId('benchmark-canvas2d-result').textContent = stats.canvas2DBenchmarkResult;
     updatePerformanceSampleStatus(stats.sampleStatus);
+    setPerformanceSampleStatus('performance-settings-sample-status', stats.settingsSampleStatus);
+    setPerformanceSampleStatus('performance-statistics-sample-status', stats.statisticsSampleStatus);
   }
   function updatePerformanceSampleStatus(sampleStatusText) {
-    const sampleStatus = byId('performance-sample-status');
+    setPerformanceSampleStatus('performance-sample-status', sampleStatusText);
+  }
+  function setPerformanceSampleStatus(id, sampleStatusText) {
+    const sampleStatus = byId(id);
     sampleStatus.textContent = sampleStatusText;
-    sampleStatus.dataset.state = sampleStatusText === 'LIVE GAMEPLAY'
+    sampleStatus.dataset.state = sampleStatusText.startsWith('LIVE')
       ? 'live'
-      : sampleStatusText === 'STALE / PAUSED'
+      : sampleStatusText.startsWith('STALE')
         ? 'stale'
         : 'waiting';
   }
@@ -441,6 +452,10 @@ export function createUI(onAction) {
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
     getSoundEnabled() { return soundEnabled; },
     getPerformanceStatsEnabled() { return performanceStatsVisible; },
+    getPerformanceSampleContext() {
+      if (!settingsVisible) return 'closed';
+      return performanceStatsVisible ? 'statistics' : 'settings';
+    },
     getRenderingEnginePreference() { return renderingEnginePreference; },
     setRenderingEngine(engine) {
       renderingEnginePreference = engine;

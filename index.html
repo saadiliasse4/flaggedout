@@ -112,17 +112,26 @@
                   <button class="secondary-button" id="close-performance-statistics" type="button">BACK</button>
                 </div>
                 <dl class="performance-metrics">
+                  <div class="performance-metrics-heading"><dt>GAMEPLAY · SETTINGS CLOSED</dt></div>
                   <div><dt>Current rendered FPS</dt><dd id="performance-current-fps">N/A</dd></div>
                   <div><dt>10-second average FPS</dt><dd id="performance-average-fps">N/A</dd></div>
                   <div><dt>Average frame time</dt><dd id="performance-frame-time">N/A</dd></div>
                   <div><dt>1% low FPS</dt><dd id="performance-low-fps">N/A</dd></div>
+                  <div class="performance-sample-status"><dt>Closed-settings sample status</dt><dd id="performance-sample-status">WAITING FOR GAME FRAMES</dd></div>
+                  <div class="performance-metrics-heading"><dt>SETTINGS OPEN · MAIN PANEL</dt></div>
+                  <div><dt>Current / 10-second average FPS</dt><dd id="performance-settings-fps">N/A</dd></div>
+                  <div><dt>Average frame time</dt><dd id="performance-settings-frame-time">N/A</dd></div>
+                  <div class="performance-sample-status"><dt>Settings-open sample status</dt><dd id="performance-settings-sample-status">WAITING FOR GAME FRAMES</dd></div>
+                  <div class="performance-metrics-heading"><dt>STATISTICS PANEL OPEN</dt></div>
+                  <div><dt>Current / 10-second average FPS</dt><dd id="performance-statistics-fps">N/A</dd></div>
+                  <div><dt>Average frame time</dt><dd id="performance-statistics-frame-time">N/A</dd></div>
+                  <div class="performance-sample-status"><dt>Statistics-panel sample status</dt><dd id="performance-statistics-sample-status">WAITING FOR GAME FRAMES</dd></div>
                   <div><dt id="performance-render-time-label">CPU-side WebGL render-call time</dt><dd id="performance-render-time">N/A</dd></div>
                   <div><dt>Canvas resolution</dt><dd id="performance-canvas-resolution">N/A</dd></div>
                   <div><dt>Device pixel ratio</dt><dd id="performance-device-pixel-ratio">N/A</dd></div>
                   <div><dt>Rendering mode</dt><dd id="performance-render-mode">N/A</dd></div>
                   <div><dt id="performance-draw-calls-label">WebGL draw calls</dt><dd id="performance-draw-calls">N/A</dd></div>
                   <div><dt>Triangles</dt><dd id="performance-triangles">N/A</dd></div>
-                  <div class="performance-sample-status"><dt>Sample status</dt><dd id="performance-sample-status">WAITING FOR GAME FRAMES</dd></div>
                 </dl>
                 <section class="renderer-benchmark" aria-labelledby="renderer-benchmark-title">
                   <h4 id="renderer-benchmark-title">CONTROLLED A/B BENCHMARK</h4>
@@ -137,7 +146,7 @@
                     <div><dt>Optimized Canvas 2D</dt><dd id="benchmark-canvas2d-result">No completed run</dd></div>
                   </dl>
                 </section>
-                <p class="performance-statistics-note">Game-rendered FPS is not OBS output FPS. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time and may not include deferred rasterization.</p>
+                <p class="performance-statistics-note">FPS samples are separated into gameplay with Settings closed, Settings open, and this Statistics panel open. Use the closed-settings group as the gameplay baseline. Game-rendered FPS is not OBS output FPS. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time and may not include deferred rasterization.</p>
                 <aside class="render-diagnostics hidden" id="render-diagnostics" aria-label="WebGL render diagnostics" aria-hidden="true">
                   <header class="render-diagnostics-header">
                     <strong>RENDER DIAGNOSTICS</strong>

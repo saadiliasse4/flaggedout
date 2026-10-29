@@ -58,9 +58,10 @@ export class Canvas2DRenderer {
     const verticalSpan = camera.top - camera.bottom;
     const scaleX = width / horizontalSpan;
     const scaleY = height / verticalSpan;
-    const centerX = camera.position.x;
+    const viewCenterX = (camera.left + camera.right) / 2;
+    // Keep Canvas 2D centered instead of inheriting the WebGL camera's horizontal shake.
     const centerZ = camera.position.z;
-    const toX = (x) => (x - centerX - camera.left) * scaleX;
+    const toX = (x) => width / 2 + (x - viewCenterX) * scaleX;
     const toY = (z) => (z - centerZ + camera.top) * scaleY;
     let drawOperations = 0;
     let flagsDrawn = 0;
@@ -81,9 +82,9 @@ export class Canvas2DRenderer {
     }
 
     const arenaCanvas = arena.canvas2D;
-    const arenaX = toX(0);
+    const arenaX = width / 2 + (0 - viewCenterX) * scaleX;
     const arenaY = toY(0);
-    const radius = arenaCanvas.radius * (scaleX + scaleY) / 2;
+    const radius = arenaCanvas.radius * Math.min(scaleX, scaleY);
     context.drawImage(this.arenaCache, arenaX - radius, arenaY - radius, radius * 2, radius * 2);
     drawOperations++;
 
@@ -113,56 +114,18 @@ export class Canvas2DRenderer {
         drawOperations++;
       }
 
-      if (arenaCanvas.glowGroup.visible) {
-        context.beginPath();
-        context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(133, 188, 224, 0.9)';
-        context.lineWidth = Math.max(1, 0.12 * scaleX);
-        context.stroke();
-        context.beginPath();
-        context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(139, 234, 255, 0.72)';
-        context.lineWidth = Math.max(1, 0.024 * scaleX);
-        context.stroke();
-        drawOperations += 2;
-      }
-
       if (arenaCanvas.animatedBorder.visible) {
         context.beginPath();
-        context.arc(arenaX, arenaY, radius - 0.08 * scaleX, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(173, 73, 255, 0.82)';
-        context.lineWidth = Math.max(2, 0.16 * scaleX);
+        context.arc(arenaX, arenaY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(173, 73, 255, 0.95)';
+        context.lineWidth = Math.max(2, 0.14 * Math.min(scaleX, scaleY));
         context.stroke();
         context.beginPath();
-        context.arc(arenaX, arenaY, radius - 0.11 * scaleX, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(204, 139, 255, 0.9)';
-        context.lineWidth = Math.max(1, 0.045 * scaleX);
+        context.arc(arenaX, arenaY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(139, 234, 255, 0.95)';
+        context.lineWidth = Math.max(1, 0.045 * Math.min(scaleX, scaleY));
         context.stroke();
-        context.save();
-        context.beginPath();
-        context.arc(
-          arenaX,
-          arenaY,
-          radius - 0.08 * scaleX,
-          -arenaCanvas.animatedBorder.rotation.y - 0.24,
-          -arenaCanvas.animatedBorder.rotation.y + 0.24
-        );
-        context.strokeStyle = '#f1e8ff';
-        context.lineWidth = Math.max(1.5, 0.055 * scaleX);
-        context.lineCap = 'round';
-        context.stroke();
-        context.restore();
-        context.beginPath();
-        context.arc(arenaX, arenaY, radius + 0.018 * scaleX, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(230, 246, 255, 0.92)';
-        context.lineWidth = Math.max(1, 0.018 * scaleX);
-        context.stroke();
-        context.beginPath();
-        context.arc(arenaX, arenaY, radius - 0.18 * scaleX, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(214, 180, 255, 0.72)';
-        context.lineWidth = Math.max(1, 0.025 * scaleX);
-        context.stroke();
-        drawOperations += 5;
+        drawOperations += 2;
       }
     }
 

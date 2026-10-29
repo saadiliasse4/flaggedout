@@ -31,6 +31,7 @@ camera2D.position.set(0, 24, 0);
 camera2D.up.set(0, 0, -1);
 camera2D.lookAt(0, 0, 0);
 const camera = camera2D;
+const cameraShakeOffset = new THREE.Vector3();
 let balls = [];
 let state = 'MENU';
 let configuredCountryCount = null;
@@ -100,7 +101,9 @@ let diagnosticRenderIntervals = [];
 let lastDiagnosticRenderTime = null;
 let lastDiagnosticRefresh = 0;
 let performanceFrameSamples = [];
+const lastPerformanceContextSample = { closed: null, settings: null, statistics: null };
 let lastPerformanceRenderTime = null;
+let lastPerformanceUiContext = null;
 let lastPerformanceStatsUpdate = 0;
 let benchmarkFrozen = false;
 let benchmarkRun = null;
@@ -215,7 +218,9 @@ function resetDiagnosticSamples() {
 
 function resetPerformanceSamples() {
   performanceFrameSamples = [];
+  for (const context of Object.keys(lastPerformanceContextSample)) lastPerformanceContextSample[context] = null;
   lastPerformanceRenderTime = null;
+  lastPerformanceUiContext = null;
   lastPerformanceStatsUpdate = 0;
 }
 
@@ -334,8 +339,12 @@ function recordRenderDiagnostics(now, frameTime, renderTime) {
 
 function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
   if (state !== 'PLAYING') return;
-  const frameInterval = lastPerformanceRenderTime === null ? null : renderFinishedAt - lastPerformanceRenderTime;
+  const uiContext = ui.getPerformanceSampleContext();
+  const frameInterval = lastPerformanceRenderTime === null || lastPerformanceUiContext !== uiContext
+    ? null
+    : renderFinishedAt - lastPerformanceRenderTime;
   lastPerformanceRenderTime = renderFinishedAt;
+  lastPerformanceUiContext = uiContext;
   const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
   const sample = {
     time: renderFinishedAt,
@@ -344,15 +353,17 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
     drawCalls: renderingEngine === 'webgl' ? renderer.info.render.calls : renderer2D.lastWorkload.drawOperations,
     triangles: renderingEngine === 'webgl' ? renderer.info.render.triangles : null,
     engine: renderingEngine,
+    uiContext,
     resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
     devicePixelRatio: getDevicePixelRatio()
   };
   performanceFrameSamples.push(sample);
-  const windowStart = renderFinishedAt - 10000;
+  lastPerformanceContextSample[uiContext] = renderFinishedAt;
+  const windowStart = renderFinishedAt - 30000;
   while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
     performanceFrameSamples.shift();
   }
-  if (performanceFrameSamples.length > 600) performanceFrameSamples.shift();
+  if (performanceFrameSamples.length > 1800) performanceFrameSamples.shift();
 
   if (!benchmarkRun) return;
   if (renderFinishedAt < benchmarkRun.warmupEnd) return;
@@ -440,53 +451,78 @@ function resumeBenchmarkGameplay() {
 function updatePerformanceStatistics(now) {
   if (!performanceStatsEnabled || now - lastPerformanceStatsUpdate < 1000) return;
   lastPerformanceStatsUpdate = now;
-  const windowStart = now - 10000;
-  while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
-    performanceFrameSamples.shift();
-  }
-  const samples = performanceFrameSamples;
-  const intervals = samples.map((sample) => sample.frameTime).filter((frameTime) => frameTime !== null);
-  const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-  const fps = (frameTime) => frameTime === null ? 'N/A' : `${(1000 / frameTime).toFixed(1)}`;
-  const recentIntervals = samples
-    .filter((sample) => sample.time >= now - 1000)
-    .map((sample) => sample.frameTime)
-    .filter((frameTime) => frameTime !== null);
-  const recentFrameTime = average(recentIntervals);
-  const averageFrameTime = average(intervals);
-  const sortedIntervals = [...intervals].sort((a, b) => a - b);
-  const slowestOnePercentFrameTime = sortedIntervals.length >= 100
-    ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
-    : null;
-  const averageRenderTime = average(samples.map((sample) => sample.renderTime));
-  const latestSample = samples[samples.length - 1];
-  const sampleStatus = benchmarkFrozen
-    ? benchmarkRun
-      ? now < benchmarkRun.warmupEnd ? 'BENCHMARK WARM-UP · SCENE FROZEN' : 'BENCHMARK RUN · SCENE FROZEN'
-      : 'BENCHMARK SCENE FROZEN'
-    : state === 'PLAYING' && lastPerformanceRenderTime !== null && now - lastPerformanceRenderTime <= 2000
-      ? 'LIVE GAMEPLAY'
-    : lastPerformanceRenderTime === null
-      ? 'WAITING FOR GAME FRAMES'
-      : 'STALE / PAUSED';
+  const summarizeSamples = (context) => {
+    const contextSamples = performanceFrameSamples.filter((sample) => sample.uiContext === context);
+    const latestSample = contextSamples[contextSamples.length - 1];
+    const samples = contextSamples.filter((sample) => sample.time >= now - 10000);
+    const intervals = samples.map((sample) => sample.frameTime).filter((frameTime) => frameTime !== null);
+    const averageFrameTime = intervals.length
+      ? intervals.reduce((sum, frameTime) => sum + frameTime, 0) / intervals.length
+      : null;
+    const recentIntervals = contextSamples
+      .filter((sample) => sample.time >= (latestSample?.time ?? now) - 1000)
+      .map((sample) => sample.frameTime)
+      .filter((frameTime) => frameTime !== null);
+    const recentFrameTime = recentIntervals.length
+      ? recentIntervals.reduce((sum, frameTime) => sum + frameTime, 0) / recentIntervals.length
+      : null;
+    const sortedIntervals = [...intervals].sort((a, b) => a - b);
+    const slowestOnePercentFrameTime = sortedIntervals.length >= 100
+      ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
+      : null;
+    let sampleStatus;
+    if (benchmarkFrozen) {
+      sampleStatus = benchmarkRun
+        ? now < benchmarkRun.warmupEnd ? 'BENCHMARK WARM-UP · SCENE FROZEN' : 'BENCHMARK RUN · SCENE FROZEN'
+        : 'BENCHMARK SCENE FROZEN';
+    } else if (latestSample && now - latestSample.time <= 2000) {
+      sampleStatus = 'LIVE GAMEPLAY';
+    } else if (latestSample) {
+      sampleStatus = 'STALE / PAUSED';
+    } else if (lastPerformanceContextSample[context] !== null) {
+      sampleStatus = 'STALE / PAUSED';
+    } else {
+      sampleStatus = state === 'PLAYING' ? 'WAITING FOR GAME FRAMES' : 'STALE / PAUSED';
+    }
+    return {
+      latestSample,
+      currentFps: recentFrameTime === null ? 'N/A' : `${(1000 / recentFrameTime).toFixed(1)}`,
+      averageFps: averageFrameTime === null ? 'N/A' : `${(1000 / averageFrameTime).toFixed(1)}`,
+      frameTime: averageFrameTime === null ? 'N/A' : `${averageFrameTime.toFixed(1)} ms`,
+      lowFps: slowestOnePercentFrameTime === null ? 'N/A' : `${(1000 / slowestOnePercentFrameTime).toFixed(1)}`,
+      renderTime: samples.length
+        ? `${(samples.reduce((sum, sample) => sum + sample.renderTime, 0) / samples.length).toFixed(2)} ms`
+        : 'N/A',
+      sampleStatus
+    };
+  };
+  const closedSamples = summarizeSamples('closed');
+  const settingsSamples = summarizeSamples('settings');
+  const statisticsSamples = summarizeSamples('statistics');
   const activeCanvas = renderingEngine === 'webgl' ? canvas : canvas2DCanvas;
 
   ui.updatePerformanceStatistics({
-    currentFps: fps(recentFrameTime),
-    averageFps: fps(averageFrameTime),
-    frameTime: averageFrameTime === null ? 'N/A' : `${averageFrameTime.toFixed(1)} ms`,
-    lowFps: fps(slowestOnePercentFrameTime),
-    renderTime: averageRenderTime === null ? 'N/A' : `${averageRenderTime.toFixed(2)} ms`,
+    currentFps: closedSamples.currentFps,
+    averageFps: closedSamples.averageFps,
+    frameTime: closedSamples.frameTime,
+    lowFps: closedSamples.lowFps,
+    settingsFps: `${settingsSamples.currentFps} / ${settingsSamples.averageFps}`,
+    settingsFrameTime: settingsSamples.frameTime,
+    statisticsFps: `${statisticsSamples.currentFps} / ${statisticsSamples.averageFps}`,
+    statisticsFrameTime: statisticsSamples.frameTime,
+    renderTime: closedSamples.renderTime,
     renderTimeLabel: renderingEngine === 'webgl' ? 'CPU-side WebGL render-call time' : 'Canvas 2D synchronous draw time',
     canvasResolution: `${activeCanvas.width} × ${activeCanvas.height}`,
     devicePixelRatio: getDevicePixelRatio().toFixed(2),
     renderMode: renderingEngine === 'webgl'
       ? diagnosticResolutionScale === 1 ? 'ORIGINAL WEBGL' : 'EXPERIMENTAL WEBGL'
       : 'OPTIMIZED CANVAS 2D (EXPERIMENTAL)',
-    drawCalls: latestSample ? latestSample.drawCalls.toLocaleString() : 'N/A',
+    drawCalls: closedSamples.latestSample ? closedSamples.latestSample.drawCalls.toLocaleString() : 'N/A',
     drawCallsLabel: renderingEngine === 'webgl' ? 'WebGL draw calls' : 'Canvas draw operations',
-    triangles: latestSample?.triangles === null || !latestSample ? 'N/A' : latestSample.triangles.toLocaleString(),
-    sampleStatus,
+    triangles: closedSamples.latestSample?.triangles === null || !closedSamples.latestSample ? 'N/A' : closedSamples.latestSample.triangles.toLocaleString(),
+    sampleStatus: closedSamples.sampleStatus,
+    settingsSampleStatus: settingsSamples.sampleStatus,
+    statisticsSampleStatus: statisticsSamples.sampleStatus,
     benchmarkStatus: benchmarkRun
       ? now < benchmarkRun.warmupEnd
         ? `WARM-UP · ${Math.max(0, Math.ceil((benchmarkRun.warmupEnd - now) / 1000))}s remaining · simulation frozen`
@@ -548,6 +584,7 @@ function applyDefaultFraming() {
   const { width, height } = getCanvasLayoutSize();
   cameraTarget.set(0, 0, 0);
   camera2D.position.set(0, 24, 0);
+  cameraShakeOffset.set(0, 0, 0);
   if (width >= 1024 && width / height >= 1) {
     cameraTarget.z = 0.5;
     camera2D.position.z = 0.5;
@@ -1095,10 +1132,12 @@ function animate(now) {
       champion?.group.scale.setScalar(THREE.MathUtils.lerp(1, 2.5, Math.min(1, victoryTime / 0.8)));
     }
   }
+  camera.position.sub(cameraShakeOffset);
+  cameraShakeOffset.set(0, 0, 0);
   camera.lookAt(cameraTarget);
   if (shake > 0 && !benchmarkFrozen) {
-    camera.position.x += (Math.random() - 0.5) * shake;
-    camera.position.z += (Math.random() - 0.5) * shake;
+    cameraShakeOffset.set((Math.random() - 0.5) * shake, 0, (Math.random() - 0.5) * shake);
+    camera.position.add(cameraShakeOffset);
     shake = Math.max(0, shake - deltaTime);
   }
   renderAccumulator += deltaTime;
@@ -1160,6 +1199,7 @@ async function init() {
         ui.setState(state);
         lastFrame = performance.now();
         lastPerformanceRenderTime = null;
+        lastPerformanceUiContext = null;
         updateBackgroundMusic();
       }
     });
