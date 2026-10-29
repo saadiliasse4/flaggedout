@@ -137,6 +137,14 @@
                   <div><dt id="performance-draw-calls-label">WebGL draw calls</dt><dd id="performance-draw-calls">N/A</dd></div>
                   <div><dt>Triangles</dt><dd id="performance-triangles">N/A</dd></div>
                 </dl>
+                <section class="renderer-benchmark" aria-labelledby="live-benchmark-title">
+                  <h4 id="live-benchmark-title">30-SECOND LIVE GAMEPLAY BENCHMARK</h4>
+                  <p>This benchmark leaves physics and audio running. On AmazingRDP, set Canvas 2D, 64 flags, and speed 1.5; keep the OBS Browser Source visible at 1080×1920; start a battle; open Performance Statistics; click Start; then close Settings promptly and wait 30 seconds. Read the summary here and the [FLAGGED OUT] console table in the Browser Source developer console. Repeat with sound enabled and disabled without changing OBS settings. These are game-canvas measurements, not OBS output FPS.</p>
+                  <div class="benchmark-controls">
+                    <button class="secondary-button" id="start-live-performance-benchmark" type="button">Start 30s Live Benchmark</button>
+                  </div>
+                  <p id="live-performance-benchmark-status" aria-live="polite">Run during live gameplay; close Settings for the cleanest sample.</p>
+                </section>
                 <section class="renderer-benchmark" aria-labelledby="renderer-benchmark-title">
                   <h4 id="renderer-benchmark-title">CONTROLLED A/B BENCHMARK</h4>
                   <p>Requires a 1080×1920 viewport and canvas. Each renderer runs against the same frozen battle snapshot; simulation and scene animation pause to isolate render cost. Warm-up is 5 seconds, followed by a 30-second measurement. Use live statistics for full gameplay performance.</p>
@@ -150,7 +158,7 @@
                     <div><dt>Optimized Canvas 2D</dt><dd id="benchmark-canvas2d-result">No completed run</dd></div>
                   </dl>
                 </section>
-                <p class="performance-statistics-note">FPS samples are separated into gameplay with Settings closed, Settings open, and this Statistics panel open. Use the closed-settings group as the gameplay baseline. Game-rendered FPS is not OBS output FPS. Callback, game-update, physics, and HUD timings measure synchronous JavaScript work. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time. Browser rasterization, compositing, presentation, and OBS capture time are not exposed reliably to page JavaScript.</p>
+                <p class="performance-statistics-note">Performance metrics use a rolling 10-second sample window. FPS samples are separated into gameplay with Settings closed, Settings open, and this Statistics panel open. Use the closed-settings group as the gameplay baseline. Game-rendered FPS is not OBS output FPS. Callback, game-update, physics, and HUD timings measure synchronous JavaScript work. WebGL timing measures CPU-side render-call submission, not GPU execution; Canvas 2D timing measures synchronous draw-call time. Browser rasterization, compositing, presentation, and OBS capture time are not exposed reliably to page JavaScript.</p>
                 <aside class="render-diagnostics hidden" id="render-diagnostics" aria-label="WebGL render diagnostics" aria-hidden="true">
                   <header class="render-diagnostics-header">
                     <strong>RENDER DIAGNOSTICS</strong>

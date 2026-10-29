@@ -52,8 +52,14 @@ let aimTimer = 0;
 let audioContext = null;
 let effectsGainNode = null;
 let gunshotGainNode = null;
+let masterGainNode = null;
+let activeToneCount = 0;
+let activeGunshotCount = 0;
+let backgroundMusicStopTimer = null;
 const gunshotAudio = new Audio('/audio/shot-sound.mp3');
 gunshotAudio.preload = 'auto';
+const gunshotFallbackPool = [gunshotAudio];
+const gunshotFallbackSources = new WeakMap();
 let gunshotBufferPromise = null;
 let gunshotPlaybackWarningShown = false;
 let backgroundMusicSource = null;
@@ -112,6 +118,8 @@ let lastAnimationCallbackInterval = 0;
 let benchmarkFrozen = false;
 let benchmarkRun = null;
 let benchmarkStatusMessage = 'Start during a live battle to freeze a comparable scene.';
+let liveBenchmarkRun = null;
+let liveBenchmarkStatusMessage = 'Run during live gameplay; close Settings for the cleanest sample.';
 const benchmarkResults = { webgl: null, canvas2d: null };
 const diagnosticAnimationFps = document.getElementById('diagnostic-animation-fps');
 const diagnosticCanvasFps = document.getElementById('diagnostic-canvas-fps');
@@ -246,6 +254,7 @@ function setRenderingEngine(engine) {
     lastFrame = performance.now();
     renderAccumulator = 0;
   }
+  stopLivePerformanceBenchmark('rendering engine changed.');
   try {
     if (engine === 'canvas2d') {
       renderer2D ||= new Canvas2DRenderer(canvas2DCanvas);
@@ -368,11 +377,23 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
   };
   performanceFrameSamples.push(sample);
   lastPerformanceContextSample[uiContext] = renderFinishedAt;
-  const windowStart = renderFinishedAt - 30000;
+  const windowStart = renderFinishedAt - 10000;
   while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
     performanceFrameSamples.shift();
   }
-  if (performanceFrameSamples.length > 1800) performanceFrameSamples.shift();
+
+  if (liveBenchmarkRun) {
+    liveBenchmarkRun.frameIntervals.push(sample.frameTime);
+    liveBenchmarkRun.callbackIntervals.push(sample.callbackInterval);
+    liveBenchmarkRun.updateTimes.push(sample.updateTime);
+    liveBenchmarkRun.physicsTimes.push(sample.physicsTime);
+    if (Number.isFinite(sample.hudTime)) liveBenchmarkRun.hudTimes.push(sample.hudTime);
+    liveBenchmarkRun.renderTimes.push(sample.renderTime);
+    liveBenchmarkRun.frames++;
+    if (renderFinishedAt - liveBenchmarkRun.startedAt >= 30000) {
+      completeLivePerformanceBenchmark(renderFinishedAt);
+    }
+  }
 
   if (!benchmarkRun) return;
   if (renderFinishedAt < benchmarkRun.warmupEnd) return;
@@ -431,8 +452,83 @@ function formatBenchmarkResult(result) {
   return `${fps} · ${frameTime} avg frame · ${lowFps} 1% low · ${renderTime}${phases} · ${result.resolution} · DPR ${result.devicePixelRatio} · ${result.frames} frames`;
 }
 
+function startLivePerformanceBenchmark() {
+  if (state !== 'PLAYING' || document.hidden || benchmarkFrozen || liveBenchmarkRun) {
+    ui.showToast('Start a live battle with the renderer benchmark stopped before running the live benchmark.');
+    return;
+  }
+  liveBenchmarkRun = {
+    startedAt: performance.now(),
+    engine: renderingEngine,
+    soundEnabled,
+    gameSpeed: Number(ui.speed.value),
+    countryCount: Number(ui.count.value),
+    frames: 0,
+    frameIntervals: [],
+    callbackIntervals: [],
+    updateTimes: [],
+    physicsTimes: [],
+    hudTimes: [],
+    renderTimes: []
+  };
+  liveBenchmarkStatusMessage = 'LIVE BENCHMARK · 30 seconds · close Settings for the cleanest sample.';
+  lastPerformanceRenderTime = null;
+  lastPerformanceUiContext = null;
+  console.info('[FLAGGED OUT] 30-second live gameplay benchmark started. Keep the game visible and close Settings.');
+}
+
+function stopLivePerformanceBenchmark(reason) {
+  if (!liveBenchmarkRun) return;
+  liveBenchmarkRun = null;
+  liveBenchmarkStatusMessage = `LIVE BENCHMARK STOPPED · ${reason}`;
+  console.warn(`[FLAGGED OUT] Live gameplay benchmark stopped: ${reason}`);
+}
+
+function completeLivePerformanceBenchmark(finishedAt) {
+  if (!liveBenchmarkRun) return;
+  const run = liveBenchmarkRun;
+  liveBenchmarkRun = null;
+  const average = (values) => {
+    const validValues = values.filter(Number.isFinite);
+    return validValues.length
+      ? validValues.reduce((sum, value) => sum + value, 0) / validValues.length
+      : null;
+  };
+  const percentile = (values, fraction) => {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)] : null;
+  };
+  const frameIntervals = run.frameIntervals.filter(Number.isFinite);
+  const slowestOnePercentFrameTime = percentile(frameIntervals, 0.99);
+  const duration = finishedAt - run.startedAt;
+  const averageFrameTime = average(frameIntervals);
+  const activeCanvas = run.engine === 'webgl' ? canvas : canvas2DCanvas;
+  const report = {
+    durationSeconds: Number((duration / 1000).toFixed(2)),
+    renderedFps: frameIntervals.length ? Number(((frameIntervals.length * 1000) / duration).toFixed(2)) : null,
+    averageFrameTimeMs: averageFrameTime === null ? null : Number(averageFrameTime.toFixed(2)),
+    onePercentLowFps: slowestOnePercentFrameTime ? Number((1000 / slowestOnePercentFrameTime).toFixed(2)) : null,
+    animationCallbackIntervalMs: average(run.callbackIntervals),
+    gameUpdateJavaScriptMs: average(run.updateTimes),
+    physicsAndCollisionMs: average(run.physicsTimes),
+    reloadHudJavaScriptMs: average(run.hudTimes),
+    synchronousRenderCallMs: average(run.renderTimes),
+    sampleFrames: run.frames,
+    resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
+    renderingEngine: run.engine,
+    soundEnabled: run.soundEnabled,
+    gameSpeed: run.gameSpeed,
+    countryCount: run.countryCount,
+    note: 'Rendered FPS is game-canvas pacing, not OBS output FPS; browser rasterization, compositing, and OBS capture are not measured.'
+  };
+  const formatMetric = (value) => value === null ? 'N/A' : value.toFixed(2);
+  liveBenchmarkStatusMessage = `LIVE BENCHMARK COMPLETE · ${formatMetric(report.renderedFps)} FPS · ${formatMetric(report.averageFrameTimeMs)} ms/frame · 1% low ${formatMetric(report.onePercentLowFps)} FPS · callback ${formatMetric(report.animationCallbackIntervalMs)} ms · update ${formatMetric(report.gameUpdateJavaScriptMs)} ms · physics ${formatMetric(report.physicsAndCollisionMs)} ms · HUD ${formatMetric(report.reloadHudJavaScriptMs)} ms · render ${formatMetric(report.synchronousRenderCallMs)} ms. Console table logged.`;
+  console.info('[FLAGGED OUT] 30-second live gameplay benchmark complete');
+  console.table(report);
+}
+
 function startRendererBenchmark() {
-  if (state !== 'PLAYING' || document.hidden) {
+  if (state !== 'PLAYING' || document.hidden || liveBenchmarkRun) {
     ui.showToast('Start a live battle before running a renderer benchmark.');
     return;
   }
@@ -446,7 +542,6 @@ function startRendererBenchmark() {
   const now = performance.now();
   lastFrame = now;
   renderAccumulator = 0;
-  resetPerformanceSamples();
   benchmarkRun = {
     engine: renderingEngine,
     resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
@@ -471,7 +566,8 @@ function resumeBenchmarkGameplay() {
   benchmarkStatusMessage = 'Benchmark stopped; live gameplay resumed.';
   lastFrame = performance.now();
   renderAccumulator = 0;
-  resetPerformanceSamples();
+  lastPerformanceRenderTime = null;
+  lastPerformanceUiContext = null;
 }
 
 function updatePerformanceStatistics(now) {
@@ -492,8 +588,8 @@ function updatePerformanceStatistics(now) {
     const recentFrameTime = recentIntervals.length
       ? recentIntervals.reduce((sum, frameTime) => sum + frameTime, 0) / recentIntervals.length
       : null;
-    const sortedIntervals = [...intervals].sort((a, b) => a - b);
-    const slowestOnePercentFrameTime = sortedIntervals.length >= 100
+    const sortedIntervals = intervals.length ? [...intervals].sort((a, b) => a - b) : [];
+    const slowestOnePercentFrameTime = sortedIntervals.length
       ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
       : null;
     const physicsSamples = samples.filter((sample) => Number.isFinite(sample.physicsTime));
@@ -576,6 +672,9 @@ function updatePerformanceStatistics(now) {
         ? `WARM-UP · ${Math.max(0, Math.ceil((benchmarkRun.warmupEnd - now) / 1000))}s remaining · simulation frozen`
         : `MEASURING · ${Math.max(0, Math.ceil((benchmarkRun.endAt - now) / 1000))}s remaining · simulation frozen`
       : benchmarkStatusMessage,
+    liveBenchmarkStatus: liveBenchmarkRun
+      ? `LIVE BENCHMARK · ${Math.max(0, Math.ceil((30000 - (now - liveBenchmarkRun.startedAt)) / 1000))}s remaining`
+      : liveBenchmarkStatusMessage,
     webglBenchmarkResult: formatBenchmarkResult(benchmarkResults.webgl),
     canvas2DBenchmarkResult: formatBenchmarkResult(benchmarkResults.canvas2d)
   });
@@ -647,14 +746,18 @@ function restoreCamera() {
 
 function setGainLevel(gainNode, level) {
   if (!gainNode || !audioContext) return;
-  gainNode.gain.setTargetAtTime(level, audioContext.currentTime, 0.025);
+  gainNode.gain.setTargetAtTime(level, audioContext.currentTime, 0.04);
 }
 
 function updateAudioVolumes() {
   const settings = ui.getSettings();
   setGainLevel(effectsGainNode, soundEnabled ? settings.volume : 0);
-  setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume : 0);
-  if (!gunshotGainNode) gunshotAudio.volume = soundEnabled ? settings.shotVolume : 0;
+  setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume * 0.7 : 0);
+  for (const fallbackAudio of gunshotFallbackPool) {
+    fallbackAudio.volume = gunshotFallbackSources.has(fallbackAudio)
+      ? 1
+      : soundEnabled ? Math.min(settings.shotVolume, 0.7) : 0;
+  }
 }
 
 function ensureAudioContext() {
@@ -663,16 +766,25 @@ function ensureAudioContext() {
     if (!AudioContextConstructor) return false;
     audioContext = new AudioContextConstructor();
     effectsGainNode = audioContext.createGain();
-    effectsGainNode.connect(audioContext.destination);
     gunshotGainNode = audioContext.createGain();
-    gunshotGainNode.connect(audioContext.destination);
+    masterGainNode = audioContext.createGain();
+    masterGainNode.gain.value = 0.85;
+    const outputCompressor = audioContext.createDynamicsCompressor();
+    outputCompressor.threshold.value = -6;
+    outputCompressor.knee.value = 4;
+    outputCompressor.ratio.value = 4;
+    outputCompressor.attack.value = 0.005;
+    outputCompressor.release.value = 0.16;
+    effectsGainNode.connect(masterGainNode);
+    gunshotGainNode.connect(masterGainNode);
+    masterGainNode.connect(outputCompressor).connect(audioContext.destination);
+    updateAudioVolumes();
   }
   if (audioContext.state === 'suspended') {
     audioContext.resume().catch((error) => {
       console.warn('Game audio could not be unlocked.', error);
     });
   }
-  updateAudioVolumes();
   return true;
 }
 
@@ -693,33 +805,54 @@ function loadGunshotBuffer() {
   return gunshotBufferPromise;
 }
 
-function playTone(frequency, duration, type = 'sine', volume = 0.06) {
+function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0) {
   const level = volume * 2;
-  if (!soundEnabled || level <= 0) return;
+  if (!soundEnabled || level <= 0 || activeToneCount >= 16) return;
   try {
     if (!ensureAudioContext()) return;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
+    const startAt = audioContext.currentTime + delay;
+    const endAt = startAt + duration;
+    let tracked = false;
     oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
-    gain.gain.setValueAtTime(level, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.linearRampToValueAtTime(level, startAt + Math.min(0.008, duration / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
     oscillator.connect(gain).connect(effectsGainNode);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + duration);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+      if (tracked) activeToneCount--;
+    };
+    oscillator.start(startAt);
+    oscillator.stop(endAt);
+    activeToneCount++;
+    tracked = true;
   } catch (error) {
     console.warn('Procedural audio is unavailable.', error);
   }
 }
 
 function playGoJingle() {
-  [392, 587.33, 880].forEach((frequency, index) => {
-    setTimeout(() => playTone(frequency, index === 2 ? 0.24 : 0.13, 'triangle', 0.04), index * 85);
-  });
+  [392, 587.33, 880].forEach((frequency, index) =>
+    playTone(frequency, index === 2 ? 0.24 : 0.13, 'triangle', 0.04, index * 0.085));
 }
 
 function stopBackgroundMusic() {
-  if (uploadedMusicAudio && !uploadedMusicAudio.paused) uploadedMusicAudio.pause();
+  if (!uploadedMusicAudio || uploadedMusicAudio.paused) return;
+  if (backgroundMusicStopTimer !== null) clearTimeout(backgroundMusicStopTimer);
+  if (backgroundMusicGain && audioContext) {
+    backgroundMusicGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.035);
+    const audioToPause = uploadedMusicAudio;
+    backgroundMusicStopTimer = setTimeout(() => {
+      audioToPause.pause();
+      backgroundMusicStopTimer = null;
+    }, 140);
+    return;
+  }
+  uploadedMusicAudio.pause();
 }
 
 function disconnectBackgroundMusicAudio() {
@@ -734,7 +867,7 @@ function connectBackgroundMusicAudio() {
   try {
     backgroundMusicSource = audioContext.createMediaElementSource(uploadedMusicAudio);
     backgroundMusicGain = audioContext.createGain();
-    backgroundMusicSource.connect(backgroundMusicGain).connect(audioContext.destination);
+    backgroundMusicSource.connect(backgroundMusicGain).connect(masterGainNode);
   } catch (error) {
     disconnectBackgroundMusicAudio();
     console.warn('Background music volume control could not be initialized.', error);
@@ -779,9 +912,14 @@ function updateBackgroundMusic() {
   const musicLevel = settings.musicVolume ** 2;
   if (backgroundMusicGain) {
     uploadedMusicAudio.volume = 1;
-    backgroundMusicGain.gain.setTargetAtTime(musicLevel, audioContext.currentTime, 0.03);
+    if (backgroundMusicStopTimer !== null) {
+      clearTimeout(backgroundMusicStopTimer);
+      backgroundMusicStopTimer = null;
+    }
+    if (uploadedMusicAudio.paused) backgroundMusicGain.gain.setValueAtTime(0, audioContext.currentTime);
+    backgroundMusicGain.gain.setTargetAtTime(musicLevel * 0.7, audioContext.currentTime, 0.04);
   } else {
-    uploadedMusicAudio.volume = musicLevel;
+    uploadedMusicAudio.volume = musicLevel * 0.7;
   }
   if (uploadedMusicAudio.paused) {
     uploadedMusicAudio.play().then(() => {
@@ -797,10 +935,9 @@ function updateBackgroundMusic() {
 }
 
 function playWinnerJingle() {
-  [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
-    setTimeout(() => playTone(frequency, 0.28, 'sine', 0.045), index * 135);
-  });
-  setTimeout(() => playTone(783.99, 0.46, 'triangle', 0.035), 560);
+  [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) =>
+    playTone(frequency, 0.28, 'sine', 0.045, index * 0.135));
+  playTone(783.99, 0.46, 'triangle', 0.035, 0.56);
 }
 
 function playGunshot() {
@@ -811,13 +948,28 @@ function playGunshot() {
     if (ensureAudioContext() && typeof audioContext.decodeAudioData === 'function') {
       loadGunshotBuffer().then(async (buffer) => {
         if (!soundEnabled || ui.getSettings().shotVolume <= 0) return;
+        if (activeGunshotCount >= 4) return;
         if (audioContext.state !== 'running') await audioContext.resume();
         updateAudioVolumes();
         const source = audioContext.createBufferSource();
+        const envelope = audioContext.createGain();
+        const startedAt = audioContext.currentTime;
+        const fadeTime = Math.min(0.008, buffer.duration / 10);
         source.buffer = buffer;
-        source.connect(gunshotGainNode);
-        source.onended = () => source.disconnect();
-        source.start();
+        envelope.gain.setValueAtTime(0.0001, startedAt);
+        envelope.gain.linearRampToValueAtTime(1, startedAt + fadeTime);
+        envelope.gain.setValueAtTime(1, startedAt + buffer.duration - fadeTime);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, startedAt + buffer.duration);
+        source.connect(envelope).connect(gunshotGainNode);
+        let tracked = false;
+        source.onended = () => {
+          source.disconnect();
+          envelope.disconnect();
+          if (tracked) activeGunshotCount--;
+        };
+        source.start(startedAt);
+        activeGunshotCount++;
+        tracked = true;
       }).catch((error) => {
         reportGunshotPlaybackError(error);
         playGunshotFallback(volume);
@@ -832,8 +984,26 @@ function playGunshot() {
 }
 
 function playGunshotFallback(volume) {
-  const shot = gunshotAudio.cloneNode();
-  shot.volume = volume;
+  let shot = gunshotFallbackPool.find((audio) => audio.paused || audio.ended);
+  if (!shot && gunshotFallbackPool.length < 4) {
+    shot = gunshotAudio.cloneNode();
+    gunshotFallbackPool.push(shot);
+  }
+  if (!shot) return;
+  shot.currentTime = 0;
+  if (ensureAudioContext() && typeof audioContext.createMediaElementSource === 'function') {
+    try {
+      const source = audioContext.createMediaElementSource(shot);
+      source.connect(gunshotGainNode);
+      gunshotFallbackSources.set(shot, source);
+      shot.volume = 1;
+    } catch (error) {
+      console.warn('Gunshot audio could not use the game audio limiter.', error);
+      shot.volume = Math.min(volume, 0.7);
+    }
+  } else {
+    shot.volume = Math.min(volume, 0.7);
+  }
   shot.play().catch(reportGunshotPlaybackError);
 }
 
@@ -959,6 +1129,8 @@ function handleAction(action, enabled) {
     startRendererBenchmark();
   } else if (action === 'benchmark-resume') {
     resumeBenchmarkGameplay();
+  } else if (action === 'live-benchmark-start') {
+    startLivePerformanceBenchmark();
   }
 }
 
@@ -1059,7 +1231,7 @@ function eliminateBall(ball, point) {
   effects.burst(point, 22);
   ui.showElimination(ball);
   playTone(220, 0.22, 'sawtooth', 0.06);
-  setTimeout(() => playTone(110, 0.22, 'triangle', 0.04), 55);
+  playTone(110, 0.22, 'triangle', 0.04, 0.055);
 }
 
 function getSurvivorCount() {
@@ -1072,6 +1244,7 @@ function getSurvivorCount() {
 
 function triggerVictory(winner) {
   if (!winner || victoryStarted) return;
+  stopLivePerformanceBenchmark('the battle ended before the 30-second sample completed.');
   victoryStarted = true;
   champion = winner;
   victoryTime = 0;
@@ -1119,10 +1292,11 @@ let renderAccumulator = 0;
 function animate(now) {
   requestAnimationFrame(animate);
   const updateStartedAt = performance.now();
-  const actualFrameTime = now - lastFrame;
+  const frameNow = performance.now();
+  const actualFrameTime = frameNow - lastFrame;
   lastAnimationCallbackInterval = actualFrameTime;
   deltaTime = Math.min(actualFrameTime / 1000, 0.06);
-  lastFrame = now;
+  lastFrame = frameNow;
   const frameTime = actualFrameTime;
   const active = state === 'PLAYING' && !benchmarkFrozen;
   lastPhysicsUpdateTime = 0;
@@ -1217,7 +1391,7 @@ function animate(now) {
     renderAccumulator %= RENDER_FRAME_INTERVAL;
   }
   if (diagnosticsOpen) recordRenderDiagnostics(now, frameTime, renderTime);
-  if (performanceStatsEnabled) updatePerformanceStatistics(now);
+  if (performanceStatsEnabled) updatePerformanceStatistics(performance.now());
 }
 
 async function init() {
@@ -1245,6 +1419,7 @@ async function init() {
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && state === 'PLAYING') {
+        stopLivePerformanceBenchmark('page was backgrounded; run again while visible.');
         if (benchmarkRun) {
           benchmarkRun = null;
           if (renderer2D) renderer2D.profilingEnabled = false;

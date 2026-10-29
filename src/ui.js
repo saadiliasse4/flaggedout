@@ -20,6 +20,7 @@ export function createUI(onAction) {
     settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
     performanceShow: byId('show-performance-statistics'), performanceClose: byId('close-performance-statistics'),
     performancePanel: byId('performance-statistics-panel'),
+    liveBenchmarkStart: byId('start-live-performance-benchmark'),
     benchmarkStart: byId('start-renderer-benchmark'), benchmarkResume: byId('resume-renderer-game'),
     musicFile: byId('music-file-input'), musicFileName: byId('music-file-name'), removeMusicFile: byId('remove-music-file'),
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
@@ -189,6 +190,7 @@ export function createUI(onAction) {
   ui.performanceClose.addEventListener('click', () => setPerformanceStatsVisible(false));
   ui.benchmarkStart.addEventListener('click', () => onAction('benchmark-start'));
   ui.benchmarkResume.addEventListener('click', () => onAction('benchmark-resume'));
+  ui.liveBenchmarkStart.addEventListener('click', () => onAction('live-benchmark-start'));
   for (const input of renderEngineOptions) {
     input.addEventListener('change', () => {
       if (!input.checked) return;
@@ -314,6 +316,7 @@ export function createUI(onAction) {
     byId('performance-draw-calls-label').textContent = stats.drawCallsLabel;
     byId('performance-triangles').textContent = stats.triangles;
     byId('renderer-benchmark-status').textContent = stats.benchmarkStatus;
+    byId('live-performance-benchmark-status').textContent = stats.liveBenchmarkStatus;
     byId('benchmark-webgl-result').textContent = stats.webglBenchmarkResult;
     byId('benchmark-canvas2d-result').textContent = stats.canvas2DBenchmarkResult;
     updatePerformanceSampleStatus(stats.sampleStatus);
