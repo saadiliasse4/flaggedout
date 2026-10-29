@@ -1,6 +1,43 @@
 const ARENA_RADIUS = 5.95;
 const ARENA_CACHE_SIZE = 1024;
+const FLAG_SPRITE_OVERSAMPLING = 2;
 const FLAG_COLORS = ['#65e8ff', '#ffa14f', '#f4f8ff'];
+const flagSpriteCache = new WeakMap();
+
+function getFlagSprite(image, radius) {
+  const diameter = radius * 2.2;
+  const size = Math.ceil(diameter * FLAG_SPRITE_OVERSAMPLING);
+  const cachedSprite = flagSpriteCache.get(image);
+  if (cachedSprite && cachedSprite.width >= size) return cachedSprite;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not create a cached Canvas 2D flag sprite.');
+
+  const center = size / 2;
+  const outerRadius = center;
+  const flagRadius = outerRadius / 1.1;
+  context.fillStyle = 'rgba(2,6,11,0.32)';
+  context.beginPath();
+  context.arc(center, center, outerRadius, 0, Math.PI * 2);
+  context.fill();
+  context.save();
+  context.beginPath();
+  context.arc(center, center, flagRadius, 0, Math.PI * 2);
+  context.clip();
+  context.drawImage(image, center - flagRadius, center - flagRadius, flagRadius * 2, flagRadius * 2);
+  context.restore();
+  context.globalAlpha = 0.72;
+  context.strokeStyle = '#e9faff';
+  context.lineWidth = Math.max(1, radius * 0.12) * (size / diameter);
+  context.beginPath();
+  context.arc(center, center, flagRadius * 0.98, 0, Math.PI * 2);
+  context.stroke();
+
+  flagSpriteCache.set(image, canvas);
+  return canvas;
+}
 
 function createArenaCache() {
   const canvas = document.createElement('canvas');
@@ -42,7 +79,14 @@ export class Canvas2DRenderer {
     this.context = canvas.getContext('2d', { alpha: true, desynchronized: true });
     if (!this.context) throw new Error('Could not create the experimental Canvas 2D rendering context.');
     this.arenaCache = arenaCache;
-    this.lastWorkload = { drawOperations: 0, flags: 0, bullets: 0, particles: 0 };
+    this.profilingEnabled = false;
+    this.lastWorkload = {
+      drawOperations: 0,
+      flags: 0,
+      bullets: 0,
+      particles: 0,
+      phaseTimes: {}
+    };
   }
 
   syncSize(width, height) {
@@ -63,6 +107,14 @@ export class Canvas2DRenderer {
     const centerZ = camera.position.z;
     const toX = (x) => width / 2 + (x - viewCenterX) * scaleX;
     const toY = (z) => (z - centerZ + camera.top) * scaleY;
+    const profiling = this.profilingEnabled;
+    let phaseStartedAt = profiling ? performance.now() : 0;
+    const finishPhase = (name) => {
+      if (!profiling) return;
+      const phaseFinishedAt = performance.now();
+      this.lastWorkload.phaseTimes[name] = phaseFinishedAt - phaseStartedAt;
+      phaseStartedAt = phaseFinishedAt;
+    };
     let drawOperations = 0;
     let flagsDrawn = 0;
     let bulletsDrawn = 0;
@@ -80,6 +132,7 @@ export class Canvas2DRenderer {
         drawOperations++;
       }
     }
+    finishPhase('background');
 
     const arenaCanvas = arena.canvas2D;
     const arenaX = width / 2 + (0 - viewCenterX) * scaleX;
@@ -128,6 +181,7 @@ export class Canvas2DRenderer {
         drawOperations += 2;
       }
     }
+    finishPhase('arena');
 
     if (effects.arenaEffectsGroup.visible) {
       for (const shadow of effects.shadows) {
@@ -145,6 +199,7 @@ export class Canvas2DRenderer {
         drawOperations++;
       }
     }
+    finishPhase('shadows');
 
     const portal = soldier.canvas2D.portal;
     if (portal.visible) {
@@ -154,6 +209,7 @@ export class Canvas2DRenderer {
       this.drawPortal(context, x, y, scale, portal.rotation.y, soldier.canvas2D.portalMaterials, soldier.canvas2D.portalDisk.material.opacity);
       drawOperations += 8;
     }
+    finishPhase('portal');
 
     for (const ball of balls) {
       if (!ball.active || !ball.group.visible || !ball.mesh.visible) continue;
@@ -162,29 +218,32 @@ export class Canvas2DRenderer {
       const scale = ball.group.scale.x;
       const ballRadius = ball.radius * scale * (scaleX + scaleY) / 2;
       const opacity = ball.material.opacity;
-      context.globalAlpha = opacity;
-      context.fillStyle = 'rgba(2,6,11,0.32)';
-      context.beginPath();
-      context.arc(x, y, ballRadius * 1.1, 0, Math.PI * 2);
-      context.fill();
-      context.save();
-      context.translate(x, y);
-      context.rotate(-ball.group.rotation.y);
-      context.beginPath();
-      context.arc(0, 0, ballRadius, 0, Math.PI * 2);
-      context.clip();
-      if (ball.canvas2DFlagImage) context.drawImage(ball.canvas2DFlagImage, -ballRadius, -ballRadius, ballRadius * 2, ballRadius * 2);
-      context.restore();
-      context.globalAlpha = opacity * 0.72;
-      context.strokeStyle = '#e9faff';
-      context.lineWidth = Math.max(1, ballRadius * 0.12);
-      context.beginPath();
-      context.arc(x, y, ballRadius * 0.98, 0, Math.PI * 2);
-      context.stroke();
+      const sprite = ball.canvas2DFlagImage ? getFlagSprite(ball.canvas2DFlagImage, ballRadius) : null;
+      if (sprite) {
+        context.globalAlpha = opacity;
+        context.save();
+        context.translate(x, y);
+        context.rotate(-ball.group.rotation.y);
+        context.drawImage(sprite, -ballRadius * 1.1, -ballRadius * 1.1, ballRadius * 2.2, ballRadius * 2.2);
+        context.restore();
+      } else {
+        context.globalAlpha = opacity;
+        context.fillStyle = 'rgba(2,6,11,0.32)';
+        context.beginPath();
+        context.arc(x, y, ballRadius * 1.1, 0, Math.PI * 2);
+        context.fill();
+        context.beginPath();
+        context.arc(x, y, ballRadius * 0.98, 0, Math.PI * 2);
+        context.globalAlpha = opacity * 0.72;
+        context.strokeStyle = '#e9faff';
+        context.lineWidth = Math.max(1, ballRadius * 0.12);
+        context.stroke();
+      }
       context.globalAlpha = 1;
       flagsDrawn++;
-      drawOperations += 3;
+      drawOperations += sprite ? 1 : 2;
     }
+    finishPhase('flags');
 
     const flatSoldier = soldier.canvas2D;
     if (flatSoldier.root.visible && flatSoldier.image) {
@@ -208,6 +267,7 @@ export class Canvas2DRenderer {
       context.restore();
       drawOperations++;
     }
+    finishPhase('soldier');
 
     if (effects.bulletGroup.visible) {
       for (const bullet of effects.bullets) {
@@ -230,6 +290,7 @@ export class Canvas2DRenderer {
         drawOperations += 2;
       }
     }
+    finishPhase('bullets');
 
     if (effects.particleGroup.visible) {
       for (const particle of effects.particles) {
@@ -248,6 +309,7 @@ export class Canvas2DRenderer {
         drawOperations++;
       }
     }
+    finishPhase('particles');
 
     this.lastWorkload.drawOperations = drawOperations;
     this.lastWorkload.flags = flagsDrawn;

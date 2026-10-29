@@ -105,6 +105,8 @@ const lastPerformanceContextSample = { closed: null, settings: null, statistics:
 let lastPerformanceRenderTime = null;
 let lastPerformanceUiContext = null;
 let lastPerformanceStatsUpdate = 0;
+let lastPhysicsUpdateTime = 0;
+let lastHudUpdateTime = null;
 let benchmarkFrozen = false;
 let benchmarkRun = null;
 let benchmarkStatusMessage = 'Start during a live battle to freeze a comparable scene.';
@@ -237,6 +239,7 @@ function setRenderingEngine(engine) {
   if (benchmarkRun) {
     benchmarkRun = null;
     benchmarkFrozen = false;
+    if (renderer2D) renderer2D.profilingEnabled = false;
     benchmarkStatusMessage = 'Benchmark stopped because the rendering engine changed; gameplay resumed.';
     lastFrame = performance.now();
     renderAccumulator = 0;
@@ -350,6 +353,8 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
     time: renderFinishedAt,
     frameTime: frameInterval !== null && Number.isFinite(frameInterval) && frameInterval > 0 ? frameInterval : null,
     renderTime: renderFinishedAt - renderStartedAt,
+    physicsTime: benchmarkFrozen ? null : lastPhysicsUpdateTime,
+    hudTime: benchmarkFrozen ? null : lastHudUpdateTime,
     drawCalls: renderingEngine === 'webgl' ? renderer.info.render.calls : renderer2D.lastWorkload.drawOperations,
     triangles: renderingEngine === 'webgl' ? renderer.info.render.triangles : null,
     engine: renderingEngine,
@@ -370,6 +375,11 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
   if (benchmarkRun.measurementStartedAt === null) benchmarkRun.measurementStartedAt = renderFinishedAt;
   if (sample.frameTime !== null) benchmarkRun.frameTimes.push(sample.frameTime);
   benchmarkRun.renderTimes.push(sample.renderTime);
+  if (benchmarkRun.engine === 'canvas2d') {
+    for (const [phase, phaseTime] of Object.entries(renderer2D.lastWorkload.phaseTimes)) {
+      benchmarkRun.phaseTimes[phase] = (benchmarkRun.phaseTimes[phase] || 0) + phaseTime;
+    }
+  }
   benchmarkRun.frames++;
   benchmarkRun.drawCalls = sample.drawCalls;
   benchmarkRun.triangles = sample.triangles;
@@ -380,6 +390,7 @@ function completeRendererBenchmark(finishedAt) {
   if (!benchmarkRun) return;
   const run = benchmarkRun;
   benchmarkRun = null;
+  if (renderer2D) renderer2D.profilingEnabled = false;
   const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   const sortedIntervals = [...run.frameTimes].sort((a, b) => a - b);
   const slowestOnePercent = sortedIntervals.length >= 100
@@ -391,6 +402,9 @@ function completeRendererBenchmark(finishedAt) {
     frameTime: average(run.frameTimes),
     lowFps: slowestOnePercent === null ? null : 1000 / slowestOnePercent,
     renderTime: average(run.renderTimes),
+    phaseTimes: run.engine === 'canvas2d' && run.frames > 0
+      ? Object.fromEntries(Object.entries(run.phaseTimes).map(([phase, total]) => [phase, total / run.frames]))
+      : null,
     resolution: run.resolution,
     devicePixelRatio: run.devicePixelRatio,
     frames: run.frames
@@ -405,7 +419,12 @@ function formatBenchmarkResult(result) {
   const frameTime = result.frameTime === null ? 'N/A' : `${result.frameTime.toFixed(1)} ms`;
   const lowFps = result.lowFps === null ? 'N/A' : `${result.lowFps.toFixed(1)} FPS`;
   const renderTime = result.renderTime === null ? 'N/A' : `${result.renderTime.toFixed(2)} ms render time`;
-  return `${fps} · ${frameTime} avg frame · ${lowFps} 1% low · ${renderTime} · ${result.resolution} · DPR ${result.devicePixelRatio} · ${result.frames} frames`;
+  const phases = result.phaseTimes && Number.isFinite(result.phaseTimes.background)
+    ? ` · phases bg ${result.phaseTimes.background.toFixed(2)}, arena ${result.phaseTimes.arena.toFixed(2)}, flags ${result.phaseTimes.flags.toFixed(2)}, effects ${(
+      result.phaseTimes.shadows + result.phaseTimes.portal + result.phaseTimes.soldier + result.phaseTimes.bullets + result.phaseTimes.particles
+    ).toFixed(2)} ms`
+    : '';
+  return `${fps} · ${frameTime} avg frame · ${lowFps} 1% low · ${renderTime}${phases} · ${result.resolution} · DPR ${result.devicePixelRatio} · ${result.frames} frames`;
 }
 
 function startRendererBenchmark() {
@@ -419,6 +438,7 @@ function startRendererBenchmark() {
     return;
   }
   benchmarkFrozen = true;
+  if (renderer2D) renderer2D.profilingEnabled = renderingEngine === 'canvas2d';
   const now = performance.now();
   lastFrame = now;
   renderAccumulator = 0;
@@ -432,6 +452,7 @@ function startRendererBenchmark() {
     measurementStartedAt: null,
     frameTimes: [],
     renderTimes: [],
+    phaseTimes: {},
     frames: 0,
     drawCalls: null,
     triangles: null
@@ -442,6 +463,7 @@ function startRendererBenchmark() {
 function resumeBenchmarkGameplay() {
   benchmarkRun = null;
   benchmarkFrozen = false;
+  if (renderer2D) renderer2D.profilingEnabled = false;
   benchmarkStatusMessage = 'Benchmark stopped; live gameplay resumed.';
   lastFrame = performance.now();
   renderAccumulator = 0;
@@ -470,6 +492,8 @@ function updatePerformanceStatistics(now) {
     const slowestOnePercentFrameTime = sortedIntervals.length >= 100
       ? sortedIntervals[Math.min(sortedIntervals.length - 1, Math.ceil(sortedIntervals.length * 0.99) - 1)]
       : null;
+    const physicsSamples = samples.filter((sample) => Number.isFinite(sample.physicsTime));
+    const hudSamples = samples.filter((sample) => Number.isFinite(sample.hudTime));
     let sampleStatus;
     if (benchmarkFrozen) {
       sampleStatus = benchmarkRun
@@ -493,6 +517,12 @@ function updatePerformanceStatistics(now) {
       renderTime: samples.length
         ? `${(samples.reduce((sum, sample) => sum + sample.renderTime, 0) / samples.length).toFixed(2)} ms`
         : 'N/A',
+      physicsTime: physicsSamples.length
+        ? `${(physicsSamples.reduce((sum, sample) => sum + sample.physicsTime, 0) / physicsSamples.length).toFixed(2)} ms`
+        : 'N/A',
+      hudTime: hudSamples.length
+        ? `${(hudSamples.reduce((sum, sample) => sum + sample.hudTime, 0) / hudSamples.length).toFixed(3)} ms`
+        : 'N/A',
       sampleStatus
     };
   };
@@ -506,6 +536,8 @@ function updatePerformanceStatistics(now) {
     averageFps: closedSamples.averageFps,
     frameTime: closedSamples.frameTime,
     lowFps: closedSamples.lowFps,
+    physicsTime: closedSamples.physicsTime,
+    hudTime: closedSamples.hudTime,
     settingsFps: `${settingsSamples.currentFps} / ${settingsSamples.averageFps}`,
     settingsFrameTime: settingsSamples.frameTime,
     statisticsFps: `${statisticsSamples.currentFps} / ${statisticsSamples.averageFps}`,
@@ -1075,13 +1107,17 @@ function animate(now) {
   lastFrame = now;
   const frameTime = actualFrameTime;
   const active = state === 'PLAYING' && !benchmarkFrozen;
+  lastPhysicsUpdateTime = 0;
+  lastHudUpdateTime = null;
   const gameSpeed = ui.getSettings().gameSpeed;
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
   if (active) {
     elapsed += simulationDelta;
     shotTimer -= simulationDelta;
     if (!aimTarget) {
+      const hudUpdateStartedAt = performance.now();
       ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
+      lastHudUpdateTime = performance.now() - hudUpdateStartedAt;
     }
     if (aimTarget) {
       aimTimer -= simulationDelta;
@@ -1093,6 +1129,7 @@ function animate(now) {
       if (soldierHideTimer <= 0) soldier.beginHide();
     }
 
+    const physicsUpdateStartedAt = performance.now();
     for (const ball of balls) if (ball.active && !ball.eliminating) ball.nudge(ball.physics.body, elapsed, simulationDelta);
     physics.step(simulationDelta, balls);
     effects.updateBullets(simulationDelta, balls, (ball, point) => {
@@ -1103,6 +1140,7 @@ function animate(now) {
       playTone(180, 0.12, 'triangle', 0.02);
     });
     removeEliminated();
+    lastPhysicsUpdateTime = performance.now() - physicsUpdateStartedAt;
     const survivorCount = getSurvivorCount();
     if (survivorCount !== lastStatsRemaining) {
       lastStatsRemaining = survivorCount;
@@ -1185,6 +1223,7 @@ async function init() {
       if (document.hidden && state === 'PLAYING') {
         if (benchmarkRun) {
           benchmarkRun = null;
+          if (renderer2D) renderer2D.profilingEnabled = false;
           benchmarkStatusMessage = 'Benchmark interrupted because the page was backgrounded; start a fresh run.';
         }
         benchmarkFrozen = false;

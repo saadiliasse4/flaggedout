@@ -286,6 +286,8 @@ export function createUI(onAction) {
     byId('performance-average-fps').textContent = stats.averageFps;
     byId('performance-frame-time').textContent = stats.frameTime;
     byId('performance-low-fps').textContent = stats.lowFps;
+    byId('performance-physics-time').textContent = stats.physicsTime;
+    byId('performance-hud-time').textContent = stats.hudTime;
     byId('performance-settings-fps').textContent = stats.settingsFps;
     byId('performance-settings-frame-time').textContent = stats.settingsFrameTime;
     byId('performance-statistics-fps').textContent = stats.statisticsFps;
