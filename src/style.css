@@ -504,8 +504,8 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   }
   .elimination-board { grid-template-rows: 18px minmax(0, 1fr) 3px 12px; }
   .hud-stats {
-    left: 0;
-    right: 0;
+    left: 6px;
+    right: 6px;
     width: auto;
     display: grid;
     gap: 0;
