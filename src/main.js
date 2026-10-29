@@ -1358,6 +1358,7 @@ function animate(now) {
     if (countdownSecond !== lastNextCycleSecond) {
       lastNextCycleSecond = countdownSecond;
       ui.updateNextCycleCountdown(countdownSecond);
+      if (countdownSecond > 0) playTone(660, 0.08, 'sine', 0.035);
     }
     if (nextCycleTimer <= 0) {
       playTone(880, 0.14, 'sine', 0.045);
