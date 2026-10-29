@@ -369,11 +369,17 @@ export function createUI(onAction) {
   function updateReloadTimer(remaining, duration, mode = 'reloading') {
     const safeDuration = Math.max(0, duration);
     const progress = safeDuration > 0 ? Math.min(1, Math.max(0, 1 - remaining / safeDuration)) : 1;
-    ui.reload.classList.toggle('hidden', mode === 'hidden');
-    ui.reload.dataset.mode = mode;
-    ui.reloadLabel.textContent = mode === 'deploying' ? 'FIRE' : 'RELOAD';
-    ui.reloadTime.textContent = mode === 'deploying' ? 'GO' : String(Math.ceil(Math.max(0, remaining)));
-    ui.reload.style.setProperty('--reload-progress', `${progress * 100}%`);
+    const hidden = mode === 'hidden';
+    const label = mode === 'deploying' ? 'FIRE' : 'RELOAD';
+    const time = mode === 'deploying' ? 'GO' : String(Math.ceil(Math.max(0, remaining)));
+    const progressValue = `${progress * 100}%`;
+    if (ui.reload.classList.contains('hidden') !== hidden) ui.reload.classList.toggle('hidden', hidden);
+    if (ui.reload.dataset.mode !== mode) ui.reload.dataset.mode = mode;
+    if (ui.reloadLabel.textContent !== label) ui.reloadLabel.textContent = label;
+    if (ui.reloadTime.textContent !== time) ui.reloadTime.textContent = time;
+    if (ui.reload.style.getPropertyValue('--reload-progress') !== progressValue) {
+      ui.reload.style.setProperty('--reload-progress', progressValue);
+    }
   }
   function triggerHitImpact() {
     for (const element of [ui.reload, byId('elimination-board')]) {

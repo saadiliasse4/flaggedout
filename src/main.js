@@ -1127,7 +1127,7 @@ function animate(now) {
   const active = state === 'PLAYING' && !benchmarkFrozen;
   lastPhysicsUpdateTime = 0;
   lastHudUpdateTime = null;
-  const gameSpeed = ui.getSettings().gameSpeed;
+  const gameSpeed = Number(ui.speed.value);
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
   if (active) {
     elapsed += simulationDelta;
@@ -1135,7 +1135,7 @@ function animate(now) {
     if (!aimTarget) {
       const hudUpdateStartedAt = performance.now();
       const previousDisplayedSecond = Number(ui.reloadTime.textContent);
-      ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
+      ui.updateReloadTimer(shotTimer, Number(ui.interval.value));
       const displayedSecond = Number(ui.reloadTime.textContent);
       if (Number.isFinite(previousDisplayedSecond) && displayedSecond > 0 && displayedSecond < previousDisplayedSecond) {
         playTone(880, 0.06, 'sine', 0.025);
