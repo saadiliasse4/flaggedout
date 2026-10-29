@@ -9,9 +9,6 @@ export function createUI(onAction) {
   let settingsVisible = false;
   let settingsTrigger = null;
   let goImpactOnLeft = false;
-  let previousRemaining = null;
-  let previousEliminated = null;
-  let remainingLossTimer;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
@@ -28,7 +25,6 @@ export function createUI(onAction) {
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
     reloadTime: byId('shot-reload-time'), reloadProgress: byId('shot-reload-progress'),
     settingsCta: byId('settings-cta'),
-    remainingLoss: byId('remaining-loss'),
     sound: byId('sound-button'), status: byId('status-label'), toast: byId('toast'),
     countryTotal: byId('country-total-stat'), remaining: byId('remaining-stat'),
     eliminationAlert: byId('elimination-alert'), feed: byId('feed-text'), feedFlag: byId('feed-flag'),
@@ -363,21 +359,6 @@ export function createUI(onAction) {
     ui.status.textContent = labels[state] || 'SYSTEM READY';
   }
   function updateStats(stats) {
-    if (
-      previousRemaining !== null
-      && previousEliminated !== null
-      && stats.remaining < previousRemaining
-      && stats.eliminated > previousEliminated
-    ) {
-      ui.remainingLoss.textContent = `-${previousRemaining - stats.remaining}`;
-      ui.remainingLoss.classList.remove('active');
-      void ui.remainingLoss.offsetWidth;
-      ui.remainingLoss.classList.add('active');
-      clearTimeout(remainingLossTimer);
-      remainingLossTimer = setTimeout(() => ui.remainingLoss.classList.remove('active'), 700);
-    }
-    previousRemaining = stats.remaining;
-    previousEliminated = stats.eliminated;
     ui.remaining.textContent = String(stats.remaining).padStart(2, '0');
     ui.countryTotal.textContent = String(stats.total).padStart(2, '0');
     updateEliminationProgress(stats.eliminated, stats.total);

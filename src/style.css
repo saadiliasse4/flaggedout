@@ -243,7 +243,6 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .stat strong { display: block; margin-top: 3px; color: #f3f9ff; font: 700 19px 'Barlow Condensed', sans-serif; }
 .stat:first-child strong { color: #f5f8ff; }
 .stat:nth-child(2) strong { color: var(--cyan); }
-.remaining-loss { display: none; }
 .country-card-crown { display: none; }
 .hud-controls { position: absolute; top: 0; right: 0; display: flex; gap: 7px; }
 .small-button { min-height: 37px; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; background: rgba(12,21,34,.8); color: #d4dfeb; font: 12px 'DM Mono', monospace; cursor: pointer; }
@@ -519,9 +518,6 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .game-prompt span { font-size: 10px; }
   .game-prompt strong { font-size: 22px; line-height: .96; }
   .stat { width: auto; min-width: 0; flex: 1 1 0; padding: 5px 3px 4px; text-align: center; }
-  .remaining-stat { position: relative; overflow: visible; }
-  .remaining-loss.active { position: absolute; right: 5px; bottom: -7px; display: block; color: #ff7587; font: 700 9px 'DM Mono', monospace; line-height: 1; text-shadow: 0 0 7px rgba(255,87,112,.65); animation: remaining-loss-pop .7s ease-out both; pointer-events: none; }
-  @keyframes remaining-loss-pop { from { opacity: 0; transform: translateY(5px) scale(.8); } 25% { opacity: 1; } to { opacity: 0; transform: translateY(-8px) scale(1); } }
   .stat span { font-size: 10px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
   .stat strong { margin-top: 2px; font-size: 26px; font-weight: 800; line-height: 1; }
   .stat:first-child { position: relative; }
