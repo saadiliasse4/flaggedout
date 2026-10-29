@@ -79,7 +79,7 @@ const PORTRAIT_RENDER_WIDTH = 1080;
 const FULL_HD_RENDER_WIDTH = 1920;
 const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
 const MOBILE_LAYOUT_WIDTH = 375;
-const MOBILE_ARENA_FRAME_WIDTH = 14;
+const MOBILE_ARENA_FRAME_WIDTH = 14.5;
 const diagnosticResolutionOptions = new Set([1, 0.5]);
 const diagnosticLayerVisibility = new Map([
   ['arenaBorder', true],

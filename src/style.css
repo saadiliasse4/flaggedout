@@ -390,7 +390,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
     display: grid;
     grid-template-rows: 18px minmax(0, 1fr) 3px 12px;
     gap: 3px;
-    width: min(440px, calc(100cqw - 24px));
+    width: min(440px, calc(100cqw - 40px));
     height: 74px;
     margin-inline: auto;
     overflow: visible;
@@ -439,7 +439,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
     align-items: center;
     justify-content: center;
     gap: 7px;
-    width: min(440px, calc(100cqw - 24px));
+    width: min(440px, calc(100cqw - 40px));
     min-height: 32px;
     place-items: center;
     margin-inline: auto;
@@ -514,9 +514,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .elimination-board { grid-template-rows: 18px minmax(0, 1fr) 3px 12px; }
   .hud-stats {
     left: 0;
-    width: calc(100% - 46px);
+    width: calc(100% - 70px);
   }
-  .shot-reload { width: 38px; height: 38px; }
+  .shot-reload { right: 8px; width: 38px; height: 38px; }
   .game-brand { top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
   .game-prompt { top: calc(96px + env(safe-area-inset-top)); }
   .game-prompt span { font-size: 10px; }
@@ -547,7 +547,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 }
 @media (max-width: 360px) {
   .game-brand { font-size: 13px; }
-  .hud-stats { left: 0; width: calc(100% - 42px); gap: 3px; }
+  .hud-stats { left: 0; width: calc(100% - 70px); gap: 3px; }
   .stat { padding: 4px 2px 3px; }
   .stat span { font-size: 7px; }
   .stat strong { font-size: 18px; }
