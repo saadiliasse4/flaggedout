@@ -7,6 +7,11 @@ export function createUI(onAction) {
   const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
   let settingsVisible = false;
+  let settingsTrigger = null;
+  let goImpactOnLeft = false;
+  let previousRemaining = null;
+  let previousEliminated = null;
+  let remainingLossTimer;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
@@ -22,6 +27,8 @@ export function createUI(onAction) {
     musicFile: byId('music-file-input'), musicFileName: byId('music-file-name'), removeMusicFile: byId('remove-music-file'),
     reload: byId('shot-reload'), reloadLabel: byId('shot-reload-label'),
     reloadTime: byId('shot-reload-time'), reloadProgress: byId('shot-reload-progress'),
+    settingsCta: byId('settings-cta'),
+    remainingLoss: byId('remaining-loss'),
     sound: byId('sound-button'), status: byId('status-label'), toast: byId('toast'),
     countryTotal: byId('country-total-stat'), remaining: byId('remaining-stat'),
     eliminationAlert: byId('elimination-alert'), feed: byId('feed-text'), feedFlag: byId('feed-flag'),
@@ -173,7 +180,14 @@ export function createUI(onAction) {
     clearInterval(launchCountdownTimer);
     onAction('start');
   });
-  ui.gear.addEventListener('click', () => showSettings(true));
+  ui.gear.addEventListener('click', () => {
+    settingsTrigger = ui.gear;
+    showSettings(true);
+  });
+  ui.settingsCta.addEventListener('click', () => {
+    settingsTrigger = ui.settingsCta;
+    showSettings(true);
+  });
   byId('close-settings-button').addEventListener('click', () => showSettings(false));
   ui.performanceShow.addEventListener('click', () => setPerformanceStatsVisible(true));
   ui.performanceClose.addEventListener('click', () => setPerformanceStatsVisible(false));
@@ -266,9 +280,10 @@ export function createUI(onAction) {
     settingsVisible = open;
     ui.settingsBackdrop.classList.toggle('hidden', !open);
     ui.settingsBackdrop.setAttribute('aria-hidden', String(!open));
-    ui.gear.setAttribute('aria-expanded', String(open));
+    ui.gear.setAttribute('aria-expanded', String(open && settingsTrigger === ui.gear));
+    ui.settingsCta.setAttribute('aria-expanded', String(open && settingsTrigger === ui.settingsCta));
     if (open) byId('close-settings-button').focus();
-    else ui.gear.focus();
+    else settingsTrigger?.focus();
   }
   function setPerformanceStatsVisible(visible) {
     if (performanceStatsVisible === visible) return;
@@ -348,6 +363,21 @@ export function createUI(onAction) {
     ui.status.textContent = labels[state] || 'SYSTEM READY';
   }
   function updateStats(stats) {
+    if (
+      previousRemaining !== null
+      && previousEliminated !== null
+      && stats.remaining < previousRemaining
+      && stats.eliminated > previousEliminated
+    ) {
+      ui.remainingLoss.textContent = `-${previousRemaining - stats.remaining}`;
+      ui.remainingLoss.classList.remove('active');
+      void ui.remainingLoss.offsetWidth;
+      ui.remainingLoss.classList.add('active');
+      clearTimeout(remainingLossTimer);
+      remainingLossTimer = setTimeout(() => ui.remainingLoss.classList.remove('active'), 700);
+    }
+    previousRemaining = stats.remaining;
+    previousEliminated = stats.eliminated;
     ui.remaining.textContent = String(stats.remaining).padStart(2, '0');
     ui.countryTotal.textContent = String(stats.total).padStart(2, '0');
     updateEliminationProgress(stats.eliminated, stats.total);
@@ -377,6 +407,8 @@ export function createUI(onAction) {
     void ui.reload.offsetWidth;
     ui.reload.classList.add('hit-impact');
     ui.reload.addEventListener('animationend', () => ui.reload.classList.remove('hit-impact'), { once: true });
+    goImpactOnLeft = !goImpactOnLeft;
+    ui.app.classList.toggle('go-impact-left', goImpactOnLeft);
     ui.app.classList.remove('go-impact');
     void ui.app.offsetWidth;
     ui.app.classList.add('go-impact');

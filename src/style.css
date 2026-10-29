@@ -39,21 +39,6 @@ button { color: inherit; }
     radial-gradient(ellipse at 50% 100%, rgba(27, 47, 88, .18), transparent 50%);
   content: '';
 }
-#app::before {
-  position: absolute;
-  z-index: 30;
-  inset: 2px;
-  border: 1px solid transparent;
-  border-radius: 15px;
-  padding: 1px;
-  background: rgba(173, 73, 255, .18);
-  content: '';
-  pointer-events: none;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
 #game-canvas, #game-canvas-2d { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; outline: none; pointer-events: none; }
 #game-canvas[hidden], #game-canvas-2d[hidden] { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
@@ -166,6 +151,7 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
 .game-cta { display: none; }
 #app::after { position: absolute; z-index: 8; inset: 0; background: radial-gradient(ellipse at 91% 7%, rgba(95,244,255,.28), transparent 22%); content: ''; opacity: 0; pointer-events: none; }
 #app.go-impact::after { animation: go-screen-pulse .42s ease-out both; }
+#app.go-impact-left::after { background: radial-gradient(ellipse at 9% 7%, rgba(95,244,255,.28), transparent 22%); }
 @keyframes go-screen-pulse { 0% { opacity: 0; } 22% { opacity: 1; } 100% { opacity: 0; } }
 #app.started .settings-gear { opacity: .78; pointer-events: auto; }
 .settings-gear:hover, .settings-gear[aria-expanded="true"] { opacity: 1; border-color: rgba(99,232,255,.65); background: rgba(16,35,49,.94); }
@@ -257,6 +243,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .stat strong { display: block; margin-top: 3px; color: #f3f9ff; font: 700 19px 'Barlow Condensed', sans-serif; }
 .stat:first-child strong { color: #f5f8ff; }
 .stat:nth-child(2) strong { color: var(--cyan); }
+.remaining-loss { display: none; }
 .country-card-crown { display: none; }
 .hud-controls { position: absolute; top: 0; right: 0; display: flex; gap: 7px; }
 .small-button { min-height: 37px; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; background: rgba(12,21,34,.8); color: #d4dfeb; font: 12px 'DM Mono', monospace; cursor: pointer; }
@@ -453,7 +440,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
     letter-spacing: .04em;
     text-align: center;
     text-shadow: 0 2px 8px rgba(255,255,255,.16);
+    cursor: pointer;
   }
+  .game-cta:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .game-cta-icon { flex: 0 0 auto; font-family: sans-serif; font-size: .85em; }
   .hud-stats {
     left: 39%;
@@ -494,6 +483,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
     border-color: rgba(155,195,225,.16);
     background: rgba(9,16,27,.55);
     font-size: 11px;
+    display: none;
   }
   .small-button { min-height: 34px; padding: 0 9px; }
   .small-button span { font-size: 7px; }
@@ -502,6 +492,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .footer { font-size: 7px; }
 }
 @media (max-aspect-ratio: 4/5) {
+  #app { transform: translateY(10px); }
   .vignette {
     background:
       radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(4,8,14,.1) 100%),
@@ -528,6 +519,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .game-prompt span { font-size: 10px; }
   .game-prompt strong { font-size: 22px; line-height: .96; }
   .stat { width: auto; min-width: 0; flex: 1 1 0; padding: 5px 3px 4px; text-align: center; }
+  .remaining-stat { position: relative; overflow: visible; }
+  .remaining-loss.active { position: absolute; right: 5px; bottom: -7px; display: block; color: #ff7587; font: 700 9px 'DM Mono', monospace; line-height: 1; text-shadow: 0 0 7px rgba(255,87,112,.65); animation: remaining-loss-pop .7s ease-out both; pointer-events: none; }
+  @keyframes remaining-loss-pop { from { opacity: 0; transform: translateY(5px) scale(.8); } 25% { opacity: 1; } to { opacity: 0; transform: translateY(-8px) scale(1); } }
   .stat span { font-size: 10px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
   .stat strong { margin-top: 2px; font-size: 26px; font-weight: 800; line-height: 1; }
   .stat:first-child { position: relative; }
