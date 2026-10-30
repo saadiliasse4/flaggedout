@@ -347,7 +347,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 @keyframes winner-confetti-fall {
   0% { opacity: 0; transform: translate3d(0, -16px, 0) rotate(0); }
   12% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(var(--drift), 110cqh, 0) rotate(var(--spin)); }
+  100% { opacity: 0; transform: translate3d(var(--drift), 110vh, 0) rotate(var(--spin)); }
 }
 .victory-content { position: relative; z-index: 1; width: min(440px, 100%); padding: 20px 12px; text-align: center; animation: victory-enter .65s cubic-bezier(.16,1,.3,1) both; }
 @keyframes victory-enter { from { opacity: 0; transform: translateY(16px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
