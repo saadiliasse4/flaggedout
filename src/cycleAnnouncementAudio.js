@@ -34,6 +34,10 @@ export function createCycleAnnouncementAudio() {
     setVolume(level) {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
+    },
+    stop() {
+      audio.pause();
+      audio.currentTime = 0;
     }
   };
 }

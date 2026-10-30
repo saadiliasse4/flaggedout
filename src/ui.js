@@ -16,6 +16,7 @@ export function createUI(onAction) {
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
+    voiceAnnouncements: byId('voice-announcements-input'),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
     settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
     performanceShow: byId('show-performance-statistics'), performanceClose: byId('close-performance-statistics'),
@@ -69,6 +70,9 @@ export function createUI(onAction) {
           }
         }
       }
+      if (typeof savedSettings.voiceAnnouncements === 'boolean') {
+        ui.voiceAnnouncements.checked = savedSettings.voiceAnnouncements;
+      }
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
@@ -88,6 +92,7 @@ export function createUI(onAction) {
         accuracy: Number(ui.accuracy.value),
         volume: Number(ui.volume.value),
         shotVolume: Number(ui.shotVolume.value),
+        voiceAnnouncements: ui.voiceAnnouncements.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -221,6 +226,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.voiceAnnouncements.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -263,6 +273,7 @@ export function createUI(onAction) {
     byId('accuracy-value').textContent = `${ui.accuracy.value}%`;
     byId('volume-value').textContent = `${ui.volume.value}%`;
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
+    byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -506,6 +517,7 @@ export function createUI(onAction) {
         accuracy: Number(ui.accuracy.value) / 100,
         volume: Number(ui.volume.value) / 100,
         shotVolume: Number(ui.shotVolume.value) / 100,
+        voiceAnnouncements: ui.voiceAnnouncements.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value) / 100,
         gameSpeed: Number(ui.speed.value)

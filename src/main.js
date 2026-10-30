@@ -21,9 +21,11 @@ let soundEnabled = ui.getSoundEnabled();
 const eliminationAudio = createEliminationAudioPlayer();
 const winnerAudio = createWinnerAudioPlayer();
 const cycleAnnouncementAudio = createCycleAnnouncementAudio();
-eliminationAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
-winnerAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
-cycleAnnouncementAudio.setVolume(soundEnabled ? ui.getSettings().volume : 0);
+const initialSettings = ui.getSettings();
+const initialVoiceVolume = soundEnabled && initialSettings.voiceAnnouncements ? initialSettings.volume : 0;
+eliminationAudio.setVolume(initialVoiceVolume);
+winnerAudio.setVolume(initialVoiceVolume);
+cycleAnnouncementAudio.setVolume(initialVoiceVolume);
 ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
 scene.background = null;
@@ -760,9 +762,15 @@ function setGainLevel(gainNode, level) {
 
 function updateAudioVolumes() {
   const settings = ui.getSettings();
-  eliminationAudio.setVolume(soundEnabled ? settings.volume : 0);
-  winnerAudio.setVolume(soundEnabled ? settings.volume : 0);
-  cycleAnnouncementAudio.setVolume(soundEnabled ? settings.volume : 0);
+  const voiceVolume = soundEnabled && settings.voiceAnnouncements ? settings.volume : 0;
+  eliminationAudio.setVolume(voiceVolume);
+  winnerAudio.setVolume(voiceVolume);
+  cycleAnnouncementAudio.setVolume(voiceVolume);
+  if (voiceVolume <= 0) {
+    eliminationAudio.stopAndClear();
+    winnerAudio.stop();
+    cycleAnnouncementAudio.stop();
+  }
   setGainLevel(effectsGainNode, soundEnabled ? settings.volume : 0);
   setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume * 0.7 : 0);
   for (const fallbackAudio of gunshotFallbackPool) {
