@@ -43,6 +43,9 @@ export function createWinnerAudioPlayer() {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
     },
+    isPlaying() {
+      return activeCountry !== null;
+    },
     stop() {
       playbackGeneration++;
       activeCountry = null;

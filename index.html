@@ -56,6 +56,13 @@
             <span class="feed-flag" id="feed-flag" aria-hidden="true"></span>
             <span class="elimination-alert-copy"><small>ELIMINATED</small><strong id="feed-text"></strong></span>
           </div>
+          <div class="last-winner-alert" id="last-winner-alert" role="status" aria-live="polite" aria-hidden="true">
+            <span class="last-winner-crown" aria-hidden="true">♛</span>
+            <div class="last-winner-copy">
+              <small>LAST WINNER IS</small>
+              <div class="last-winner-country"><span class="last-winner-flag" id="last-winner-flag" aria-hidden="true"></span><strong id="last-winner-name"></strong></div>
+            </div>
+          </div>
 
           <section class="settings-backdrop hidden" id="settings-backdrop" aria-hidden="true">
             <div class="settings-panel glass-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -69,6 +76,7 @@
                 <label class="setting"><span>SHOT INTERVAL <b id="interval-value">4.0s</b></span><input id="interval-input" type="range" min="1" max="10" step="0.5" value="4" /></label>
                 <label class="setting"><span>OPENING SHOTS <b id="opening-shots-value">1</b></span><input id="opening-shots-input" type="range" min="1" max="60" step="1" value="1" /></label>
                 <label class="setting"><span>SHOTS PER APPEARANCE <b id="appearance-shots-value">1</b></span><input id="appearance-shots-input" type="range" min="1" max="3" step="1" value="1" /></label>
+                <label class="setting random-shot-mode-setting"><span>RANDOM SHOT MODE <b id="random-shot-mode-value">OFF</b></span><input id="random-shot-mode-input" type="checkbox" /><span class="music-toggle-track" aria-hidden="true"></span></label>
                 <label class="setting"><span>HIT PROBABILITY <b id="accuracy-value">75%</b></span><input id="accuracy-input" type="range" min="25" max="100" step="5" value="75" /></label>
                 <label class="setting"><span>TIMER &amp; EFFECT VOLUME <b id="volume-value">60%</b></span><input id="volume-input" type="range" min="0" max="100" step="5" value="60" /></label>
                 <label class="setting"><span>SHOT VOLUME <b id="shot-volume-value">45%</b></span><input id="shot-volume-input" type="range" min="0" max="100" step="5" value="45" /></label>

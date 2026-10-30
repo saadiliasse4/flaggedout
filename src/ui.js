@@ -15,6 +15,7 @@ export function createUI(onAction) {
     launchCountdown: byId('launch-countdown'),
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
+    randomShotMode: byId('random-shot-mode-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
     voiceAnnouncements: byId('voice-announcements-input'),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
@@ -34,7 +35,9 @@ export function createUI(onAction) {
     eliminationTarget: byId('elimination-target'), eliminationProgress: byId('elimination-progress-bar'),
     winnerName: byId('winner-name'), winnerFlag: byId('winner-flag'),
     finalEliminations: byId('final-eliminations'), finalTime: byId('final-time'),
-    cycleLabel: byId('cycle-label'), nextCycleCountdown: byId('next-cycle-countdown')
+    cycleLabel: byId('cycle-label'), nextCycleCountdown: byId('next-cycle-countdown'),
+    lastWinnerAlert: byId('last-winner-alert'), lastWinnerFlag: byId('last-winner-flag'),
+    lastWinnerName: byId('last-winner-name')
   };
   let soundEnabled = true;
   let backgroundMusicFile = null;
@@ -73,6 +76,7 @@ export function createUI(onAction) {
       if (typeof savedSettings.voiceAnnouncements === 'boolean') {
         ui.voiceAnnouncements.checked = savedSettings.voiceAnnouncements;
       }
+      if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
@@ -93,6 +97,7 @@ export function createUI(onAction) {
         volume: Number(ui.volume.value),
         shotVolume: Number(ui.shotVolume.value),
         voiceAnnouncements: ui.voiceAnnouncements.checked,
+        randomShotMode: ui.randomShotMode.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -231,6 +236,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.randomShotMode.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -265,6 +275,10 @@ export function createUI(onAction) {
   let toastTimer;
   let eliminationTimer;
   let goImpactTimer;
+  let lastWinnerAlertTimer = null;
+  let lastWinnerAvailable = false;
+  let lastWinnerAlertsRequested = false;
+  const lastWinnerAlertPositions = ['top-left', 'top-right', 'bottom-right'];
   function updateSettingLabels() {
     byId('count-value').textContent = ui.count.value;
     byId('interval-value').textContent = `${Number(ui.interval.value).toFixed(1)}s`;
@@ -274,6 +288,7 @@ export function createUI(onAction) {
     byId('volume-value').textContent = `${ui.volume.value}%`;
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
+    byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -287,6 +302,8 @@ export function createUI(onAction) {
   function showSettings(open) {
     if (!open && performanceStatsVisible) setPerformanceStatsVisible(false);
     settingsVisible = open;
+    if (open) pauseLastWinnerAlerts();
+    else resumeLastWinnerAlerts();
     ui.settingsBackdrop.classList.toggle('hidden', !open);
     ui.settingsBackdrop.setAttribute('aria-hidden', String(!open));
     ui.gear.setAttribute('aria-expanded', String(open && settingsTrigger === ui.gear));
@@ -433,6 +450,52 @@ export function createUI(onAction) {
     clearTimeout(eliminationTimer);
     updateEliminationProgress(0, total);
   }
+  function hideLastWinnerAlert() {
+    ui.lastWinnerAlert.classList.remove('visible');
+    ui.lastWinnerAlert.setAttribute('aria-hidden', 'true');
+  }
+  function pauseLastWinnerAlerts() {
+    if (lastWinnerAlertTimer !== null) clearTimeout(lastWinnerAlertTimer);
+    lastWinnerAlertTimer = null;
+    hideLastWinnerAlert();
+  }
+  function scheduleLastWinnerAlert() {
+    if (!lastWinnerAlertsRequested || !lastWinnerAvailable || settingsVisible || document.hidden) return;
+    lastWinnerAlertTimer = setTimeout(() => {
+      lastWinnerAlertTimer = null;
+      if (!lastWinnerAlertsRequested || settingsVisible || document.hidden) return;
+      const position = lastWinnerAlertPositions[Math.floor(Math.random() * lastWinnerAlertPositions.length)];
+      ui.lastWinnerAlert.dataset.position = position;
+      ui.lastWinnerAlert.classList.add('visible');
+      ui.lastWinnerAlert.setAttribute('aria-hidden', 'false');
+      onAction('last-winner-alert');
+      lastWinnerAlertTimer = setTimeout(() => {
+        lastWinnerAlertTimer = null;
+        hideLastWinnerAlert();
+        scheduleLastWinnerAlert();
+      }, 3500);
+    }, 7000 + Math.random() * 18000);
+  }
+  function startLastWinnerAlerts() {
+    lastWinnerAlertsRequested = true;
+    pauseLastWinnerAlerts();
+    scheduleLastWinnerAlert();
+  }
+  function stopLastWinnerAlerts() {
+    lastWinnerAlertsRequested = false;
+    pauseLastWinnerAlerts();
+  }
+  function resumeLastWinnerAlerts() {
+    if (lastWinnerAlertsRequested) {
+      pauseLastWinnerAlerts();
+      scheduleLastWinnerAlert();
+    }
+  }
+  function setLastWinner(winner) {
+    ui.lastWinnerName.textContent = winner.name.toUpperCase();
+    ui.lastWinnerFlag.style.backgroundImage = `url(${getFlagUrl(winner.code)})`;
+    lastWinnerAvailable = true;
+  }
   function showElimination(ball) {
     ui.feed.textContent = ball.name;
     const image = getFlagUrl(ball.code);
@@ -485,7 +548,7 @@ export function createUI(onAction) {
   updateSettingLabels();
 
   return {
-    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner, setPerformanceStatsVisible, updatePerformanceStatistics, updatePerformanceSampleStatus,
+    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner, setLastWinner, startLastWinnerAlerts, stopLastWinnerAlerts, pauseLastWinnerAlerts, setPerformanceStatsVisible, updatePerformanceStatistics, updatePerformanceSampleStatus,
     setReady() {
       playButton.disabled = false;
       startLaunchCountdown();
@@ -520,7 +583,8 @@ export function createUI(onAction) {
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value) / 100,
-        gameSpeed: Number(ui.speed.value)
+        gameSpeed: Number(ui.speed.value),
+        randomShotMode: ui.randomShotMode.checked
       };
     },
     toggleSound(enabled) {

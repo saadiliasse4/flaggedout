@@ -5,6 +5,8 @@ export function createEliminationAudioPlayer() {
   audio.preload = 'none';
   const queue = [];
   let playing = false;
+  let playbackBlocked = false;
+  let pausedForPriority = false;
   let volume = 1;
   let generation = 0;
 
@@ -15,7 +17,7 @@ export function createEliminationAudioPlayer() {
   }
 
   function playNext() {
-    if (playing || queue.length === 0) return;
+    if (playing || playbackBlocked || queue.length === 0) return;
     const countryName = queue.shift();
     const playbackGeneration = generation;
     playing = true;
@@ -45,10 +47,35 @@ export function createEliminationAudioPlayer() {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
     },
+    setPlaybackBlocked(blocked) {
+      playbackBlocked = blocked;
+      if (!playbackBlocked) playNext();
+    },
+    pauseForPriority() {
+      if (!playing || pausedForPriority) return;
+      pausedForPriority = true;
+      audio.pause();
+    },
+    resumeAfterPriority() {
+      if (!pausedForPriority) return;
+      pausedForPriority = false;
+      const playbackGeneration = generation;
+      try {
+        audio.play()?.catch(() => {
+          if (playbackGeneration === generation) finishCurrent();
+        });
+      } catch {
+        if (playbackGeneration === generation) finishCurrent();
+      }
+    },
+    isPlaying() {
+      return playing;
+    },
     stopAndClear() {
       generation++;
       queue.length = 0;
       playing = false;
+      pausedForPriority = false;
       audio.pause();
       audio.currentTime = 0;
     }
