@@ -75,6 +75,7 @@ let gunshotGainNode = null;
 let masterGainNode = null;
 let activeToneCount = 0;
 let activeGunshotCount = 0;
+let eliminationAlertNoiseBuffer = null;
 let backgroundMusicStopTimer = null;
 const gunshotAudio = new Audio('/audio/shot-sound.mp3');
 gunshotAudio.preload = 'auto';
@@ -940,8 +941,8 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
 }
 
 function playGoJingle() {
-  [392, 587.33, 880].forEach((frequency, index) =>
-    playTone(frequency, index === 2 ? 0.24 : 0.13, 'triangle', 0.04, index * 0.085));
+  playTone(523.25, 0.18, 'sine', 0.032, 0, 659.25);
+  playTone(783.99, 0.24, 'sine', 0.028, 0.12, 1046.5);
 }
 
 function stopBackgroundMusic() {
@@ -1056,6 +1057,49 @@ function playLastWinnerAlertHideSound() {
 function playLastWinnerAlertBounceSound() {
   playTone(520, 0.14, 'triangle', 0.03, 0, 175);
   playTone(1040, 0.075, 'sine', 0.015, 0.015, 520);
+}
+
+function playEliminationAlertSound() {
+  if (!soundEnabled) return;
+  try {
+    if (!ensureAudioContext()) return;
+    const sampleRate = audioContext.sampleRate;
+    const sampleCount = Math.ceil(sampleRate * 0.055);
+    if (!eliminationAlertNoiseBuffer) {
+      eliminationAlertNoiseBuffer = audioContext.createBuffer(1, sampleCount, sampleRate);
+      const samples = eliminationAlertNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+
+    const startAt = audioContext.currentTime;
+    [0, 0.085].forEach((delay, index) => {
+      const source = audioContext.createBufferSource();
+      const lowPass = audioContext.createBiquadFilter();
+      const resonator = audioContext.createBiquadFilter();
+      const envelope = audioContext.createGain();
+      const tapAt = startAt + delay;
+      source.buffer = eliminationAlertNoiseBuffer;
+      lowPass.type = 'lowpass';
+      lowPass.frequency.setValueAtTime(index === 0 ? 1150 : 850, tapAt);
+      resonator.type = 'peaking';
+      resonator.frequency.setValueAtTime(360, tapAt);
+      resonator.Q.setValueAtTime(1.4, tapAt);
+      resonator.gain.setValueAtTime(5, tapAt);
+      envelope.gain.setValueAtTime(0.0001, tapAt);
+      envelope.gain.linearRampToValueAtTime(index === 0 ? 0.1 : 0.055, tapAt + 0.002);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, tapAt + 0.04);
+      source.connect(lowPass).connect(resonator).connect(envelope).connect(effectsGainNode);
+      source.onended = () => {
+        source.disconnect();
+        lowPass.disconnect();
+        resonator.disconnect();
+        envelope.disconnect();
+      };
+      source.start(tapAt);
+    });
+  } catch (error) {
+    console.warn('Elimination alert sound could not be played.', error);
+  }
 }
 
 function playGunshot() {
@@ -1240,6 +1284,8 @@ function handleAction(action, enabled) {
     playLastWinnerAlertHideSound();
   } else if (action === 'last-winner-alert-bounce') {
     playLastWinnerAlertBounceSound();
+  } else if (action === 'elimination-alert') {
+    playEliminationAlertSound();
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);

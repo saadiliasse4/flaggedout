@@ -31,7 +31,8 @@ export function createUI(onAction) {
     settingsCta: byId('settings-cta'),
     sound: byId('sound-button'), status: byId('status-label'), toast: byId('toast'),
     countryTotal: byId('country-total-stat'), remaining: byId('remaining-stat'),
-    eliminationAlert: byId('elimination-alert'), feed: byId('feed-text'), feedFlag: byId('feed-flag'),
+    eliminationAlert: byId('elimination-alert'), eliminationName: byId('elimination-name'),
+    feed: byId('feed-text'), feedFlag: byId('feed-flag'),
     eliminatedFlags: byId('eliminated-flags'), eliminatedTotal: byId('eliminated-total'),
     eliminationTarget: byId('elimination-target'), eliminationProgress: byId('elimination-progress-bar'),
     winnerName: byId('winner-name'), winnerFlag: byId('winner-flag'),
@@ -569,7 +570,7 @@ export function createUI(onAction) {
     }
   }
   function showElimination(ball) {
-    ui.feed.textContent = ball.name;
+    ui.eliminationName.textContent = ball.name;
     const image = getFlagUrl(ball.code);
     ui.feedFlag.style.backgroundImage = `url(${image})`;
     ui.feedFlag.classList.add('visible');
@@ -581,7 +582,9 @@ export function createUI(onAction) {
     badge.style.backgroundImage = `url(${image})`;
     ui.eliminatedFlags.prepend(badge);
     ui.eliminationAlert.classList.remove('visible');
+    ui.eliminationAlert.dataset.direction = Math.random() < 0.5 ? 'left' : 'right';
     requestAnimationFrame(() => ui.eliminationAlert.classList.add('visible'));
+    onAction('elimination-alert');
     clearTimeout(eliminationTimer);
     eliminationTimer = setTimeout(() => ui.eliminationAlert.classList.remove('visible'), 2400);
   }

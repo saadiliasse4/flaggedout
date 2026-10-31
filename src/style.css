@@ -304,8 +304,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 @keyframes flag-arrive { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
 .elimination-progress { height: 5px; overflow: hidden; border: 1px solid rgba(126, 157, 190, .2); border-radius: 9px; background: rgba(126, 157, 190, .2); box-shadow: inset 0 1px 2px rgba(0,0,0,.45); }
 .elimination-progress span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #33d8f4, #678bff 55%, #ff9b54); box-shadow: 0 0 12px rgba(63, 211, 245, .7); transition: width .32s ease; }
-.elimination-alert { position: absolute; z-index: 7; top: 58%; left: 12px; display: flex; width: min(220px, 62cqw); min-height: 48px; align-items: center; gap: 9px; padding: 7px 10px; border-color: rgba(255,102,115,.62); border-radius: 6px; background: linear-gradient(100deg,rgba(38,15,27,.95),rgba(11,20,34,.91)); box-shadow: 0 8px 24px rgba(0,0,0,.4),0 0 20px rgba(255,54,88,.13); opacity: 0; pointer-events: none; transform: translate(-115%,-50%); transition: opacity .25s ease, transform .35s cubic-bezier(.2,.8,.2,1); }
-.elimination-alert.visible { opacity: 1; transform: translate(0,-50%); }
+.elimination-alert { position: absolute; z-index: 7; top: 24%; left: 12px; display: flex; width: min(220px, 62cqw); min-height: 48px; align-items: center; gap: 9px; padding: 7px 10px; border-color: rgba(255,102,115,.62); border-radius: 6px; background: linear-gradient(100deg,rgba(38,15,27,.95),rgba(11,20,34,.91)); box-shadow: 0 8px 24px rgba(0,0,0,.4),0 0 20px rgba(255,54,88,.13); opacity: 0; pointer-events: none; transform: translateX(-115%); transition: opacity .25s ease, transform .35s cubic-bezier(.2,.8,.2,1); }
+.elimination-alert[data-direction="right"] { right: 12px; left: auto; transform: translateX(115%); }
+.elimination-alert.visible { opacity: 1; transform: translateX(0); }
 .elimination-alert-mark { width: 24px; height: 24px; flex: 0 0 24px; border: 2px solid #ff687b; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#ff8190,#e52c55 68%,#7d1835); box-shadow: 0 0 12px rgba(255,66,100,.48); }
 .elimination-alert .feed-flag { display: inline-block; width: 25px; height: 17px; filter: saturate(1.18) brightness(1.1); }
 .eliminated-flag { filter: saturate(1.18) brightness(1.1); }
