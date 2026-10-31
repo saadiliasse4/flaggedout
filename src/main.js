@@ -908,7 +908,7 @@ function loadGunshotBuffer() {
   return gunshotBufferPromise;
 }
 
-function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0) {
+function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency) {
   const level = volume * 2;
   if (!soundEnabled || level <= 0 || activeToneCount >= 16) return;
   try {
@@ -920,6 +920,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0) 
     let tracked = false;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, startAt);
+    if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, endAt);
     gain.gain.setValueAtTime(0.0001, startAt);
     gain.gain.linearRampToValueAtTime(level, startAt + Math.min(0.008, duration / 4));
     gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
@@ -1044,9 +1045,17 @@ function playWinnerJingle() {
 }
 
 function playLastWinnerAlertSound() {
-  playTone(1046.5, 0.11, 'triangle', 0.035);
-  playTone(1396.91, 0.14, 'sine', 0.04, 0.09);
-  playTone(1760, 0.24, 'sine', 0.045, 0.2);
+  playTone(740, 0.24, 'sine', 0.035, 0, 1180);
+  playTone(1480, 0.34, 'triangle', 0.025, 0.08, 980);
+}
+
+function playLastWinnerAlertHideSound() {
+  playTone(620, 0.27, 'sawtooth', 0.018, 0, 130);
+}
+
+function playLastWinnerAlertBounceSound() {
+  playTone(520, 0.14, 'triangle', 0.03, 0, 175);
+  playTone(1040, 0.075, 'sine', 0.015, 0.015, 520);
 }
 
 function playGunshot() {
@@ -1227,6 +1236,10 @@ function handleAction(action, enabled) {
     winnerAudio.stop();
   } else if (action === 'last-winner-alert') {
     playLastWinnerAlertSound();
+  } else if (action === 'last-winner-alert-hide') {
+    playLastWinnerAlertHideSound();
+  } else if (action === 'last-winner-alert-bounce') {
+    playLastWinnerAlertBounceSound();
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);
@@ -1444,8 +1457,6 @@ function eliminateBall(ball, point) {
   effects.burst(point, 22);
   ui.showElimination(ball);
   eliminationAudio.enqueue(ball.name);
-  playTone(220, 0.22, 'sawtooth', 0.06);
-  playTone(110, 0.22, 'triangle', 0.04, 0.055);
 }
 
 function getSurvivorCount() {

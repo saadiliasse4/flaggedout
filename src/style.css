@@ -312,19 +312,27 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .elimination-alert-copy { display: grid; min-width: 0; gap: 2px; }
 .elimination-alert-copy small { color: #ff7587; font: 600 7px 'DM Mono',monospace; letter-spacing: .14em; }
 .elimination-alert-copy strong { overflow: hidden; color: #fff; font: 700 13px 'Barlow Condensed',sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.last-winner-alert { position: fixed; z-index: 6; top: 29cqh; left: max(12px, env(safe-area-inset-left)); display: flex; width: max-content; max-width: min(250px, calc(100cqw - 32px)); align-items: center; gap: 9px; border: 1px solid rgba(99,232,255,.34); border-left: 2px solid var(--cyan); border-radius: 6px; padding: 8px 11px; background: rgba(8,15,27,.97); opacity: 0; pointer-events: none; transform: translate(-8px, -50%); transition: opacity .28s ease, transform .28s ease; }
-.last-winner-alert.visible { opacity: 1; }
-.last-winner-alert[data-position="top-left"].visible { transform: translate(0, -50%); }
-.last-winner-alert[data-position="top-right"] { right: max(12px, env(safe-area-inset-right)); left: auto; transform: translate(8px, -50%); }
-.last-winner-alert[data-position="top-right"].visible { transform: translate(0, -50%); }
-.last-winner-alert[data-position="bottom-right"] { top: auto; right: max(12px, env(safe-area-inset-right)); bottom: calc(220px + env(safe-area-inset-bottom)); left: auto; transform: translate(8px, 7px); }
-.last-winner-alert[data-position="bottom-right"].visible { transform: translate(0, 0); }
-.last-winner-crown { color: #ffc72c; font: 20px/1 'Manrope', sans-serif; }
-.last-winner-copy { display: grid; min-width: 0; gap: 4px; }
-.last-winner-copy small { color: #a7b8cc; font: 600 7px 'DM Mono', monospace; letter-spacing: .14em; }
-.last-winner-country { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.last-winner-flag { width: 23px; height: 15px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.5); border-radius: 2px; background-position: center; background-size: cover; }
-.last-winner-country strong { overflow: hidden; color: #f5f8ff; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: .035em; text-overflow: ellipsis; white-space: nowrap; }
+.last-winner-alert { position: fixed; z-index: 6; inset: 0; pointer-events: none; }
+.last-winner-marquee { position: absolute; top: 0; left: 0; width: max-content; max-width: calc(100vw - 36px); opacity: 0; will-change: transform; }
+.last-winner-alert.visible .last-winner-marquee,
+.last-winner-alert.powering-off .last-winner-marquee { opacity: 1; }
+.last-winner-card { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 4px; overflow: hidden; border: 1px solid #ec4abb; border-radius: 999px; padding: 2px 7px 2px 3px; background: linear-gradient(110deg, rgba(20,8,27,.98), rgba(7,10,24,.98)); box-shadow: 0 0 4px rgba(238,65,194,.42), inset 0 0 4px rgba(238,65,194,.1); rotate: -9deg; }
+.last-winner-alert.powering-off .last-winner-card { animation: last-winner-tv-off .28s ease-in both; }
+@keyframes last-winner-tv-off {
+  0% { opacity: 1; transform: scale(1, 1); }
+  45% { opacity: 1; transform: scale(1, .035); }
+  72% { opacity: 1; transform: scale(.35, .025); }
+  100% { opacity: 0; transform: scale(0, 0); }
+}
+.last-winner-trophy { flex: 0 0 auto; color: #ffc72c; font: 10px/1 'Manrope', sans-serif; }
+.last-winner-copy { display: grid; min-width: 0; gap: 1px; }
+.last-winner-label { color: #ffc72c; font: 800 7px/1 'Barlow Condensed', sans-serif; letter-spacing: .035em; white-space: nowrap; }
+.last-winner-country { display: flex; min-width: 0; align-items: center; gap: 3px; }
+.last-winner-flag { width: 24px; height: 24px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background-position: center; background-size: cover; box-shadow: 0 0 4px rgba(238,65,194,.38); }
+.last-winner-name { overflow: hidden; color: #fff; font: 800 10px/.95 'Barlow Condensed', sans-serif; letter-spacing: .03em; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .last-winner-alert.powering-off .last-winner-card { animation: last-winner-tv-off .28s ease-in both; }
+}
 @keyframes hit-impact {
   0%, 100% { transform: translateX(0) rotate(0); }
   18% { transform: translateX(-4px) rotate(-1.2deg); }

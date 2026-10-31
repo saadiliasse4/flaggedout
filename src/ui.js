@@ -3,6 +3,7 @@ import { getFlagUrl } from './flags.js';
 export function createUI(onAction) {
   const byId = (id) => document.getElementById(id);
   const settingsStorageKey = 'flaggedout.settings.v1';
+  const lastWinnerStorageKey = 'flaggedout.lastWinner.v1';
   const musicDatabaseName = 'flaggedout.audio.v1';
   const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
@@ -36,7 +37,8 @@ export function createUI(onAction) {
     winnerName: byId('winner-name'), winnerFlag: byId('winner-flag'),
     finalEliminations: byId('final-eliminations'), finalTime: byId('final-time'),
     cycleLabel: byId('cycle-label'), nextCycleCountdown: byId('next-cycle-countdown'),
-    lastWinnerAlert: byId('last-winner-alert'), lastWinnerFlag: byId('last-winner-flag'),
+    lastWinnerAlert: byId('last-winner-alert'), lastWinnerMarquee: document.querySelector('.last-winner-marquee'),
+    lastWinnerFlag: byId('last-winner-flag'),
     lastWinnerName: byId('last-winner-name')
   };
   let soundEnabled = true;
@@ -276,9 +278,21 @@ export function createUI(onAction) {
   let eliminationTimer;
   let goImpactTimer;
   let lastWinnerAlertTimer = null;
+  let lastWinnerMotionFrame = null;
   let lastWinnerAvailable = false;
   let lastWinnerAlertsRequested = false;
-  const lastWinnerAlertPositions = ['top-left', 'top-right', 'bottom-right'];
+  try {
+    const savedWinner = JSON.parse(localStorage.getItem(lastWinnerStorageKey) || 'null');
+    if (savedWinner && typeof savedWinner === 'object' && !Array.isArray(savedWinner)
+      && typeof savedWinner.name === 'string' && savedWinner.name.trim()
+      && typeof savedWinner.code === 'string' && /^[A-Z]{2}$/.test(savedWinner.code)) {
+      ui.lastWinnerName.textContent = savedWinner.name.toUpperCase();
+      ui.lastWinnerFlag.style.backgroundImage = `url(${getFlagUrl(savedWinner.code)})`;
+      lastWinnerAvailable = true;
+    }
+  } catch (error) {
+    console.error('Could not restore the previous cycle winner.', error);
+  }
   function updateSettingLabels() {
     byId('count-value').textContent = ui.count.value;
     byId('interval-value').textContent = `${Number(ui.interval.value).toFixed(1)}s`;
@@ -452,29 +466,81 @@ export function createUI(onAction) {
   }
   function hideLastWinnerAlert() {
     ui.lastWinnerAlert.classList.remove('visible');
+    ui.lastWinnerAlert.classList.remove('powering-off');
     ui.lastWinnerAlert.setAttribute('aria-hidden', 'true');
+    if (lastWinnerMotionFrame !== null) cancelAnimationFrame(lastWinnerMotionFrame);
+    lastWinnerMotionFrame = null;
+    ui.lastWinnerMarquee.style.transform = '';
   }
   function pauseLastWinnerAlerts() {
     if (lastWinnerAlertTimer !== null) clearTimeout(lastWinnerAlertTimer);
     lastWinnerAlertTimer = null;
     hideLastWinnerAlert();
   }
+  function startLastWinnerMotion() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const card = ui.lastWinnerMarquee.querySelector('.last-winner-card');
+    const { width, height } = card.getBoundingClientRect();
+    const rotation = 9 * Math.PI / 180;
+    const rotatedWidth = width * Math.cos(rotation) + height * Math.sin(rotation);
+    const rotatedHeight = width * Math.sin(rotation) + height * Math.cos(rotation);
+    const margin = 18;
+    const minX = margin + (rotatedWidth - width) / 2;
+    const minY = margin + (rotatedHeight - height) / 2;
+    const maxX = Math.max(minX, ui.lastWinnerAlert.clientWidth - margin - (rotatedWidth + width) / 2);
+    const maxY = Math.max(minY, ui.lastWinnerAlert.clientHeight - margin - (rotatedHeight + height) / 2);
+    let x = minX + Math.random() * (maxX - minX);
+    let y = minY + Math.random() * (maxY - minY);
+    const angle = Math.random() * Math.PI * 2;
+    let velocityX = Math.cos(angle) * (34 + Math.random() * 18);
+    let velocityY = Math.sin(angle) * (34 + Math.random() * 18);
+    let previousTime = null;
+    const move = (time) => {
+      if (previousTime !== null) {
+        const delta = Math.min((time - previousTime) / 1000, 0.05);
+        x += velocityX * delta;
+        y += velocityY * delta;
+        let bounced = false;
+        if (x <= minX || x >= maxX) {
+          x = Math.min(maxX, Math.max(minX, x));
+          velocityX *= -1;
+          bounced = true;
+        }
+        if (y <= minY || y >= maxY) {
+          y = Math.min(maxY, Math.max(minY, y));
+          velocityY *= -1;
+          bounced = true;
+        }
+        if (bounced) onAction('last-winner-alert-bounce');
+      }
+      previousTime = time;
+      ui.lastWinnerMarquee.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      lastWinnerMotionFrame = requestAnimationFrame(move);
+    };
+    lastWinnerMotionFrame = requestAnimationFrame(move);
+  }
   function scheduleLastWinnerAlert() {
     if (!lastWinnerAlertsRequested || !lastWinnerAvailable || settingsVisible || document.hidden) return;
     lastWinnerAlertTimer = setTimeout(() => {
       lastWinnerAlertTimer = null;
       if (!lastWinnerAlertsRequested || settingsVisible || document.hidden) return;
-      const position = lastWinnerAlertPositions[Math.floor(Math.random() * lastWinnerAlertPositions.length)];
-      ui.lastWinnerAlert.dataset.position = position;
+      startLastWinnerMotion();
       ui.lastWinnerAlert.classList.add('visible');
       ui.lastWinnerAlert.setAttribute('aria-hidden', 'false');
       onAction('last-winner-alert');
       lastWinnerAlertTimer = setTimeout(() => {
         lastWinnerAlertTimer = null;
-        hideLastWinnerAlert();
-        scheduleLastWinnerAlert();
-      }, 3500);
-    }, 7000 + Math.random() * 18000);
+        ui.lastWinnerAlert.classList.add('powering-off');
+        ui.lastWinnerAlert.setAttribute('aria-hidden', 'true');
+        onAction('last-winner-alert-hide');
+        lastWinnerAlertTimer = setTimeout(() => {
+          lastWinnerAlertTimer = null;
+          hideLastWinnerAlert();
+          scheduleLastWinnerAlert();
+        }, 280);
+      }, 4000 + Math.random() * 3000);
+    }, 3000 + Math.random() * 7000);
   }
   function startLastWinnerAlerts() {
     lastWinnerAlertsRequested = true;
@@ -495,6 +561,12 @@ export function createUI(onAction) {
     ui.lastWinnerName.textContent = winner.name.toUpperCase();
     ui.lastWinnerFlag.style.backgroundImage = `url(${getFlagUrl(winner.code)})`;
     lastWinnerAvailable = true;
+    try {
+      localStorage.setItem(lastWinnerStorageKey, JSON.stringify({ name: winner.name, code: winner.code }));
+    } catch (error) {
+      console.error('Could not save the previous cycle winner.', error);
+      showToast('The previous cycle winner could not be saved in this browser.');
+    }
   }
   function showElimination(ball) {
     ui.feed.textContent = ball.name;
