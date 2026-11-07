@@ -479,8 +479,7 @@ export function createUI(onAction) {
     hideLastWinnerAlert();
   }
   function startLastWinnerMotion() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const card = ui.lastWinnerMarquee.querySelector('.last-winner-card');
     const { width, height } = card.getBoundingClientRect();
     const rotation = 9 * Math.PI / 180;
@@ -494,8 +493,9 @@ export function createUI(onAction) {
     let x = minX + Math.random() * (maxX - minX);
     let y = minY + Math.random() * (maxY - minY);
     const angle = Math.random() * Math.PI * 2;
-    let velocityX = Math.cos(angle) * (34 + Math.random() * 18);
-    let velocityY = Math.sin(angle) * (34 + Math.random() * 18);
+    const speed = reducedMotion ? 12 + Math.random() * 6 : 34 + Math.random() * 18;
+    let velocityX = Math.cos(angle) * speed;
+    let velocityY = Math.sin(angle) * speed;
     let previousTime = null;
     const move = (time) => {
       if (previousTime !== null) {
