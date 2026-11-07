@@ -39,17 +39,17 @@ button { color: inherit; }
     radial-gradient(ellipse at 50% 100%, rgba(27, 47, 88, .18), transparent 50%);
   content: '';
 }
-.shooting-stars { position: absolute; inset: 0; overflow: hidden; }
+.shooting-stars { position: absolute; z-index: 1; inset: 0; overflow: hidden; pointer-events: none; }
 .shooting-star {
   position: absolute;
-  height: 1px;
+  height: 2px;
   border-radius: 50%;
   opacity: 0;
   --meteor-x: -90vw;
   --meteor-angle: 135deg;
   transform-origin: left center;
-  background: linear-gradient(90deg, transparent, rgba(116, 216, 255, .68), rgba(240, 251, 255, .96));
-  box-shadow: 0 0 5px rgba(107, 214, 255, .72);
+  background: linear-gradient(90deg, transparent, rgba(116, 216, 255, .82), rgba(240, 251, 255, 1));
+  box-shadow: 0 0 8px rgba(107, 214, 255, .9);
   animation: shooting-star-flow 4s linear infinite;
 }
 .shooting-star-from-left { --meteor-x: 90vw; --meteor-angle: 45deg; }
@@ -70,7 +70,7 @@ button { color: inherit; }
   100% { opacity: 0; transform: translate3d(var(--meteor-x), 95vh, 0) rotate(var(--meteor-angle)) scaleX(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shooting-stars { display: none; }
+  .shooting-star { animation-duration: 7s !important; }
 }
 #game-canvas, #game-canvas-2d { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; outline: none; pointer-events: none; }
 #game-canvas[hidden], #game-canvas-2d[hidden] { display: none; }
