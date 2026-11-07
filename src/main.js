@@ -11,11 +11,13 @@ import { getCountries } from './flags.js';
 import { createEliminationAudioPlayer } from './eliminationAudio.js';
 import { createWinnerAudioPlayer } from './winnerAudio.js';
 import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
+import { createShootingStars } from './shootingStars.js';
 import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } from './shotSelection.js';
 
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
 const app = document.getElementById('app');
+createShootingStars(document.querySelector('.shooting-stars'));
 const ui = createUI(handleAction);
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
