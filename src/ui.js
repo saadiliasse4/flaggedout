@@ -63,7 +63,7 @@ export function createUI(onAction) {
           input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
         }
       }
-      if (savedSettings.audioProfile === 2) {
+      if (savedSettings.audioProfile >= 3) {
         const audioInputs = {
           volume: ui.volume,
           shotVolume: ui.shotVolume,
@@ -104,7 +104,7 @@ export function createUI(onAction) {
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
-        audioProfile: 2,
+        audioProfile: 3,
         soundEnabled,
         renderingEngine: renderingEnginePreference
       }));
