@@ -484,6 +484,12 @@ export function createUI(onAction) {
       element.classList.add('hit-impact');
       element.addEventListener('animationend', () => element.classList.remove('hit-impact'), { once: true });
     }
+    for (const element of [ui.countryTotal.parentElement, ui.remaining.parentElement]) {
+      element.classList.remove('stats-bounce');
+      void element.offsetWidth;
+      element.classList.add('stats-bounce');
+      element.addEventListener('animationend', () => element.classList.remove('stats-bounce'), { once: true });
+    }
   }
   function triggerGoImpact() {
     ui.reload.classList.remove('hit-impact');

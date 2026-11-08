@@ -356,6 +356,15 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 }
 .shot-reload.hit-impact { animation: hit-impact .34s ease-out; }
 .elimination-board.hit-impact { animation: hit-impact .34s ease-out; }
+@keyframes stats-hit-bounce {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  24% { translate: 0 -7px; rotate: -2deg; }
+  45% { translate: 0 0; rotate: 1.2deg; }
+  62% { translate: 0 -3px; rotate: -.6deg; }
+  78% { translate: 0 0; rotate: .3deg; }
+}
+.hud-stats .stat.stats-bounce { animation: stats-hit-bounce .48s cubic-bezier(.2,.75,.3,1) both; }
+.hud-stats .stat:nth-child(2).stats-bounce { animation-delay: .06s; }
 .overlay-card { position: absolute; z-index: 3; width: min(370px, calc(100cqw - 34px)); padding: 29px; border-radius: 7px; text-align: center; }
 .overlay-card h2 { margin: 13px 0 7px; font: 700 33px 'Barlow Condensed', sans-serif; letter-spacing: .04em; }
 .overlay-card p { margin: 0 0 22px; color: #91a2b7; font-size: 12px; }
