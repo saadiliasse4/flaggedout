@@ -9,7 +9,6 @@ export function createUI(onAction) {
   let launchCountdownTimer;
   let settingsVisible = false;
   let settingsTrigger = null;
-  let goImpactOnLeft = false;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
@@ -18,6 +17,12 @@ export function createUI(onAction) {
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     randomShotMode: byId('random-shot-mode-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
+    gameViewZoom: byId('game-view-zoom'), gameViewZoomValue: byId('game-view-zoom-value'),
+    gameViewPosition: byId('game-view-position'), gameViewPositionValue: byId('game-view-position-value'),
+    gameViewReset: byId('game-view-reset'),
+    arenaViewZoom: byId('arena-view-zoom'), arenaViewZoomValue: byId('arena-view-zoom-value'),
+    arenaViewPosition: byId('arena-view-position'), arenaViewPositionValue: byId('arena-view-position-value'),
+    arenaViewReset: byId('arena-view-reset'),
     voiceAnnouncements: byId('voice-announcements-input'),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
     settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
@@ -55,7 +60,11 @@ export function createUI(onAction) {
         openingShots: ui.openingShots,
         appearanceShots: ui.appearanceShots,
         accuracy: ui.accuracy,
-        gameSpeed: ui.speed
+        gameSpeed: ui.speed,
+        gameViewZoom: ui.gameViewZoom,
+        gameViewPosition: ui.gameViewPosition,
+        arenaViewZoom: ui.arenaViewZoom,
+        arenaViewPosition: ui.arenaViewPosition
       };
       for (const [key, input] of Object.entries(inputs)) {
         const value = savedSettings[key];
@@ -104,6 +113,10 @@ export function createUI(onAction) {
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
+        gameViewZoom: Number(ui.gameViewZoom.value),
+        gameViewPosition: Number(ui.gameViewPosition.value),
+        arenaViewZoom: Number(ui.arenaViewZoom.value),
+        arenaViewPosition: Number(ui.arenaViewPosition.value),
         audioProfile: 3,
         soundEnabled,
         renderingEngine: renderingEnginePreference
@@ -229,6 +242,30 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  for (const input of [ui.gameViewZoom, ui.gameViewPosition]) input.addEventListener('input', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('game-view-change');
+  });
+  for (const input of [ui.arenaViewZoom, ui.arenaViewPosition]) input.addEventListener('input', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('arena-view-change');
+  });
+  ui.gameViewReset.addEventListener('click', () => {
+    ui.gameViewZoom.value = '100';
+    ui.gameViewPosition.value = '0';
+    updateSettingLabels();
+    saveSettings();
+    onAction('game-view-change');
+  });
+  ui.arenaViewReset.addEventListener('click', () => {
+    ui.arenaViewZoom.value = '100';
+    ui.arenaViewPosition.value = '0';
+    updateSettingLabels();
+    saveSettings();
+    onAction('arena-view-change');
+  });
   ui.musicEnabled.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
@@ -277,7 +314,6 @@ export function createUI(onAction) {
   });
   let toastTimer;
   let eliminationTimer;
-  let goImpactTimer;
   let lastWinnerAlertTimer = null;
   let lastWinnerMotionFrame = null;
   let lastWinnerAvailable = false;
@@ -307,6 +343,16 @@ export function createUI(onAction) {
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
+    ui.gameViewZoomValue.textContent = `${ui.gameViewZoom.value}%`;
+    const gameViewPosition = Number(ui.gameViewPosition.value);
+    ui.gameViewPositionValue.textContent = gameViewPosition === 0
+      ? 'CENTER'
+      : `${gameViewPosition > 0 ? 'UP' : 'DOWN'} ${Math.abs(gameViewPosition)}%`;
+    ui.arenaViewZoomValue.textContent = `${ui.arenaViewZoom.value}%`;
+    const arenaViewPosition = Number(ui.arenaViewPosition.value);
+    ui.arenaViewPositionValue.textContent = arenaViewPosition === 0
+      ? 'CENTER'
+      : `${arenaViewPosition > 0 ? 'UP' : 'DOWN'} ${Math.abs(arenaViewPosition)}%`;
   }
   function showToast(message) {
     ui.toast.textContent = message;
@@ -444,13 +490,6 @@ export function createUI(onAction) {
     void ui.reload.offsetWidth;
     ui.reload.classList.add('hit-impact');
     ui.reload.addEventListener('animationend', () => ui.reload.classList.remove('hit-impact'), { once: true });
-    goImpactOnLeft = !goImpactOnLeft;
-    ui.app.classList.toggle('go-impact-left', goImpactOnLeft);
-    ui.app.classList.remove('go-impact');
-    void ui.app.offsetWidth;
-    ui.app.classList.add('go-impact');
-    clearTimeout(goImpactTimer);
-    goImpactTimer = setTimeout(() => ui.app.classList.remove('go-impact'), 460);
   }
   function updateEliminationProgress(count, total) {
     ui.eliminatedTotal.textContent = String(count).padStart(2, '0');

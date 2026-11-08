@@ -21,9 +21,11 @@ export function createShootingStars(container) {
       activeMeteors++;
       const meteor = document.createElement('span');
       meteor.className = 'shooting-star';
-      const fromLeft = Math.random() < 0.5;
-      const travelX = randomBetween(85, 120) * (fromLeft ? 1 : -1);
-      const travelY = randomBetween(24, 66);
+      const direction = Math.floor(Math.random() * 3);
+      const fromTop = direction === 0;
+      const fromLeft = direction === 1;
+      const travelX = fromTop ? randomBetween(-24, 24) : randomBetween(85, 120) * (fromLeft ? 1 : -1);
+      const travelY = fromTop ? randomBetween(50, 90) : randomBetween(24, 66);
       const angle = Math.atan2(
         (travelY / 100) * window.innerHeight,
         (travelX / 100) * window.innerWidth
@@ -31,8 +33,8 @@ export function createShootingStars(container) {
       const peakOpacity = randomBetween(0.55, 0.95);
       const color = meteorColors[Math.floor(Math.random() * meteorColors.length)];
 
-      meteor.style.left = `${fromLeft ? randomBetween(-14, -8) : randomBetween(108, 114)}%`;
-      meteor.style.top = `${randomBetween(3, 74)}%`;
+      meteor.style.left = `${fromTop ? randomBetween(3, 97) : fromLeft ? randomBetween(-14, -8) : randomBetween(108, 114)}%`;
+      meteor.style.top = `${fromTop ? randomBetween(-12, -6) : randomBetween(3, 74)}%`;
       meteor.style.width = `${randomBetween(50, 145)}px`;
       meteor.style.height = `${randomBetween(1, 2.5)}px`;
       meteor.style.background = `linear-gradient(90deg, transparent, ${color}, rgba(240, 251, 255, 1))`;

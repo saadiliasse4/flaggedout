@@ -10,8 +10,12 @@
   <body>
     <div id="app">
       <div class="arena-backdrop" aria-hidden="true"></div>
-      <canvas id="game-canvas" aria-label="FLAGGED OUT GAME arena"></canvas>
-      <canvas id="game-canvas-2d" aria-hidden="true" hidden></canvas>
+      <div class="game-canvas-group">
+        <div class="arena-canvas-group">
+          <canvas id="game-canvas" aria-label="FLAGGED OUT GAME arena"></canvas>
+          <canvas id="game-canvas-2d" aria-hidden="true" hidden></canvas>
+        </div>
+      </div>
       <div class="shooting-stars" aria-hidden="true"></div>
       <div class="vignette" aria-hidden="true"></div>
       <span class="visually-hidden" id="status-label" aria-live="polite">SYSTEM READY</span>
@@ -27,47 +31,49 @@
         </section>
 
         <section class="interface-screen game-screen active" id="game-screen" aria-hidden="false">
-          <div class="game-brand" aria-label="FLAGGED OUT GAME">FLAGGED OUT <span>GAME</span></div>
-          <div class="game-prompt" aria-hidden="true"><span id="cycle-label">CYCLE 1 • LIVE</span><strong><span>WILL YOUR</span><span>COUNTRY SURVIVE?</span></strong></div>
-          <button class="settings-gear" id="settings-gear" aria-label="Open settings" title="Settings">⚙️</button>
-          <section class="hud" id="hud">
-            <div class="hud-stats glass-panel">
-              <div class="stat"><span>COUNTRIES</span><strong id="country-total-stat">50</strong><svg class="country-card-crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 7.2 11l4.8-7 4.8 7L21 7.5 19.4 18H4.6L3 7.5Z"/><path d="M5 21h14"/></svg></div>
-              <div class="stat"><span>REMAINING</span><strong id="remaining-stat">50</strong></div>
-            </div>
-            <div class="shot-reload" id="shot-reload" aria-label="Soldier reload timer">
-              <div class="shot-reload-heading"><span id="shot-reload-label">SOLDIER IN</span><strong id="shot-reload-time">4.0s</strong></div>
-              <div class="shot-reload-track" aria-hidden="true"><span id="shot-reload-progress"></span></div>
-            </div>
-            <section class="elimination-board glass-panel" id="elimination-board" aria-label="Eliminated countries">
-              <header class="elimination-heading">
-                <h2>ALL ELIMINATED</h2>
-              </header>
-              <div class="eliminated-flags" id="eliminated-flags" role="list" aria-label="Eliminated country flags"></div>
-              <div class="elimination-progress" aria-hidden="true"><span id="elimination-progress-bar"></span></div>
-              <div class="elimination-summary">
-                <strong class="elimination-count"><span id="eliminated-total">00</span><i>/</i><span id="elimination-target">50</span></strong>
-                <span class="elimination-count-label">ELIMINATED</span>
+          <div class="game-interface-group">
+            <div class="game-brand" aria-label="FLAGGED OUT GAME">FLAGGED OUT <span>GAME</span></div>
+            <div class="game-prompt" aria-hidden="true"><span id="cycle-label">CYCLE 1 • LIVE</span><strong><span>WILL YOUR</span><span>COUNTRY SURVIVE?</span></strong></div>
+            <button class="settings-gear" id="settings-gear" aria-label="Open settings" title="Settings">⚙️</button>
+            <section class="hud" id="hud">
+              <div class="hud-stats glass-panel">
+                <div class="stat"><span>COUNTRIES</span><strong id="country-total-stat">50</strong><svg class="country-card-crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 7.2 11l4.8-7 4.8 7L21 7.5 19.4 18H4.6L3 7.5Z"/><path d="M5 21h14"/></svg></div>
+                <div class="stat"><span>REMAINING</span><strong id="remaining-stat">50</strong></div>
               </div>
+              <div class="shot-reload" id="shot-reload" aria-label="Soldier reload timer">
+                <div class="shot-reload-heading"><span id="shot-reload-label">SOLDIER IN</span><strong id="shot-reload-time">4.0s</strong></div>
+                <div class="shot-reload-track" aria-hidden="true"><span id="shot-reload-progress"></span></div>
+              </div>
+              <section class="elimination-board glass-panel" id="elimination-board" aria-label="Eliminated countries">
+                <header class="elimination-heading">
+                  <h2>ALL ELIMINATED</h2>
+                </header>
+                <div class="eliminated-flags" id="eliminated-flags" role="list" aria-label="Eliminated country flags"></div>
+                <div class="elimination-progress" aria-hidden="true"><span id="elimination-progress-bar"></span></div>
+                <div class="elimination-summary">
+                  <strong class="elimination-count"><span id="eliminated-total">00</span><i>/</i><span id="elimination-target">50</span></strong>
+                  <span class="elimination-count-label">ELIMINATED</span>
+                </div>
+              </section>
             </section>
-          </section>
-          <button class="game-cta glass-panel" id="settings-cta" type="button" aria-label="Open settings from Only One Flag Will Remain" aria-expanded="false"><span>TYPE YOUR COUNTRY IN CHAT TO SUPPORT IT! 🔥</span></button>
-          <div class="elimination-alert glass-panel" id="elimination-alert" role="status" aria-live="polite">
-            <span class="elimination-alert-mark"></span>
-            <span class="feed-flag" id="feed-flag" aria-hidden="true"></span>
-            <span class="elimination-alert-copy"><small>ELIMINATED</small><strong id="elimination-name"></strong></span>
-          </div>
-          <span class="visually-hidden" id="feed-text" aria-hidden="true"></span>
-          <div class="last-winner-alert" id="last-winner-alert" role="status" aria-live="polite" aria-hidden="true">
-            <div class="last-winner-marquee">
-              <div class="last-winner-card">
-                <span class="last-winner-trophy" aria-hidden="true">🏆</span>
-                <div class="last-winner-copy">
-                  <span class="last-winner-label">LAST WINNER IS</span>
-                  <span class="last-winner-country">
-                    <span class="last-winner-flag" id="last-winner-flag" aria-hidden="true"></span>
-                    <strong class="last-winner-name" id="last-winner-name"></strong>
-                  </span>
+            <button class="game-cta glass-panel" id="settings-cta" type="button" aria-label="Open settings from Only One Flag Will Remain" aria-expanded="false"><span>TYPE YOUR COUNTRY IN CHAT TO SUPPORT IT! 🔥</span></button>
+            <div class="elimination-alert glass-panel" id="elimination-alert" role="status" aria-live="polite">
+              <span class="elimination-alert-mark"></span>
+              <span class="feed-flag" id="feed-flag" aria-hidden="true"></span>
+              <span class="elimination-alert-copy"><small>ELIMINATED</small><strong id="elimination-name"></strong></span>
+            </div>
+            <span class="visually-hidden" id="feed-text" aria-hidden="true"></span>
+            <div class="last-winner-alert" id="last-winner-alert" role="status" aria-live="polite" aria-hidden="true">
+              <div class="last-winner-marquee">
+                <div class="last-winner-card">
+                  <span class="last-winner-trophy" aria-hidden="true">🏆</span>
+                  <div class="last-winner-copy">
+                    <span class="last-winner-label">LAST WINNER IS</span>
+                    <span class="last-winner-country">
+                      <span class="last-winner-flag" id="last-winner-flag" aria-hidden="true"></span>
+                      <strong class="last-winner-name" id="last-winner-name"></strong>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -102,6 +108,18 @@
                   <span class="music-file-name" id="music-file-name">No music uploaded</span>
                 </div>
                 <label class="setting"><span>GAME SPEED <b id="speed-value">1.0×</b></span><input id="speed-input" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+                <section class="game-view-settings" aria-labelledby="game-view-settings-title">
+                  <h3 id="game-view-settings-title">GAME VIEW</h3>
+                  <label class="setting"><span>ZOOM <b id="game-view-zoom-value">100%</b></span><input id="game-view-zoom" type="range" min="70" max="160" step="5" value="100" /></label>
+                  <label class="setting"><span>MOVE UP / DOWN <b id="game-view-position-value">CENTER</b></span><input id="game-view-position" type="range" min="-20" max="20" step="1" value="0" /></label>
+                  <button class="secondary-button game-view-reset" id="game-view-reset" type="button">RESET GAME VIEW</button>
+                </section>
+                <section class="arena-view-settings" aria-labelledby="arena-view-settings-title">
+                  <h3 id="arena-view-settings-title">ARENA VIEW</h3>
+                  <label class="setting"><span>ARENA ZOOM <b id="arena-view-zoom-value">100%</b></span><input id="arena-view-zoom" type="range" min="70" max="160" step="5" value="100" /></label>
+                  <label class="setting"><span>ARENA UP / DOWN <b id="arena-view-position-value">CENTER</b></span><input id="arena-view-position" type="range" min="-20" max="20" step="1" value="0" /></label>
+                  <button class="secondary-button game-view-reset" id="arena-view-reset" type="button">RESET ARENA VIEW</button>
+                </section>
                 <section class="rendering-engine-settings" aria-labelledby="rendering-engine-title">
                   <h3 id="rendering-engine-title">RENDERING ENGINE</h3>
                   <label class="engine-option">

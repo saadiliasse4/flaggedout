@@ -17,6 +17,10 @@ import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } fr
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
 const app = document.getElementById('app');
+const gameViewZoomInput = document.getElementById('game-view-zoom');
+const gameViewPositionInput = document.getElementById('game-view-position');
+const arenaViewZoomInput = document.getElementById('arena-view-zoom');
+const arenaViewPositionInput = document.getElementById('arena-view-position');
 createShootingStars(document.querySelector('.shooting-stars'));
 const ui = createUI(handleAction);
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
@@ -78,12 +82,9 @@ let masterGainNode = null;
 let activeToneCount = 0;
 let activeGunshotCount = 0;
 let eliminationAlertNoiseBuffer = null;
+let lastGunshotNoteIndex = -1;
 let backgroundMusicStopTimer = null;
-const gunshotAudio = new Audio('/audio/shot-sound.mp3');
-gunshotAudio.preload = 'auto';
-const gunshotFallbackPool = [gunshotAudio];
-const gunshotFallbackSources = new WeakMap();
-let gunshotBufferPromise = null;
+const gunshotNotes = [261.63, 293.66, 329.63, 392, 440, 523.25];
 let gunshotPlaybackWarningShown = false;
 let backgroundMusicSource = null;
 let backgroundMusicGain = null;
@@ -769,6 +770,16 @@ function restoreCamera() {
   camera.lookAt(cameraTarget);
 }
 
+function applyGameViewTransform() {
+  app.style.setProperty('--game-view-scale', String(Number(gameViewZoomInput.value) / 100));
+  app.style.setProperty('--game-view-offset-y', `${gameViewPositionInput.value}%`);
+}
+
+function applyArenaViewTransform() {
+  app.style.setProperty('--arena-view-scale', String(Number(arenaViewZoomInput.value) / 100));
+  app.style.setProperty('--arena-view-offset-y', `${arenaViewPositionInput.value}%`);
+}
+
 function setGainLevel(gainNode, level) {
   if (!gainNode || !audioContext) return;
   gainNode.gain.setTargetAtTime(level, audioContext.currentTime, 0.04);
@@ -788,12 +799,7 @@ function updateAudioVolumes() {
     stopSoldierAnnouncement();
   }
   setGainLevel(effectsGainNode, soundEnabled ? settings.volume : 0);
-  setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume * 0.7 : 0);
-  for (const fallbackAudio of gunshotFallbackPool) {
-    fallbackAudio.volume = gunshotFallbackSources.has(fallbackAudio)
-      ? 1
-      : soundEnabled ? Math.min(settings.shotVolume, 0.7) : 0;
-  }
+  setGainLevel(gunshotGainNode, soundEnabled ? settings.shotVolume : 0);
 }
 
 function scheduleSoldierAnnouncement() {
@@ -810,8 +816,7 @@ function playSoldierAnnouncementWhenAvailable() {
   const otherAudioPlaying = winnerAudio.isPlaying()
     || cycleAnnouncementAudio.isPlaying()
     || activeToneCount > 0
-    || activeGunshotCount > 0
-    || gunshotFallbackPool.some((audio) => !audio.paused && !audio.ended);
+    || activeGunshotCount > 0;
   if (otherAudioPlaying) {
     soldierAnnouncementTimer = setTimeout(playSoldierAnnouncementWhenAvailable, 500);
     return;
@@ -894,23 +899,6 @@ function ensureAudioContext() {
   return true;
 }
 
-function loadGunshotBuffer() {
-  if (!audioContext) return Promise.reject(new Error('Audio is not initialized.'));
-  if (!gunshotBufferPromise) {
-    gunshotBufferPromise = fetch(gunshotAudio.src)
-      .then((response) => {
-        if (!response.ok) throw new Error(`Could not load the gunshot audio (${response.status}).`);
-        return response.arrayBuffer();
-      })
-      .then((data) => audioContext.decodeAudioData(data))
-      .catch((error) => {
-        gunshotBufferPromise = null;
-        throw error;
-      });
-  }
-  return gunshotBufferPromise;
-}
-
 function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency) {
   const level = volume * 2;
   if (!soundEnabled || level <= 0 || activeToneCount >= 16) return;
@@ -983,7 +971,7 @@ function connectBackgroundMusicAudio() {
 
 function unlockGameAudio() {
   try {
-    if (ensureAudioContext()) loadGunshotBuffer().catch(reportGunshotPlaybackError);
+    ensureAudioContext();
   } catch (error) {
     console.warn('Game audio is unavailable.', error);
   }
@@ -1104,78 +1092,103 @@ function playEliminationAlertSound() {
   }
 }
 
-function playGunshot() {
-  const volume = ui.getSettings().shotVolume;
-  if (!soundEnabled || volume <= 0) return;
-
+async function playGunshot() {
+  if (!soundEnabled || ui.getSettings().shotVolume <= 0) return;
   try {
-    if (ensureAudioContext() && typeof audioContext.decodeAudioData === 'function') {
-      loadGunshotBuffer().then(async (buffer) => {
-        if (!soundEnabled || ui.getSettings().shotVolume <= 0) return;
-        if (activeGunshotCount >= 4) return;
-        if (audioContext.state !== 'running') await audioContext.resume();
-        updateAudioVolumes();
-        const source = audioContext.createBufferSource();
-        const envelope = audioContext.createGain();
-        const startedAt = audioContext.currentTime;
-        const fadeTime = Math.min(0.008, buffer.duration / 10);
-        source.buffer = buffer;
-        envelope.gain.setValueAtTime(0.0001, startedAt);
-        envelope.gain.linearRampToValueAtTime(1, startedAt + fadeTime);
-        envelope.gain.setValueAtTime(1, startedAt + buffer.duration - fadeTime);
-        envelope.gain.exponentialRampToValueAtTime(0.0001, startedAt + buffer.duration);
-        source.connect(envelope).connect(gunshotGainNode);
-        let tracked = false;
-        source.onended = () => {
-          source.disconnect();
-          envelope.disconnect();
-          if (tracked) activeGunshotCount--;
-        };
-        source.start(startedAt);
-        activeGunshotCount++;
-        tracked = true;
-      }).catch((error) => {
-        reportGunshotPlaybackError(error);
-        playGunshotFallback(volume);
-      });
-      return;
-    }
-    playGunshotFallback(volume);
+    if (!ensureAudioContext()) throw new Error('Web Audio is not supported.');
+    if (audioContext.state !== 'running') await audioContext.resume();
+    if (!soundEnabled || ui.getSettings().shotVolume <= 0 || activeGunshotCount >= 4) return;
+
+    updateAudioVolumes();
+    const noteIndex = getNextGunshotNoteIndex();
+    const note = gunshotNotes[noteIndex];
+    const startAt = audioContext.currentTime;
+    const duration = 0.18;
+    const noiseDuration = 0.07;
+    const oscillator = audioContext.createOscillator();
+    const toneFilter = audioContext.createBiquadFilter();
+    const toneEnvelope = audioContext.createGain();
+    const noiseSource = audioContext.createBufferSource();
+    const noiseFilter = audioContext.createBiquadFilter();
+    const noiseEnvelope = audioContext.createGain();
+    const boomOscillator = audioContext.createOscillator();
+    const boomEnvelope = audioContext.createGain();
+    let tracked = false;
+
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.setValueAtTime(2300, startAt);
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(note * 1.8, startAt);
+    oscillator.frequency.exponentialRampToValueAtTime(note, startAt + 0.12);
+    toneEnvelope.gain.setValueAtTime(0.0001, startAt);
+    toneEnvelope.gain.linearRampToValueAtTime(0.4, startAt + 0.004);
+    toneEnvelope.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+    oscillator.connect(toneFilter).connect(toneEnvelope).connect(gunshotGainNode);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      toneFilter.disconnect();
+      toneEnvelope.disconnect();
+      if (tracked) activeGunshotCount--;
+    };
+
+    const sampleCount = Math.ceil(audioContext.sampleRate * noiseDuration);
+    const noiseBuffer = audioContext.createBuffer(1, sampleCount, audioContext.sampleRate);
+    const samples = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    noiseSource.buffer = noiseBuffer;
+    noiseFilter.type = 'highpass';
+    noiseFilter.frequency.setValueAtTime(1100, startAt);
+    noiseEnvelope.gain.setValueAtTime(0.0001, startAt);
+    noiseEnvelope.gain.linearRampToValueAtTime(0.8, startAt + 0.001);
+    noiseEnvelope.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.04);
+    noiseSource.connect(noiseFilter).connect(noiseEnvelope).connect(gunshotGainNode);
+    noiseSource.onended = () => {
+      noiseSource.disconnect();
+      noiseFilter.disconnect();
+      noiseEnvelope.disconnect();
+    };
+
+    boomOscillator.type = 'sine';
+    boomOscillator.frequency.setValueAtTime(135, startAt);
+    boomOscillator.frequency.exponentialRampToValueAtTime(48, startAt + 0.1);
+    boomEnvelope.gain.setValueAtTime(0.0001, startAt);
+    boomEnvelope.gain.linearRampToValueAtTime(0.48, startAt + 0.003);
+    boomEnvelope.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.12);
+    boomOscillator.connect(boomEnvelope).connect(gunshotGainNode);
+    boomOscillator.onended = () => {
+      boomOscillator.disconnect();
+      boomEnvelope.disconnect();
+    };
+
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration);
+    noiseSource.start(startAt);
+    noiseSource.stop(startAt + noiseDuration);
+    boomOscillator.start(startAt);
+    boomOscillator.stop(startAt + 0.12);
+    activeGunshotCount++;
+    tracked = true;
   } catch (error) {
     reportGunshotPlaybackError(error);
-    playGunshotFallback(volume);
   }
 }
 
-function playGunshotFallback(volume) {
-  let shot = gunshotFallbackPool.find((audio) => audio.paused || audio.ended);
-  if (!shot && gunshotFallbackPool.length < 4) {
-    shot = gunshotAudio.cloneNode();
-    gunshotFallbackPool.push(shot);
+function getNextGunshotNoteIndex() {
+  let noteIndex = Math.floor(Math.random() * gunshotNotes.length);
+  if (noteIndex === lastGunshotNoteIndex) {
+    const otherNotesCount = gunshotNotes.length - 1;
+    const offset = Math.floor(Math.random() * otherNotesCount);
+    noteIndex = offset >= lastGunshotNoteIndex ? offset + 1 : offset;
   }
-  if (!shot) return;
-  shot.currentTime = 0;
-  if (ensureAudioContext() && typeof audioContext.createMediaElementSource === 'function') {
-    try {
-      const source = audioContext.createMediaElementSource(shot);
-      source.connect(gunshotGainNode);
-      gunshotFallbackSources.set(shot, source);
-      shot.volume = 1;
-    } catch (error) {
-      console.warn('Gunshot audio could not use the game audio limiter.', error);
-      shot.volume = Math.min(volume, 0.7);
-    }
-  } else {
-    shot.volume = Math.min(volume, 0.7);
-  }
-  shot.play().catch(reportGunshotPlaybackError);
+  lastGunshotNoteIndex = noteIndex;
+  return noteIndex;
 }
 
 function reportGunshotPlaybackError(error) {
   if (gunshotPlaybackWarningShown) return;
   gunshotPlaybackWarningShown = true;
-  console.warn('Gunshot audio could not be loaded or played.', error);
-  ui.showToast('Gunshot audio could not be loaded. Check the audio file and browser settings.');
+  console.warn('Procedural shot audio could not be played.', error);
+  ui.showToast('Shot audio is unavailable. Check the browser audio settings.');
 }
 
 function startBattle() {
@@ -1297,6 +1310,10 @@ function handleAction(action, enabled) {
       unlockGameAudio();
       playTone(660, 0.09);
     }
+  } else if (action === 'game-view-change') {
+    applyGameViewTransform();
+  } else if (action === 'arena-view-change') {
+    applyArenaViewTransform();
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
     updateAudioVolumes();
@@ -1677,6 +1694,8 @@ function animate(now) {
 
 async function init() {
   try {
+    applyGameViewTransform();
+    applyArenaViewTransform();
     try {
       await ui.loadMusicFile();
     } catch (error) {
