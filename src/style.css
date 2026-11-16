@@ -412,6 +412,12 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .settings-panel, .about-panel { padding: 23px 22px 19px; }
   h1 { font-size: clamp(33px,10cqw,47px); }
   .settings-panel .settings-grid { gap: 17px 14px; }
+  .settings-panel input[type=range] {
+    height: 24px;
+    background: linear-gradient(90deg, #45d8fa, #4d9fff) center / 100% 3px no-repeat;
+  }
+  .settings-panel input[type=range]::-webkit-slider-thumb { width: 15px; height: 15px; }
+  .settings-panel input[type=range]::-moz-range-thumb { width: 15px; height: 15px; }
   .hud { inset: calc(12px + env(safe-area-inset-top)) 12px calc(112px + env(safe-area-inset-bottom)); }
   .elimination-alert { width: fit-content; max-width: min(220px, 62cqw); }
   .elimination-board {
@@ -537,7 +543,12 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .footer { font-size: 7px; }
 }
 @media (max-aspect-ratio: 4/5) {
-  #app { transform: translateY(10px); }
+  #app {
+    transform: translateY(10px);
+    background-image:
+      linear-gradient(180deg, rgba(7, 14, 29, .12), rgba(7, 12, 24, .24)),
+      url('/arena-nebula-portrait.svg');
+  }
   .vignette {
     background:
       radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(4,8,14,.1) 100%),

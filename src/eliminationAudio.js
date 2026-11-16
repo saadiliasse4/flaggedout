@@ -1,3 +1,5 @@
+import { randomizeAudioPitch } from './audioVariation.js';
+
 const MAX_PENDING_ANNOUNCEMENTS = 8;
 
 export function createEliminationAudioPlayer() {
@@ -23,6 +25,7 @@ export function createEliminationAudioPlayer() {
     playing = true;
     audio.src = `/audio/eliminations/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
     audio.volume = volume;
+    randomizeAudioPitch(audio);
 
     try {
       const playback = audio.play();
@@ -61,6 +64,7 @@ export function createEliminationAudioPlayer() {
       pausedForPriority = false;
       const playbackGeneration = generation;
       try {
+        randomizeAudioPitch(audio);
         audio.play()?.catch(() => {
           if (playbackGeneration === generation) finishCurrent();
         });

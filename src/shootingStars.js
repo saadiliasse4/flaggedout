@@ -10,9 +10,16 @@ export function createShootingStars(container) {
   const meteorColors = [
     'rgba(116, 216, 255, .82)',
     'rgba(178, 160, 255, .78)',
-    'rgba(255, 255, 255, .82)'
+    'rgba(255, 255, 255, .82)',
+    'rgba(255, 127, 145, .82)',
+    'rgba(255, 209, 102, .82)',
+    'rgba(89, 234, 176, .82)',
+    'rgba(255, 153, 217, .82)',
+    'rgba(103, 169, 255, .82)'
   ];
   let activeMeteors = 0;
+  let lastMeteorColor = null;
+  const activeMeteorColors = new Set();
 
   function spawnMeteor() {
     if (!container.isConnected) return;
@@ -31,7 +38,10 @@ export function createShootingStars(container) {
         (travelX / 100) * window.innerWidth
       ) * 180 / Math.PI;
       const peakOpacity = randomBetween(0.55, 0.95);
-      const color = meteorColors[Math.floor(Math.random() * meteorColors.length)];
+      const availableColors = meteorColors.filter((color) => color !== lastMeteorColor && !activeMeteorColors.has(color));
+      const color = availableColors[Math.floor(Math.random() * availableColors.length)];
+      activeMeteorColors.add(color);
+      lastMeteorColor = color;
 
       meteor.style.left = `${fromTop ? randomBetween(3, 97) : fromLeft ? randomBetween(-14, -8) : randomBetween(108, 114)}%`;
       meteor.style.top = `${fromTop ? randomBetween(-12, -6) : randomBetween(3, 74)}%`;
@@ -58,6 +68,7 @@ export function createShootingStars(container) {
       animation.onfinish = () => {
         meteor.remove();
         activeMeteors--;
+        activeMeteorColors.delete(color);
       };
     }
 

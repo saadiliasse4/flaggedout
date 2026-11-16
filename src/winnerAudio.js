@@ -1,4 +1,6 @@
-export function createWinnerAudioPlayer() {
+import { randomizeAudioPitch } from './audioVariation.js';
+
+export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
   const audio = new Audio();
   audio.preload = 'none';
   let volume = 1;
@@ -7,13 +9,17 @@ export function createWinnerAudioPlayer() {
   let activeCountry = null;
 
   audio.addEventListener('error', () => {
+    const wasPlaying = activeCountry !== null;
     activeCountry = null;
+    if (wasPlaying) onPlaybackStateChange();
     if (failureWarningShown) return;
     failureWarningShown = true;
     console.warn('Winner announcement could not be loaded or played.');
   });
   audio.addEventListener('ended', () => {
+    const wasPlaying = activeCountry !== null;
     activeCountry = null;
+    if (wasPlaying) onPlaybackStateChange();
   });
 
   return {
@@ -24,19 +30,25 @@ export function createWinnerAudioPlayer() {
       audio.pause();
       audio.currentTime = 0;
       activeCountry = countryName;
+      onPlaybackStateChange();
       audio.src = `/audio/winners/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
       audio.volume = volume;
+      randomizeAudioPitch(audio);
 
       try {
         audio.play()?.catch(() => {
           if (currentGeneration === playbackGeneration) {
             audio.pause();
+            const wasPlaying = activeCountry !== null;
             activeCountry = null;
+            if (wasPlaying) onPlaybackStateChange();
           }
         });
       } catch {
         audio.pause();
+        const wasPlaying = activeCountry !== null;
         activeCountry = null;
+        if (wasPlaying) onPlaybackStateChange();
       }
     },
     setVolume(level) {
@@ -48,9 +60,11 @@ export function createWinnerAudioPlayer() {
     },
     stop() {
       playbackGeneration++;
+      const wasPlaying = activeCountry !== null;
       activeCountry = null;
       audio.pause();
       audio.currentTime = 0;
+      if (wasPlaying) onPlaybackStateChange();
     }
   };
 }

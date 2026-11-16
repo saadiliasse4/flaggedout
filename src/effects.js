@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const MAX_PARTICLES = 140;
 const PARTICLE_BURST_SCALE = 0.65;
+const BULLET_COLORS = ['#35dff5', '#ff6384', '#ffd166', '#8b7bff', '#4ee59d', '#ff9b54'];
 
 export class Effects {
   constructor(scene, arenaGroup) {
@@ -20,16 +21,17 @@ export class Effects {
       new THREE.MeshBasicMaterial({ color: 0xf4f8ff })
     ];
     this.bulletGeometry = new THREE.SphereGeometry(0.075, 10, 8);
-    this.bulletMaterial = new THREE.MeshBasicMaterial({ color: 0xffb95e });
     this.flatBulletGeometry = new THREE.CircleGeometry(0.13, 20);
-    this.flatBulletMaterial = new THREE.MeshBasicMaterial({ color: 0xffd18a, toneMapped: false });
     this.flatParticleGeometry = new THREE.CircleGeometry(0.045, 10);
     this.flatParticleMaterials = [
       new THREE.MeshBasicMaterial({ color: 0x65e8ff, toneMapped: false }),
       new THREE.MeshBasicMaterial({ color: 0xffa14f, toneMapped: false }),
       new THREE.MeshBasicMaterial({ color: 0xf4f8ff, toneMapped: false })
     ];
+    this.bulletMaterials = BULLET_COLORS.map((color) => new THREE.MeshBasicMaterial({ color }));
+    this.flatBulletMaterials = BULLET_COLORS.map((color) => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
     this.is3D = false;
+    this.nextBulletColorIndex = 0;
     this.bullets = [];
     this.shadows = [];
     this.arenaFlashes = [];
@@ -74,10 +76,13 @@ export class Effects {
   }
 
   spawnBullet(start, target, miss, targetName) {
-    const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterial);
+    const colorIndex = this.nextBulletColorIndex;
+    const color = BULLET_COLORS[colorIndex];
+    this.nextBulletColorIndex = (this.nextBulletColorIndex + 1) % BULLET_COLORS.length;
+    const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterials[colorIndex]);
     mesh.position.copy(start);
     this.bulletGroup.add(mesh);
-    const flatMesh = new THREE.Mesh(this.flatBulletGeometry, this.flatBulletMaterial);
+    const flatMesh = new THREE.Mesh(this.flatBulletGeometry, this.flatBulletMaterials[colorIndex]);
     flatMesh.rotation.x = -Math.PI / 2;
     flatMesh.position.set(start.x, 0.14, start.z);
     flatMesh.visible = !this.is3D;
@@ -92,21 +97,21 @@ export class Effects {
     const direction = delta.normalize();
     const speed = 17;
     const velocity = direction.multiplyScalar(speed);
-    const trail = this.makeTrail();
+    const trail = this.makeTrail(color);
     trail.position.copy(start);
     this.bulletGroup.add(trail);
-    const flatTrail = this.makeTrail();
+    const flatTrail = this.makeTrail(color);
     flatTrail.visible = !this.is3D;
     this.bulletGroup.add(flatTrail);
-    const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, previous: start.clone() };
+    const bullet = { mesh, flatMesh, trail, flatTrail, velocity, age: 0, maxAge: Math.min(2.4, distance / speed + 0.3), miss, targetName, color, previous: start.clone() };
     this.bullets.push(bullet);
     return bullet;
   }
 
-  makeTrail() {
+  makeTrail(color) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0,0,0,0], 3));
-    const material = new THREE.LineBasicMaterial({ color: 0x89edff, transparent: true, opacity: 0.85 });
+    const material = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
     return new THREE.Line(geometry, material);
   }
 

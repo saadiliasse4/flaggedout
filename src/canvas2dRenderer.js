@@ -282,10 +282,10 @@ export class Canvas2DRenderer {
         context.beginPath();
         context.moveTo(startX, startY);
         context.lineTo(endX, endY);
-        context.strokeStyle = 'rgba(137,237,255,0.85)';
+        context.strokeStyle = bullet.color;
         context.lineWidth = Math.max(1, 0.035 * scaleX);
         context.stroke();
-        context.fillStyle = '#ffd18a';
+        context.fillStyle = bullet.color;
         context.beginPath();
         context.arc(endX, endY, 0.13 * scaleX, 0, Math.PI * 2);
         context.fill();

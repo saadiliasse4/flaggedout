@@ -1,3 +1,5 @@
+import { randomizeAudioPitch } from './audioVariation.js';
+
 export function createCycleAnnouncementAudio() {
   const audio = new Audio();
   audio.preload = 'none';
@@ -20,6 +22,7 @@ export function createCycleAnnouncementAudio() {
       audio.currentTime = 0;
       audio.src = '/audio/cycle-start.mp3';
       audio.volume = volume;
+      randomizeAudioPitch(audio);
       playing = true;
       try {
         audio.play()?.catch(() => {

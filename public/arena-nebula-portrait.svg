@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1920" viewBox="0 0 900 1920" fill="none">
+  <defs>
+    <linearGradient id="space" x1="450" y1="0" x2="450" y2="1920" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#050911"/>
+      <stop offset=".48" stop-color="#091322"/>
+      <stop offset="1" stop-color="#050911"/>
+    </linearGradient>
+    <radialGradient id="blueCloud" cx="0" cy=".5" r=".88">
+      <stop stop-color="#17669D" stop-opacity=".48"/>
+      <stop offset=".4" stop-color="#174477" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#102454" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violetCloud" cx="1" cy=".49" r=".88">
+      <stop stop-color="#7046AC" stop-opacity=".42"/>
+      <stop offset=".4" stop-color="#49347F" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#17133D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="centerHaze" cx=".5" cy=".5" r=".75">
+      <stop stop-color="#1B3858" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#1B3858" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="stars" width="97" height="127" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="18" r="1.1" fill="#E4F3FF" fill-opacity=".72"/>
+      <circle cx="48" cy="91" r=".8" fill="#C5D8FF" fill-opacity=".68"/>
+      <circle cx="84" cy="38" r=".65" fill="#fff" fill-opacity=".7"/>
+      <circle cx="72" cy="112" r=".9" fill="#D6E4FF" fill-opacity=".66"/>
+      <circle cx="28" cy="54" r=".55" fill="#fff" fill-opacity=".62"/>
+      <circle cx="55" cy="67" r=".55" fill="#D9C9FF" fill-opacity=".68"/>
+    </pattern>
+    <radialGradient id="starGlow">
+      <stop stop-color="#fff"/>
+      <stop offset=".22" stop-color="#DDF5FF"/>
+      <stop offset="1" stop-color="#74D9FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#space)" d="M0 0h900v1920H0z"/>
+  <path fill="url(#blueCloud)" d="M0 0h900v1920H0z"/>
+  <path fill="url(#violetCloud)" d="M0 0h900v1920H0z"/>
+  <path fill="url(#centerHaze)" d="M0 0h900v1920H0z"/>
+  <path fill="url(#stars)" d="M0 0h900v1920H0z"/>
+  <g fill="#DFF5FF">
+    <circle cx="86" cy="286" r="2.1"/>
+    <circle cx="251" cy="697" r="1.8"/>
+    <circle cx="702" cy="432" r="2.2"/>
+    <circle cx="493" cy="1008" r="2.5"/>
+    <circle cx="135" cy="1358" r="2"/>
+    <circle cx="790" cy="1570" r="2.3"/>
+    <circle cx="380" cy="1748" r="1.9"/>
+    <circle cx="624" cy="188" r="1.8"/>
+  </g>
+  <g stroke="#BFEFFF" stroke-opacity=".68" stroke-width="1.4">
+    <path d="M86 278v16m-8-8h16"/>
+    <path d="M702 423v18m-9-9h18"/>
+    <path d="M493 997v22m-11 0h22"/>
+    <path d="M790 1560v20m-10-10h20"/>
+  </g>
+  <g fill="url(#starGlow)" opacity=".68">
+    <circle cx="86" cy="286" r="11"/>
+    <circle cx="702" cy="432" r="12"/>
+    <circle cx="493" cy="1008" r="14"/>
+    <circle cx="790" cy="1570" r="12"/>
+  </g>
+</svg>
