@@ -1,4 +1,25 @@
 import * as THREE from 'three';
+import { chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
+
+const DEFAULT_SOLDIER_PALETTE = {
+  uniform: 0x526b3e,
+  uniformLight: 0x718952,
+  vest: 0x303b32,
+  vestEdge: 0x89956e,
+  helmet: 0x455b35,
+  flatUniform: '#536b3f',
+  outline: '#1d2921'
+};
+const SOLDIER_PALETTES = [
+  DEFAULT_SOLDIER_PALETTE,
+  { uniform: 0x3d6478, uniformLight: 0x668da1, vest: 0x263d4f, vestEdge: 0x8cbbc9, helmet: 0x35596d, outline: '#213747' },
+  { uniform: 0x794744, uniformLight: 0xad6a5a, vest: 0x4e2e33, vestEdge: 0xd3977c, helmet: 0x693b3a, outline: '#382327' },
+  { uniform: 0x66527f, uniformLight: 0x8d79a7, vest: 0x3f354f, vestEdge: 0xb5a1d0, helmet: 0x55446d, outline: '#2d2638' },
+  { uniform: 0x8a7147, uniformLight: 0xb79a67, vest: 0x514532, vestEdge: 0xd7bd8a, helmet: 0x735d3d, outline: '#392f22' },
+  { uniform: 0x36726d, uniformLight: 0x5ca39a, vest: 0x284944, vestEdge: 0x8bc4b7, helmet: 0x315e59, outline: '#1d3633' },
+  { uniform: 0x985e38, uniformLight: 0xc88754, vest: 0x5a3b2b, vestEdge: 0xe2ad77, helmet: 0x7d4d32, outline: '#3e2b20' },
+  { uniform: 0x626a78, uniformLight: 0x8994a5, vest: 0x393e4a, vestEdge: 0xb0bac8, helmet: 0x4f5665, outline: '#292d36' }
+];
 
 export function createSoldier(scene) {
   const root = new THREE.Group();
@@ -73,48 +94,53 @@ export function createSoldier(scene) {
   flatSoldierCanvas.height = 256;
   const flatSoldierContext = flatSoldierCanvas.getContext('2d');
   if (!flatSoldierContext) throw new Error('Could not create the 2D soldier graphic.');
-  flatSoldierContext.fillStyle = 'rgba(0, 0, 0, 0.36)';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.ellipse(128, 142, 76, 100, 0, 0, Math.PI * 2);
-  flatSoldierContext.fill();
-  flatSoldierContext.strokeStyle = '#1d2921';
-  flatSoldierContext.lineWidth = 27;
-  flatSoldierContext.lineCap = 'round';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.moveTo(93, 174);
-  flatSoldierContext.lineTo(86, 221);
-  flatSoldierContext.moveTo(163, 174);
-  flatSoldierContext.lineTo(170, 221);
-  flatSoldierContext.stroke();
-  flatSoldierContext.fillStyle = '#536b3f';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.roundRect(76, 91, 104, 112, 28);
-  flatSoldierContext.fill();
-  flatSoldierContext.fillStyle = '#303b32';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.roundRect(87, 110, 82, 68, 18);
-  flatSoldierContext.fill();
-  flatSoldierContext.fillStyle = '#c9946e';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.arc(128, 69, 29, 0, Math.PI * 2);
-  flatSoldierContext.fill();
-  flatSoldierContext.fillStyle = '#455b35';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.arc(128, 63, 35, Math.PI, 0);
-  flatSoldierContext.lineTo(163, 77);
-  flatSoldierContext.lineTo(93, 77);
-  flatSoldierContext.closePath();
-  flatSoldierContext.fill();
-  flatSoldierContext.strokeStyle = '#202a2d';
-  flatSoldierContext.lineWidth = 14;
-  flatSoldierContext.beginPath();
-  flatSoldierContext.moveTo(128, 126);
-  flatSoldierContext.lineTo(128, 21);
-  flatSoldierContext.stroke();
-  flatSoldierContext.fillStyle = '#a8f2cb';
-  flatSoldierContext.beginPath();
-  flatSoldierContext.arc(128, 13, 8, 0, Math.PI * 2);
-  flatSoldierContext.fill();
+  const toCssColor = (color) => `#${color.toString(16).padStart(6, '0')}`;
+  const drawFlatSoldier = (palette) => {
+    flatSoldierContext.clearRect(0, 0, 256, 256);
+    flatSoldierContext.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    flatSoldierContext.beginPath();
+    flatSoldierContext.ellipse(128, 142, 76, 100, 0, 0, Math.PI * 2);
+    flatSoldierContext.fill();
+    flatSoldierContext.strokeStyle = palette.outline;
+    flatSoldierContext.lineWidth = 27;
+    flatSoldierContext.lineCap = 'round';
+    flatSoldierContext.beginPath();
+    flatSoldierContext.moveTo(93, 174);
+    flatSoldierContext.lineTo(86, 221);
+    flatSoldierContext.moveTo(163, 174);
+    flatSoldierContext.lineTo(170, 221);
+    flatSoldierContext.stroke();
+    flatSoldierContext.fillStyle = palette.flatUniform || toCssColor(palette.uniform);
+    flatSoldierContext.beginPath();
+    flatSoldierContext.roundRect(76, 91, 104, 112, 28);
+    flatSoldierContext.fill();
+    flatSoldierContext.fillStyle = toCssColor(palette.vest);
+    flatSoldierContext.beginPath();
+    flatSoldierContext.roundRect(87, 110, 82, 68, 18);
+    flatSoldierContext.fill();
+    flatSoldierContext.fillStyle = '#c9946e';
+    flatSoldierContext.beginPath();
+    flatSoldierContext.arc(128, 69, 29, 0, Math.PI * 2);
+    flatSoldierContext.fill();
+    flatSoldierContext.fillStyle = toCssColor(palette.helmet);
+    flatSoldierContext.beginPath();
+    flatSoldierContext.arc(128, 63, 35, Math.PI, 0);
+    flatSoldierContext.lineTo(163, 77);
+    flatSoldierContext.lineTo(93, 77);
+    flatSoldierContext.closePath();
+    flatSoldierContext.fill();
+    flatSoldierContext.strokeStyle = '#202a2d';
+    flatSoldierContext.lineWidth = 14;
+    flatSoldierContext.beginPath();
+    flatSoldierContext.moveTo(128, 126);
+    flatSoldierContext.lineTo(128, 21);
+    flatSoldierContext.stroke();
+    flatSoldierContext.fillStyle = '#a8f2cb';
+    flatSoldierContext.beginPath();
+    flatSoldierContext.arc(128, 13, 8, 0, Math.PI * 2);
+    flatSoldierContext.fill();
+  };
+  drawFlatSoldier(DEFAULT_SOLDIER_PALETTE);
   const flatSoldierTexture = new THREE.CanvasTexture(flatSoldierCanvas);
   flatSoldierTexture.colorSpace = THREE.SRGBColorSpace;
   const flatSoldierMaterial = new THREE.MeshBasicMaterial({
@@ -124,6 +150,18 @@ export function createSoldier(scene) {
     side: THREE.DoubleSide,
     toneMapped: false
   });
+  let activePalette = DEFAULT_SOLDIER_PALETTE;
+  const applyPalette = (palette) => {
+    if (activePalette === palette) return;
+    materials.uniform.color.set(palette.uniform);
+    materials.uniformLight.color.set(palette.uniformLight);
+    materials.vest.color.set(palette.vest);
+    materials.vestEdge.color.set(palette.vestEdge);
+    materials.helmet.color.set(palette.helmet);
+    drawFlatSoldier(palette);
+    flatSoldierTexture.needsUpdate = true;
+    activePalette = palette;
+  };
   const flatRoot = new THREE.Group();
   flatRoot.visible = false;
   scene.add(flatRoot);
@@ -270,12 +308,18 @@ export function createSoldier(scene) {
     },
     emerge() {
       if (movement !== 'hidden') return;
+      applyPalette(isRandomingEnabled()
+        ? chooseNonRepeatingValue('soldier-color', SOLDIER_PALETTES)
+        : DEFAULT_SOLDIER_PALETTE);
       emergeProgress = 0;
       portalProgress = 0;
       movement = 'opening';
       root.visible = false;
       root.position.y = -1.2;
       portal.visible = true;
+    },
+    setRandomingEnabled(enabled) {
+      if (!enabled) applyPalette(DEFAULT_SOLDIER_PALETTE);
     },
     beginHide() {
       if (movement === 'hidden' || movement === 'sinking') return;

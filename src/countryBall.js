@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFlagTexture } from './flags.js';
 import { PORTAL_KEEP_OUT_RADIUS } from './constants.js';
+import { chooseNonRepeatingNumber, isRandomingEnabled } from './randoming.js';
 
 export const BALL_RADIUS = 0.4;
 const ARENA_RADIUS = 5.95;
@@ -57,6 +58,7 @@ export class CountryBall {
     this.physics = physics.addBall(position, velocity, BALL_RADIUS);
     this.phase = Math.random() * Math.PI * 2;
     this.driftTimer = Math.random() * 1.5;
+    this.speedChangeTimer = 2 + Math.random() * 4;
   }
 
   sync(x, y, z) {
@@ -66,6 +68,21 @@ export class CountryBall {
   nudge(body, elapsed, delta) {
     if (!this.active || this.eliminating) return;
     this.driftTimer -= delta;
+    if (isRandomingEnabled()) {
+      this.speedChangeTimer -= delta;
+      if (this.speedChangeTimer <= 0) {
+        this.speedChangeTimer = 2 + Math.random() * 4;
+        const velocity = body.linvel();
+        const horizontal = Math.hypot(velocity.x, velocity.z);
+        const speed = chooseNonRepeatingNumber('flag-speed', 0.8, 2.2, 0.05);
+        const angle = horizontal > 0.001 ? Math.atan2(velocity.z, velocity.x) : this.phase + elapsed * 0.4;
+        body.setLinvel({
+          x: Math.cos(angle) * speed,
+          y: velocity.y,
+          z: Math.sin(angle) * speed
+        }, true);
+      }
+    }
     if (this.driftTimer <= 0) {
       this.driftTimer = 0.8 + Math.random() * 1.2;
       const angle = Math.random() * Math.PI * 2;
@@ -126,7 +143,9 @@ export function randomSpawn(index, count) {
   const spread = Math.sqrt((index + 0.5) / count);
   const radius = innerRadius + (4.65 - innerRadius) * spread * (0.92 + Math.random() * 0.08);
   const angle = index * golden + Math.random() * 0.4;
-  const speed = 0.8 + Math.random() * 1.4;
+  const speed = isRandomingEnabled()
+    ? chooseNonRepeatingNumber('flag-speed', 0.8, 2.2, 0.05)
+    : 0.8 + Math.random() * 1.4;
   const direction = Math.random() * Math.PI * 2;
   return {
     position: { x: Math.cos(angle) * radius, y: BALL_RADIUS + 0.015, z: Math.sin(angle) * radius },

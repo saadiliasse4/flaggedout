@@ -1,4 +1,5 @@
 import { getFlagUrl } from './flags.js';
+import { setRandomingEnabled } from './randoming.js';
 
 export function createUI(onAction) {
   const byId = (id) => document.getElementById(id);
@@ -16,6 +17,7 @@ export function createUI(onAction) {
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     randomShotMode: byId('random-shot-mode-input'),
+    randoming: byId('randoming-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
     gameViewZoom: byId('game-view-zoom'), gameViewZoomValue: byId('game-view-zoom-value'),
     gameViewPosition: byId('game-view-position'), gameViewPositionValue: byId('game-view-position-value'),
@@ -89,6 +91,7 @@ export function createUI(onAction) {
         ui.voiceAnnouncements.checked = savedSettings.voiceAnnouncements;
       }
       if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
+      if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
@@ -96,6 +99,7 @@ export function createUI(onAction) {
   } catch (error) {
     console.error('Could not load saved game settings.', error);
   }
+  setRandomingEnabled(ui.randoming.checked);
   for (const input of renderEngineOptions) input.checked = input.value === renderingEnginePreference;
 
   function saveSettings() {
@@ -110,6 +114,7 @@ export function createUI(onAction) {
         shotVolume: Number(ui.shotVolume.value),
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         randomShotMode: ui.randomShotMode.checked,
+        randoming: ui.randoming.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -281,6 +286,12 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.randoming.addEventListener('change', () => {
+    setRandomingEnabled(ui.randoming.checked);
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -340,6 +351,7 @@ export function createUI(onAction) {
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
+    byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -704,7 +716,8 @@ export function createUI(onAction) {
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value) / 100,
         gameSpeed: Number(ui.speed.value),
-        randomShotMode: ui.randomShotMode.checked
+        randomShotMode: ui.randomShotMode.checked,
+        randoming: ui.randoming.checked
       };
     },
     toggleSound(enabled) {

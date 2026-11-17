@@ -44,6 +44,33 @@ The same rate helper is used for generated Web Audio sounds: the selected
 factor multiplies oscillator frequency, or the buffer source's playback rate
 and related filter frequencies.
 
+## Randoming setting
+
+The Settings panel now has a saved `RANDOMING` switch. `OFF` preserves the
+game's existing behavior. `ON` adds further variation while retaining the
+user's configured shot interval as its baseline:
+
+- The regular shot interval varies by up to 20%, staying within 1–10 seconds.
+- Opening-shot intervals vary from 0.12–0.24 seconds, and aim duration varies
+  by up to 20%.
+- Between winning cycles, the countdown varies from 3–7 seconds in 0.5-second
+  steps.
+- Shot counts, flag movement speeds, soldier uniform palettes, bullet colors,
+  particle colors, and audio playback rates use shuffled pools. A choice is
+  not repeated until its pool is used; when the pool reshuffles, its first
+  choice also avoids repeating the previous pool's last choice where possible.
+- Each flag starts with a randomized speed and, while moving, gets a new
+  randomized speed every 2–6 seconds. Its direction is preserved when the
+  speed changes; collisions and movement impulses can still affect its motion.
+- The shared audio-rate pool has 41 values from `0.80` to `1.20` in `0.01`
+  increments. Rates do not repeat across audio types until those values have
+  been used, then the pool is shuffled again.
+- Soldier announcement delays use unique whole-second choices from 20–40
+  seconds until those choices have been used.
+
+The pool logic is in `src/randoming.js`. Randoming is opt-in and saved in the
+same browser settings as the other game options.
+
 ## Reusing it in another web app
 
 Copy `src/audioVariation.js` into the other app, then import the helper where

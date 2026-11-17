@@ -1,3 +1,5 @@
+import { chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
+
 const randomBetween = (minimum, maximum) => minimum + Math.random() * (maximum - minimum);
 
 export function createShootingStars(container) {
@@ -39,7 +41,9 @@ export function createShootingStars(container) {
       ) * 180 / Math.PI;
       const peakOpacity = randomBetween(0.55, 0.95);
       const availableColors = meteorColors.filter((color) => color !== lastMeteorColor && !activeMeteorColors.has(color));
-      const color = availableColors[Math.floor(Math.random() * availableColors.length)];
+      const color = isRandomingEnabled()
+        ? chooseNonRepeatingValue('shooting-star-color', availableColors)
+        : availableColors[Math.floor(Math.random() * availableColors.length)];
       activeMeteorColors.add(color);
       lastMeteorColor = color;
 

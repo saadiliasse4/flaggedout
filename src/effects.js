@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
 
 const MAX_PARTICLES = 140;
 const PARTICLE_BURST_SCALE = 0.65;
@@ -76,9 +77,11 @@ export class Effects {
   }
 
   spawnBullet(start, target, miss, targetName) {
-    const colorIndex = this.nextBulletColorIndex;
+    const colorIndex = isRandomingEnabled()
+      ? chooseNonRepeatingValue('bullet-color', BULLET_COLORS.map((_, index) => index))
+      : this.nextBulletColorIndex;
     const color = BULLET_COLORS[colorIndex];
-    this.nextBulletColorIndex = (this.nextBulletColorIndex + 1) % BULLET_COLORS.length;
+    if (!isRandomingEnabled()) this.nextBulletColorIndex = (this.nextBulletColorIndex + 1) % BULLET_COLORS.length;
     const mesh = new THREE.Mesh(this.bulletGeometry, this.bulletMaterials[colorIndex]);
     mesh.position.copy(start);
     this.bulletGroup.add(mesh);
@@ -185,7 +188,9 @@ export class Effects {
     const available = Math.max(0, MAX_PARTICLES - this.particles.length);
     const particleCount = count > 0 ? Math.max(1, Math.round(count * PARTICLE_BURST_SCALE)) : 0;
     for (let i = 0; i < Math.min(particleCount, available); i++) {
-      const materialIndex = Math.floor(Math.random() * this.materials.length);
+      const materialIndex = isRandomingEnabled()
+        ? chooseNonRepeatingValue('particle-color', this.materials.map((_, index) => index))
+        : Math.floor(Math.random() * this.materials.length);
       const particle = new THREE.Mesh(this.geometry, this.materials[materialIndex]);
       particle.position.copy(position);
       particle.scale.setScalar(0.6 + Math.random() * 1.5);

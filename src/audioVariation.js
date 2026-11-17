@@ -1,8 +1,14 @@
+import { chooseNonRepeatingNumber, isRandomingEnabled } from './randoming.js';
+
 let previousPlaybackRate = null;
 
 export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15) {
   if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum <= 0 || maximum <= minimum) {
     throw new RangeError('Playback-rate bounds must be finite, positive, and increasing.');
+  }
+
+  if (isRandomingEnabled()) {
+    return chooseNonRepeatingNumber('audio-playback-rate', 0.8, 1.2, 0.01);
   }
 
   let playbackRate = minimum + Math.random() * (maximum - minimum);

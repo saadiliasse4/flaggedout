@@ -14,6 +14,7 @@ import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
 import { getRandomPlaybackRate, randomizeAudioPitch } from './audioVariation.js';
 import { createShootingStars } from './shootingStars.js';
 import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } from './shotSelection.js';
+import { chooseNonRepeatingNumber, chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
 
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
@@ -73,6 +74,7 @@ let appearanceShotsRemaining = 0;
 const appearanceTargets = new Set();
 let randomShotBurst = null;
 let shotTimer = 4;
+let shotTimerDuration = 4;
 let soldierHideTimer = 0;
 let aimTarget = null;
 let aimTimer = 0;
@@ -113,6 +115,47 @@ const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
 const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 14.7;
 const diagnosticResolutionOptions = new Set([1, 0.5]);
+
+function getShotInterval(baseInterval) {
+  if (!isRandomingEnabled()) return baseInterval;
+  const minimum = Math.max(1, baseInterval * 0.8);
+  const maximum = Math.min(10, baseInterval * 1.2);
+  return chooseNonRepeatingNumber(`shot-interval:${baseInterval}`, minimum, maximum, 0.05);
+}
+
+function getOpeningShotInterval() {
+  return isRandomingEnabled()
+    ? chooseNonRepeatingNumber('opening-shot-interval', 0.12, 0.24, 0.01)
+    : OPENING_SHOT_INTERVAL;
+}
+
+function getAimDuration(baseDuration) {
+  if (!isRandomingEnabled()) return baseDuration;
+  return chooseNonRepeatingNumber(
+    `aim-duration:${baseDuration}`,
+    baseDuration * 0.8,
+    baseDuration * 1.2,
+    0.02
+  );
+}
+
+function chooseTargetBall(candidates) {
+  if (!isRandomingEnabled()) return candidates[Math.floor(Math.random() * candidates.length)];
+  const targetId = chooseNonRepeatingValue('target-ball', candidates.map((ball) => ball.group.id));
+  return candidates.find((ball) => ball.group.id === targetId);
+}
+
+function chooseDistinctTargetBalls(candidates, count) {
+  const remaining = candidates.slice();
+  const selected = [];
+  const selectionCount = Math.min(Math.max(0, Math.floor(count)), remaining.length);
+  for (let index = 0; index < selectionCount; index++) {
+    const target = chooseTargetBall(remaining);
+    selected.push(target);
+    remaining.splice(remaining.indexOf(target), 1);
+  }
+  return selected;
+}
 const diagnosticLayerVisibility = new Map([
   ['arenaBorder', true],
   ['arenaGlow', true],
@@ -810,7 +853,10 @@ function scheduleSoldierAnnouncement() {
   const settings = ui.getSettings();
   if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.volume <= 0
     || soldierAnnouncementPlaying || soldierAnnouncementTimer !== null) return;
-  soldierAnnouncementTimer = setTimeout(playSoldierAnnouncementWhenAvailable, 20000 + Math.random() * 20000);
+  const delay = isRandomingEnabled()
+    ? chooseNonRepeatingValue('soldier-announcement-delay', Array.from({ length: 21 }, (_, index) => 20000 + index * 1000))
+    : 20000 + Math.random() * 20000;
+  soldierAnnouncementTimer = setTimeout(playSoldierAnnouncementWhenAvailable, delay);
 }
 
 function playSoldierAnnouncementWhenAvailable() {
@@ -1169,9 +1215,11 @@ function startBattle() {
   elapsed = 0; shots = 0; hits = 0; eliminated = 0;
   const cycleNumber = completedCycles + 1;
   ui.updateCycle(cycleNumber);
-  shotTimer = ui.getSettings().interval; soldierHideTimer = 0;
+  shotTimer = getShotInterval(ui.getSettings().interval);
+  shotTimerDuration = shotTimer;
+  soldierHideTimer = 0;
   aimTarget = null; aimTimer = 0; victoryStarted = false;
-  ui.updateReloadTimer(shotTimer, ui.getSettings().interval);
+  ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : ui.getSettings().interval);
   ui.feed.textContent = 'Soldier is tracking targets';
   ui.resetEliminations(settings.count);
   lastStatsRemaining = balls.length;
@@ -1269,15 +1317,17 @@ function handleAction(action, enabled) {
     applyArenaViewTransform();
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
+    soldier?.setRandomingEnabled(settings.randoming);
     updateAudioVolumes();
     scheduleSoldierAnnouncement();
-    if (!settings.randomShotMode && randomShotBurst !== null) {
+    if (!settings.randomShotMode && !settings.randoming && randomShotBurst !== null) {
       randomShotBurst = null;
       aimTarget = null;
       aimTimer = 0;
       soldierHideTimer = 0.48;
-      shotTimer = settings.interval;
-      ui.updateReloadTimer(shotTimer, settings.interval);
+      shotTimer = getShotInterval(settings.interval);
+      shotTimerDuration = shotTimer;
+      ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : settings.interval);
     }
     if (benchmarkFrozen && state === 'PLAYING' && settings.count !== configuredCountryCount) {
       resumeBenchmarkGameplay();
@@ -1307,10 +1357,10 @@ function selectTarget() {
     appearanceTargets.clear();
     appearanceShotsRemaining = Math.min(ui.getSettings().appearanceShots, survivors.length);
   }
-  const target = survivors[Math.floor(Math.random() * survivors.length)];
+  const target = chooseTargetBall(survivors);
   aimTarget = target;
   if (!isOpeningShot) appearanceTargets.add(target);
-  aimTimer = openingShotsRemaining > 0 && openingShotsFired > 0 ? OPENING_SHOT_AIM_DURATION : 1.2;
+  aimTimer = getAimDuration(openingShotsRemaining > 0 && openingShotsFired > 0 ? OPENING_SHOT_AIM_DURATION : 1.2);
   soldier.emerge();
   soldier.aimAt(target.group.position);
   ui.feed.textContent = `Tracking ${target.name}`;
@@ -1338,7 +1388,7 @@ function fireAtTarget() {
     if (nextTarget) {
       aimTarget = nextTarget;
       soldier.aimAt(nextTarget.group.position);
-      aimTimer = OPENING_SHOT_AIM_DURATION;
+      aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
       return;
     }
     randomShotBurst = null;
@@ -1347,10 +1397,11 @@ function fireAtTarget() {
     if (openingShotsRemaining === 0 && appearanceShotsRemaining > 0) {
       const candidates = balls.filter((ball) => ball.active && !ball.eliminating && !appearanceTargets.has(ball));
       if (candidates.length > 0) {
-        aimTarget = candidates[Math.floor(Math.random() * candidates.length)];
+        aimTarget = chooseTargetBall(candidates);
         appearanceTargets.add(aimTarget);
-        aimTimer = OPENING_SHOT_AIM_DURATION;
-        shotTimer = OPENING_SHOT_INTERVAL;
+        aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
+        shotTimer = getOpeningShotInterval();
+        shotTimerDuration = shotTimer;
         soldier.aimAt(aimTarget.group.position);
         return;
       }
@@ -1359,17 +1410,25 @@ function fireAtTarget() {
     aimTarget = null;
     soldier.hide();
     appearanceShotsRemaining = 0;
-    shotTimer = ui.getSettings().interval;
+    shotTimer = getShotInterval(ui.getSettings().interval);
+    shotTimerDuration = shotTimer;
     return;
   }
   const settings = ui.getSettings();
   const isOpeningShot = randomShotBurst?.isOpeningShot ?? openingShotsRemaining > 0;
-  if (randomShotBurst === null && settings.randomShotMode) {
+  if (randomShotBurst === null && (settings.randomShotMode || settings.randoming)) {
     const survivors = balls.filter((ball) => ball.active && !ball.eliminating);
     const candidates = survivors.filter((ball) => ball !== aimTarget && (isOpeningShot || !appearanceTargets.has(ball)));
-    const desiredShotCount = chooseRandomShotCount();
+    const desiredShotCount = settings.randoming
+      ? chooseNonRepeatingValue(
+        'shot-count',
+        Array.from({ length: Math.min(3, survivors.length - 1, candidates.length + 1) }, (_, index) => index + 1)
+      )
+      : chooseRandomShotCount();
     const shotCount = getSafeShotCount(desiredShotCount, survivors.length, candidates.length);
-    const additionalTargets = selectDistinctShotTargets(candidates, shotCount - 1);
+    const additionalTargets = settings.randoming
+      ? chooseDistinctTargetBalls(candidates, shotCount - 1)
+      : selectDistinctShotTargets(candidates, shotCount - 1);
     if (!isOpeningShot) {
       for (const target of additionalTargets) appearanceTargets.add(target);
     }
@@ -1428,7 +1487,7 @@ function advanceRandomShotBurst(bullet) {
   if (nextTarget) {
     aimTarget = nextTarget;
     soldier.aimAt(nextTarget.group.position);
-    aimTimer = OPENING_SHOT_AIM_DURATION;
+    aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
     return;
   }
   randomShotBurst = null;
@@ -1440,7 +1499,7 @@ function finishShotEvent(isOpeningShot) {
   if (!isOpeningShot && appearanceShotsRemaining > 0) {
     const survivors = balls.filter((ball) => ball.active && !ball.eliminating && !appearanceTargets.has(ball));
     if (survivors.length > 0) {
-      nextAppearanceTarget = survivors[Math.floor(Math.random() * survivors.length)];
+      nextAppearanceTarget = chooseTargetBall(survivors);
       appearanceTargets.add(nextAppearanceTarget);
     } else {
       appearanceShotsRemaining = 0;
@@ -1449,12 +1508,13 @@ function finishShotEvent(isOpeningShot) {
   const continueOpeningShots = isOpeningShot && openingShotsRemaining > 0;
   const continueAppearance = nextAppearanceTarget !== null;
   const interval = ui.getSettings().interval;
-  shotTimer = continueOpeningShots || continueAppearance ? OPENING_SHOT_INTERVAL : interval;
+  shotTimer = continueOpeningShots || continueAppearance ? getOpeningShotInterval() : getShotInterval(interval);
+  shotTimerDuration = shotTimer;
   soldierHideTimer = continueOpeningShots || continueAppearance ? 0 : 0.48;
-  ui.updateReloadTimer(shotTimer, interval);
+  ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : interval);
   if (continueAppearance) {
     aimTarget = nextAppearanceTarget;
-    aimTimer = OPENING_SHOT_AIM_DURATION;
+    aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
   } else {
     aimTarget = null;
   }
@@ -1507,9 +1567,11 @@ function triggerVictory(winner) {
   previousWinner = { name: winner.name, code: winner.code };
   ui.setLastWinner(previousWinner);
   ui.showWinner(winner, { eliminated, elapsed, cycle: completedCycles });
-  nextCycleTimer = NEXT_CYCLE_DELAY;
-  lastNextCycleSecond = NEXT_CYCLE_DELAY;
-  ui.updateNextCycleCountdown(NEXT_CYCLE_DELAY);
+  nextCycleTimer = isRandomingEnabled()
+    ? chooseNonRepeatingNumber('next-cycle-delay', 3, 7, 0.5)
+    : NEXT_CYCLE_DELAY;
+  lastNextCycleSecond = Math.ceil(nextCycleTimer);
+  ui.updateNextCycleCountdown(lastNextCycleSecond);
   winner.group.scale.setScalar(1);
   winner.group.position.set(0, 1.15, 0);
   winner.mesh.material.emissive = new THREE.Color(0x152d3a);
@@ -1556,7 +1618,7 @@ function animate(now) {
     if (!aimTarget) {
       const hudUpdateStartedAt = performance.now();
       const previousDisplayedSecond = Number(ui.reloadTime.textContent);
-      ui.updateReloadTimer(shotTimer, Number(ui.interval.value));
+      ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : Number(ui.interval.value));
       const displayedSecond = Number(ui.reloadTime.textContent);
       if (Number.isFinite(previousDisplayedSecond) && displayedSecond > 0 && displayedSecond < previousDisplayedSecond) {
         playTone(880, 0.06, 'sine', 0.025);
@@ -1660,6 +1722,7 @@ async function init() {
     arena = createArena(scene);
     arena.set3D(false);
     soldier = createSoldier(scene);
+    soldier.setRandomingEnabled(ui.getSettings().randoming);
     soldier.set3D(false);
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
