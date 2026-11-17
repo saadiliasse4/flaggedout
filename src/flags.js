@@ -20,6 +20,7 @@ const countries = [
   ['Austria', 'AT', '#ed2939', '#fff'], ['Croatia', 'HR', '#ff0000', '#fff'], ['Serbia', 'RS', '#c6363c', '#0c4076'],
   ['Costa Rica', 'CR', '#002b7f', '#fff'], ['Cuba', 'CU', '#002a8f', '#fff'], ['Iceland', 'IS', '#003897', '#fff'],
   ['Qatar', 'QA', '#8a1538', '#fff'], ['Philippines', 'PH', '#0038a8', '#ce1126'], ['Malaysia', 'MY', '#010066', '#cc0001'],
+  ['Marshall Islands', 'MH', '#003893', '#dd7500'],
   ['Afghanistan', 'AF', '#000', '#d32011'], ['Armenia', 'AM', '#d90012', '#0033a0'], ['Azerbaijan', 'AZ', '#00b5e2', '#ef3340'],
   ['Bangladesh', 'BD', '#006a4e', '#f42a41'], ['Bhutan', 'BT', '#ff4e12', '#ffcc00'], ['Brunei', 'BN', '#f7e017', '#000'],
   ['Cambodia', 'KH', '#032ea1', '#e00025'], ['Iraq', 'IQ', '#ce1126', '#fff'], ['Iran', 'IR', '#239f40', '#fff'],
@@ -71,12 +72,13 @@ export function createFlagTexture(THREE, code, index = 0) {
     else ctx.fillRect(i * 512 / colors.length, 0, 512 / colors.length + 1, 256);
   });
 
-  if (['US','CA','MX','MY','LR','GR','TH','RU','NL','DE','ES','AT','HU','BG','HR','RS','AR','UY','CO','BE','RO','IE','IT','FR','NG','PE','CL','PL','ID','JP','KR','BR','PT','ZA','AE','KW','QA','SD'].includes(id)) {
+  if (['US','CA','MX','MY','MH','LR','GR','TH','RU','NL','DE','ES','AT','HU','BG','HR','RS','AR','UY','CO','BE','RO','IE','IT','FR','NG','PE','CL','PL','ID','JP','KR','BR','PT','ZA','AE','KW','QA','SD'].includes(id)) {
     const designs = {
       US: () => { stripes(Array.from({length:13}, (_,i)=>i%2?'#fff':'#b22234')); ctx.fillStyle='#3c3b6e';ctx.fillRect(0,0,220,140);ctx.fillStyle='#fff';for(let r=0;r<5;r++)for(let c=0;c<6;c++)star(ctx,18+c*35+(r%2)*16,16+r*27,6,2.5); },
       CA: () => { ctx.fillStyle='#d80621';ctx.fillRect(0,0,512,256);ctx.fillStyle='#fff';ctx.fillRect(128,0,256,256);ctx.fillStyle='#d80621';ctx.beginPath();ctx.moveTo(256,46);ctx.lineTo(277,91);ctx.lineTo(310,77);ctx.lineTo(300,111);ctx.lineTo(335,116);ctx.lineTo(285,151);ctx.lineTo(294,187);ctx.lineTo(256,171);ctx.lineTo(218,187);ctx.lineTo(227,151);ctx.lineTo(177,116);ctx.lineTo(212,111);ctx.lineTo(202,77);ctx.lineTo(235,91);ctx.closePath();ctx.fill(); },
       MX: () => { stripes(['#006847','#fff','#ce1126'],false);ctx.fillStyle='#8b5a2b';ctx.beginPath();ctx.arc(256,128,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#277447';ctx.beginPath();ctx.arc(256,118,28,Math.PI,0);ctx.fill(); },
       MY: () => { stripes(Array.from({length:14},(_,i)=>i%2?'#fff':'#cc0001'));ctx.fillStyle='#010066';ctx.fillRect(0,0,245,140);ctx.fillStyle='#ffcc00';ctx.beginPath();ctx.arc(82,69,42,0,Math.PI*2);ctx.fill();ctx.fillStyle='#010066';ctx.beginPath();ctx.arc(96,58,34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffcc00';star(ctx,143,69,26,10,14); },
+      MH: () => {ctx.fillStyle='#003893';ctx.fillRect(0,0,512,256);ctx.fillStyle='#dd7500';ctx.beginPath();ctx.moveTo(0,256);ctx.lineTo(512,28);ctx.lineTo(512,55);ctx.lineTo(0,256);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,239);ctx.lineTo(512,0);ctx.lineTo(512,28);ctx.lineTo(0,256);ctx.fill();ctx.fillStyle='#fff';star(ctx,105,66,34,25,24);},
       LR: () => { stripes(Array.from({length:11},(_,i)=>i%2?'#fff':'#bf0a30'));ctx.fillStyle='#002868';ctx.fillRect(0,0,190,116);ctx.fillStyle='#fff';star(ctx,95,58,37,15); },
       GR: () => { stripes(Array.from({length:9},(_,i)=>i%2?'#fff':'#0d5eaf'));ctx.fillStyle='#0d5eaf';ctx.fillRect(0,0,210,142);ctx.fillStyle='#fff';ctx.fillRect(82,0,39,142);ctx.fillRect(0,52,210,39); },
       TH: () => stripes(['#a51931','#fff','#2d2a4a','#2d2a4a','#fff','#a51931']),
