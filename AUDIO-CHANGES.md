@@ -28,9 +28,10 @@ sound sequence, music scale, tone character, and shot timbre.
 
 - Gunshots are synthesized from fresh filtered noise and a low-frequency
   impact. Every shot gets new timing, filtering, stereo position, pitch, and
-  amplitude values.
+  amplitude values; its filter style also changes between consecutive shots.
 - Default background music is generated as a changing sequence of notes and
-  harmonies instead of reusing the same music file.
+  harmonies instead of reusing the same music file. Consecutive notes do not
+  repeat the same pitch, and their tone color changes as the game runs.
 - Procedural effects and alert sounds use new pitches, timbres, and bounded
   amplitude variations.
 - Recorded announcements keep their original spoken content, but their

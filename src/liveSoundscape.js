@@ -12,11 +12,29 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
   let musicTimer = null;
   let musicEnabled = false;
   let musicVoices = 0;
+  let previousShotStyle = profile.shotStyle;
+  let previousToneStyle = profile.toneStyle % 2;
+  let previousMusicMidi = null;
+
+  function chooseDifferentStyle(previousStyle, styleCount) {
+    let style = Math.floor(profile.random() * styleCount);
+    if (style === previousStyle) {
+      style = (style + 1 + Math.floor(profile.random() * (styleCount - 1))) % styleCount;
+    }
+    return style;
+  }
+
+  function nextToneStyle() {
+    previousToneStyle = chooseDifferentStyle(previousToneStyle, 2);
+    return previousToneStyle;
+  }
 
   function playShot(volume) {
     if (volume <= 0) return false;
     const now = context.currentTime;
     const random = profile.random;
+    const shotStyle = chooseDifferentStyle(previousShotStyle, 4);
+    previousShotStyle = shotStyle;
     const duration = 0.105 + random() * 0.055;
     const shotGain = context.createGain();
     shotGain.gain.setValueAtTime(Math.min(1, volume * (0.82 + random() * 0.36)), now);
@@ -29,11 +47,11 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const filter = context.createBiquadFilter();
     const noiseEnvelope = context.createGain();
     const pan = context.createStereoPanner();
-    const styleFrequency = [900, 1350, 1900, 2450][profile.shotStyle];
+    const styleFrequency = [700, 1150, 1850, 2700][shotStyle];
     noise.buffer = noiseBuffer;
     noise.playbackRate.setValueAtTime(0.82 + random() * 0.36, now);
-    filter.type = profile.shotStyle === 3 ? 'highpass' : 'bandpass';
-    filter.frequency.setValueAtTime(styleFrequency * (0.78 + random() * 0.44), now);
+    filter.type = shotStyle === 3 ? 'highpass' : 'bandpass';
+    filter.frequency.setValueAtTime(styleFrequency * (0.88 + random() * 0.24), now);
     filter.Q.setValueAtTime(0.55 + random() * 1.25, now);
     pan.pan.setValueAtTime((random() - 0.5) * 0.4, now);
     noiseEnvelope.gain.setValueAtTime(0.0001, now);
@@ -81,7 +99,12 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const random = profile.random;
     const degree = profile.scale[Math.floor(random() * profile.scale.length)];
     const octave = random() < 0.22 ? 0 : random() < 0.72 ? 1 : 2;
-    const midi = profile.rootMidi + degree + octave * 12;
+    let midi = profile.rootMidi + degree + octave * 12;
+    if (midi === previousMusicMidi) {
+      const nextDegree = profile.scale[(profile.scale.indexOf(degree) + 1) % profile.scale.length];
+      midi = profile.rootMidi + nextDegree + octave * 12;
+    }
+    previousMusicMidi = midi;
     const frequency = 440 * 2 ** ((midi - 69) / 12);
     const duration = 1.2 + random() * 3.8;
     const volumeVariation = 0.72 + random() * 0.56;
@@ -89,7 +112,8 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const oscillator = context.createOscillator();
     const filter = context.createBiquadFilter();
     const envelope = context.createGain();
-    oscillator.type = profile.toneStyle === 0 ? 'sine' : profile.toneStyle === 1 ? 'triangle' : 'sine';
+    const toneStyle = nextToneStyle();
+    oscillator.type = toneStyle === 0 ? 'sine' : 'triangle';
     oscillator.frequency.setValueAtTime(frequency * (0.992 + random() * 0.016), startAt);
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(700 + random() * 1800, startAt);
@@ -112,7 +136,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
       const harmonyMidi = midi + (random() < 0.5 ? 3 : 7);
       const harmony = context.createOscillator();
       const harmonyEnvelope = context.createGain();
-      harmony.type = 'sine';
+      harmony.type = toneStyle === 0 ? 'triangle' : 'sine';
       harmony.frequency.setValueAtTime(440 * 2 ** ((harmonyMidi - 69) / 12), startAt);
       harmonyEnvelope.gain.setValueAtTime(0.0001, startAt);
       harmonyEnvelope.gain.linearRampToValueAtTime(0.045 * volumeVariation, startAt + 0.24);
@@ -141,9 +165,8 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
       return activeShots > 0;
     },
     getToneType(baseType) {
-      if (profile.toneStyle === 0 || baseType === 'sine') return baseType;
-      if (baseType === 'triangle') return profile.toneStyle === 1 ? 'sine' : 'triangle';
-      return profile.toneStyle === 1 ? 'triangle' : baseType;
+      if (baseType !== 'sine' && baseType !== 'triangle') return baseType;
+      return nextToneStyle() === 0 ? 'sine' : 'triangle';
     },
     startMusic(level) {
       const boundedLevel = Math.max(0, Math.min(1, level));
