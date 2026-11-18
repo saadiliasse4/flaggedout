@@ -185,6 +185,7 @@ h1 { margin: 17px 0 0; font: 800 clamp(34px,4.1cqw,56px)/.9 'Barlow Condensed', 
 h1 span { display: block; margin-top: 8px; color: #b1c1d5; font: 600 13px 'DM Mono', monospace; letter-spacing: .21em; }
 .intro-copy { margin: 15px 0 25px; color: #a5b3c4; font-size: 12px; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px 18px; }
+.settings-section-heading { grid-column: 1 / -1; margin: 3px 0 -4px; border-top: 1px solid var(--line); padding-top: 14px; color: var(--cyan); font: 9px 'DM Mono', monospace; letter-spacing: .16em; }
 .setting { display: block; color: #8798ae; font: 9px 'DM Mono', monospace; letter-spacing: .08em; }
 .setting > span { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; }
 .setting b { color: #eaf6ff; font-weight: 500; }

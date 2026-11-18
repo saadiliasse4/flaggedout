@@ -46,8 +46,12 @@ sound sequence, music scale, tone character, and shot timbre.
   remain tied to their country names.
 - A user-uploaded music file remains the selected source; playback rate and
   bounded volume variation change when Randoming is enabled.
-- Random volume variation is multiplied by the user's volume setting and
+- Random volume variation is multiplied by the matching volume control and
   stays within 82%–118% of that setting (never above full element volume).
+- Settings have separate saved controls for announcement voices, timer beeps,
+  sound effects, shots, and background music. Older saved settings migrate the
+  former shared effects/voice level to the new announcement, timer, and effects
+  controls.
 - Randoming OFF keeps the recorded shot and default soundtrack.
 
 This makes recent generated sound profiles and event sequences different in
@@ -88,15 +92,20 @@ user's configured shot interval as its baseline:
   choice is not repeated until its pool is used; when the pool reshuffles, its
   first choice also avoids repeating the previous pool's last choice where
   possible.
+- Shooting stars use randomly generated hues and saturation/lightness rather
+  than a fixed color list; each new star avoids the immediately preceding hue.
+- Random Shot Mode and Randoming choose 1–7 shots per burst when enough targets
+  remain; the count is automatically capped to the available targets.
 - Each flag starts with a randomized speed and, while moving, gets a new
   randomized speed every 2–6 seconds. Its direction is preserved when the
   speed changes; collisions and movement impulses can still affect its motion.
 - Voice announcements retain the same recorded words when Randoming is
   enabled, but their playback rate and volume vary.
-- The arena border continuously cycles through the full hue range and moves
-  slightly at occasional intervals, without moving the arena physics. Both
-  the shot reload timer and next-cycle countdown get a new color when their
-  displayed value changes.
+- The arena border cycles through the full hue range and moves slightly at
+  occasional intervals, without moving the arena physics. With Randoming ON,
+  each full color cycle has a 50% chance of pausing at a random hue for 1–45
+  seconds. Both the shot reload timer and next-cycle countdown get a new color
+  when their displayed value changes.
 - Playback rates stay within the bounds for their sound type: short effects
   use `0.90`–`1.10`, longer effects use `0.92`–`1.08`, and speech and selected
   music use `0.90`–`1.10`.

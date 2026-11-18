@@ -1,7 +1,5 @@
 export function chooseRandomShotCount(random = Math.random) {
-  const roll = random();
-  if (roll < 0.85) return 1;
-  return roll < 0.97 ? 2 : 3;
+  return 1 + Math.floor(random() * 7);
 }
 
 export function getSafeShotCount(desiredCount, survivorCount, eligibleTargetCount) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isRandomingEnabled } from './randoming.js';
 
 const ARENA_RADIUS = 5.95;
 const ARENA_SURFACE_COLOR = 0x101b32;
@@ -162,6 +163,18 @@ export function createArena(scene) {
   let borderHue = 0.78;
   const borderColor = new THREE.Color();
   const borderHighlightColor = new THREE.Color();
+  let borderHueProgress = borderHue;
+  let borderPauseRemaining = 0;
+  let borderPauseModeEnabled = isRandomingEnabled();
+  let borderPauseTarget = 0;
+  let borderPauseWillHappen = false;
+  function scheduleBorderPause(firstCycle = false) {
+    const cycleStart = Math.floor(borderHueProgress) + (firstCycle ? 0 : 1);
+    borderPauseTarget = cycleStart + Math.random();
+    if (borderPauseTarget <= borderHueProgress) borderPauseTarget += 1;
+    borderPauseWillHappen = Math.random() < 0.5;
+  }
+  scheduleBorderPause(true);
   let borderMovementWait = 1.5 + Math.random() * 3.5;
   let borderMovementDuration = 0;
   let borderMovementElapsed = 0;
@@ -276,7 +289,26 @@ export function createArena(scene) {
       shadowGroup.rotation.y += delta * SHADOW_ROTATION_SPEED;
       animatedBorder.rotation.y += delta * BORDER_ROTATION_SPEED;
       threeDBorder.rotation.y += delta * BORDER_ROTATION_SPEED;
-      borderHue = (borderHue + delta * BORDER_HUE_SPEED) % 1;
+      const randomingEnabled = isRandomingEnabled();
+      if (randomingEnabled !== borderPauseModeEnabled) {
+        borderPauseModeEnabled = randomingEnabled;
+        borderPauseRemaining = 0;
+        if (randomingEnabled) scheduleBorderPause(true);
+      }
+      if (randomingEnabled && borderPauseRemaining > 0) {
+        borderPauseRemaining = Math.max(0, borderPauseRemaining - delta);
+        if (borderPauseRemaining === 0) scheduleBorderPause();
+      } else {
+        const nextHueProgress = borderHueProgress + delta * BORDER_HUE_SPEED;
+        if (randomingEnabled && borderPauseTarget > borderHueProgress && borderPauseTarget <= nextHueProgress) {
+          borderHueProgress = borderPauseTarget;
+          if (borderPauseWillHappen) borderPauseRemaining = 1 + Math.random() * 44;
+          else scheduleBorderPause();
+        } else {
+          borderHueProgress = nextHueProgress;
+        }
+      }
+      borderHue = borderHueProgress % 1;
       borderColor.setHSL(borderHue, 0.92, 0.62);
       borderHighlightColor.setHSL((borderHue + 0.12) % 1, 0.92, 0.68);
       arenaEdge.material.color.copy(borderColor);

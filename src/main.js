@@ -44,7 +44,7 @@ let soldierAnnouncementTimer = null;
 let soldierAnnouncementPlaying = false;
 let soldierAnnouncementWarningShown = false;
 const initialSettings = ui.getSettings();
-const initialVoiceVolume = soundEnabled && initialSettings.voiceAnnouncements ? initialSettings.volume : 0;
+const initialVoiceVolume = soundEnabled && initialSettings.voiceAnnouncements ? initialSettings.announcementVolume : 0;
 eliminationAudio.setVolume(initialVoiceVolume);
 winnerAudio.setVolume(initialVoiceVolume);
 cycleAnnouncementAudio.setVolume(initialVoiceVolume);
@@ -92,6 +92,7 @@ let aimTarget = null;
 let aimTimer = 0;
 let audioContext = null;
 let effectsGainNode = null;
+let timerGainNode = null;
 let masterGainNode = null;
 let liveSoundscape = null;
 let activeToneCount = 0;
@@ -846,7 +847,7 @@ function setGainLevel(gainNode, level) {
 
 function updateAudioVolumes() {
   const settings = ui.getSettings();
-  const voiceVolume = soundEnabled && settings.voiceAnnouncements ? settings.volume : 0;
+  const voiceVolume = soundEnabled && settings.voiceAnnouncements ? settings.announcementVolume : 0;
   eliminationAudio.setVolume(voiceVolume);
   winnerAudio.setVolume(voiceVolume);
   cycleAnnouncementAudio.setVolume(voiceVolume);
@@ -857,7 +858,8 @@ function updateAudioVolumes() {
     cycleAnnouncementAudio.stop();
     stopSoldierAnnouncement();
   }
-  setGainLevel(effectsGainNode, soundEnabled ? settings.volume : 0);
+  setGainLevel(effectsGainNode, soundEnabled ? settings.effectsVolume : 0);
+  setGainLevel(timerGainNode, soundEnabled ? settings.timerVolume : 0);
   for (const player of gunshotAudioPlayers) {
     player.volume = soundEnabled ? settings.shotVolume : 0;
   }
@@ -865,7 +867,7 @@ function updateAudioVolumes() {
 
 function scheduleSoldierAnnouncement() {
   const settings = ui.getSettings();
-  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.volume <= 0
+  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0
     || soldierAnnouncementPlaying || soldierAnnouncementTimer !== null) return;
   const delay = isRandomingEnabled()
     ? chooseNonRepeatingValue('soldier-announcement-delay', Array.from({ length: 21 }, (_, index) => 20000 + index * 1000))
@@ -876,7 +878,7 @@ function scheduleSoldierAnnouncement() {
 function playSoldierAnnouncementWhenAvailable() {
   soldierAnnouncementTimer = null;
   const settings = ui.getSettings();
-  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.volume <= 0) return;
+  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0) return;
   const otherAudioPlaying = winnerAudio.isPlaying()
     || cycleAnnouncementAudio.isPlaying()
     || activeToneCount > 0
@@ -890,7 +892,7 @@ function playSoldierAnnouncementWhenAvailable() {
   eliminationAudio.pauseForPriority();
   try {
     randomizeAudioPitch(soldierAnnouncementAudio);
-    randomizeAudioVolume(soldierAnnouncementAudio, settings.volume);
+    randomizeAudioVolume(soldierAnnouncementAudio, settings.announcementVolume);
     soldierAnnouncementAudio.play()?.catch((error) => {
       if (!soldierAnnouncementWarningShown) {
         soldierAnnouncementWarningShown = true;
@@ -943,6 +945,7 @@ function ensureAudioContext() {
     if (!AudioContextConstructor) return false;
     audioContext = new AudioContextConstructor();
     effectsGainNode = audioContext.createGain();
+    timerGainNode = audioContext.createGain();
     masterGainNode = audioContext.createGain();
     masterGainNode.gain.value = 0.85;
     const outputCompressor = audioContext.createDynamicsCompressor();
@@ -952,6 +955,7 @@ function ensureAudioContext() {
     outputCompressor.attack.value = 0.005;
     outputCompressor.release.value = 0.16;
     effectsGainNode.connect(masterGainNode);
+    timerGainNode.connect(masterGainNode);
     masterGainNode.connect(outputCompressor).connect(audioContext.destination);
     updateAudioVolumes();
   }
@@ -966,7 +970,7 @@ function ensureAudioContext() {
   return true;
 }
 
-function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency) {
+function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency, channel = 'effects') {
   const level = volume * 2;
   if (!soundEnabled || level <= 0 || activeToneCount >= 16) return;
   try {
@@ -1055,7 +1059,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
       stopTimes.set(noise, startAt + noiseDuration);
     }
 
-    oscillator.connect(gain).connect(effectsGainNode);
+    oscillator.connect(gain).connect(channel === 'timer' ? timerGainNode : effectsGainNode);
     let remainingSources = sources.length;
     const finishSource = () => {
       remainingSources--;
@@ -1074,6 +1078,10 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
   } catch (error) {
     console.warn('Procedural audio is unavailable.', error);
   }
+}
+
+function playTimerTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency) {
+  playTone(frequency, duration, type, volume, delay, endFrequency, 'timer');
 }
 
 function playGoJingle() {
@@ -1593,7 +1601,7 @@ function fireAtTarget() {
     const desiredShotCount = settings.randoming
       ? chooseNonRepeatingValue(
         'shot-count',
-        Array.from({ length: Math.min(3, survivors.length - 1, candidates.length + 1) }, (_, index) => index + 1)
+        Array.from({ length: Math.min(7, survivors.length - 1, candidates.length + 1) }, (_, index) => index + 1)
       )
       : chooseRandomShotCount();
     const shotCount = getSafeShotCount(desiredShotCount, survivors.length, candidates.length);
@@ -1746,7 +1754,7 @@ function updateSaveMode(delta) {
     if (secondsRemaining !== saveModeDisplayedSecond && secondsRemaining > 0) {
       saveModeDisplayedSecond = secondsRemaining;
       ui.updateSaveModeNotice(secondsRemaining);
-      playTone(740, 0.055, 'square', 0.025);
+      playTimerTone(740, 0.055, 'square', 0.025);
     }
     if (saveModeProtectionTimer <= 0) finishSaveMode();
   }
@@ -1861,7 +1869,7 @@ function animate(now) {
       ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : Number(ui.interval.value));
       const displayedSecond = Number(ui.reloadTime.textContent);
       if (Number.isFinite(previousDisplayedSecond) && displayedSecond > 0 && displayedSecond < previousDisplayedSecond) {
-        playTone(880, 0.06, 'sine', 0.025);
+        playTimerTone(880, 0.06, 'sine', 0.025);
       }
       lastHudUpdateTime = performance.now() - hudUpdateStartedAt;
     }
@@ -1910,10 +1918,10 @@ function animate(now) {
       lastNextCycleSecond = countdownSecond;
       ui.updateNextCycleCountdown(countdownSecond);
       if (countdownSecond === 1) cycleAnnouncementAudio.play();
-      if (countdownSecond > 0) playTone(660, 0.08, 'sine', 0.035);
+      if (countdownSecond > 0) playTimerTone(660, 0.08, 'sine', 0.035);
     }
     if (nextCycleTimer <= 0) {
-      playTone(880, 0.14, 'sine', 0.045);
+      playTimerTone(880, 0.14, 'sine', 0.045);
       startBattle();
     } else {
       victoryTime += deltaTime;

@@ -19,7 +19,10 @@ export function createUI(onAction) {
     randomShotMode: byId('random-shot-mode-input'),
     randoming: byId('randoming-input'),
     saveMode: byId('save-mode-input'),
-    volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
+    announcementVolume: byId('announcement-volume-input'),
+    timerVolume: byId('timer-volume-input'),
+    effectsVolume: byId('effects-volume-input'),
+    shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
     gameViewZoom: byId('game-view-zoom'), gameViewZoomValue: byId('game-view-zoom-value'),
     gameViewPosition: byId('game-view-position'), gameViewPositionValue: byId('game-view-position-value'),
     gameViewReset: byId('game-view-reset'),
@@ -88,7 +91,6 @@ export function createUI(onAction) {
       }
       if (savedSettings.audioProfile >= 3) {
         const audioInputs = {
-          volume: ui.volume,
           shotVolume: ui.shotVolume,
           musicVolume: ui.musicVolume
         };
@@ -96,6 +98,18 @@ export function createUI(onAction) {
           const value = savedSettings[key];
           if (typeof value === 'number' && Number.isFinite(value)) {
             input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
+          }
+        }
+        const legacyVolume = savedSettings.volume;
+        const announcementVolume = savedSettings.announcementVolume ?? legacyVolume;
+        if (typeof announcementVolume === 'number' && Number.isFinite(announcementVolume)) {
+          ui.announcementVolume.value = String(Math.min(100, Math.max(0, announcementVolume)));
+        }
+        for (const input of [ui.timerVolume, ui.effectsVolume]) {
+          const value = savedSettings[input === ui.timerVolume ? 'timerVolume' : 'effectsVolume'];
+          const migratedValue = typeof value === 'number' && Number.isFinite(value) ? value : legacyVolume;
+          if (typeof migratedValue === 'number' && Number.isFinite(migratedValue)) {
+            input.value = String(Math.min(100, Math.max(0, migratedValue)));
           }
         }
       }
@@ -123,7 +137,9 @@ export function createUI(onAction) {
         openingShots: Number(ui.openingShots.value),
         appearanceShots: Number(ui.appearanceShots.value),
         accuracy: Number(ui.accuracy.value),
-        volume: Number(ui.volume.value),
+        volume: Number(ui.announcementVolume.value),
+        timerVolume: Number(ui.timerVolume.value),
+        effectsVolume: Number(ui.effectsVolume.value),
         shotVolume: Number(ui.shotVolume.value),
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         randomShotMode: ui.randomShotMode.checked,
@@ -136,7 +152,7 @@ export function createUI(onAction) {
         gameViewPosition: Number(ui.gameViewPosition.value),
         arenaViewZoom: Number(ui.arenaViewZoom.value),
         arenaViewPosition: Number(ui.arenaViewPosition.value),
-        audioProfile: 3,
+        audioProfile: 4,
         soundEnabled,
         renderingEngine: renderingEnginePreference
       }));
@@ -255,7 +271,10 @@ export function createUI(onAction) {
     }
   });
 
-  const settingsInputs = [ui.count, ui.interval, ui.openingShots, ui.appearanceShots, ui.accuracy, ui.volume, ui.shotVolume, ui.musicVolume, ui.speed];
+  const settingsInputs = [
+    ui.count, ui.interval, ui.openingShots, ui.appearanceShots, ui.accuracy,
+    ui.announcementVolume, ui.timerVolume, ui.effectsVolume, ui.shotVolume, ui.musicVolume, ui.speed
+  ];
   for (const input of settingsInputs) input.addEventListener('input', () => {
     updateSettingLabels();
     saveSettings();
@@ -366,7 +385,9 @@ export function createUI(onAction) {
     byId('opening-shots-value').textContent = ui.openingShots.value;
     byId('appearance-shots-value').textContent = ui.appearanceShots.value;
     byId('accuracy-value').textContent = `${ui.accuracy.value}%`;
-    byId('volume-value').textContent = `${ui.volume.value}%`;
+    byId('announcement-volume-value').textContent = `${ui.announcementVolume.value}%`;
+    byId('timer-volume-value').textContent = `${ui.timerVolume.value}%`;
+    byId('effects-volume-value').textContent = `${ui.effectsVolume.value}%`;
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
@@ -763,7 +784,9 @@ export function createUI(onAction) {
         openingShots: Number(ui.openingShots.value),
         appearanceShots: Number(ui.appearanceShots.value),
         accuracy: Number(ui.accuracy.value) / 100,
-        volume: Number(ui.volume.value) / 100,
+        announcementVolume: Number(ui.announcementVolume.value) / 100,
+        timerVolume: Number(ui.timerVolume.value) / 100,
+        effectsVolume: Number(ui.effectsVolume.value) / 100,
         shotVolume: Number(ui.shotVolume.value) / 100,
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         backgroundMusic: ui.musicEnabled.checked,
