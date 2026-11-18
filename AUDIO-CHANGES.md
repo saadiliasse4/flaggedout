@@ -56,12 +56,19 @@ user's configured shot interval as its baseline:
 - Between winning cycles, the countdown varies from 3–7 seconds in 0.5-second
   steps.
 - Shot counts, flag movement speeds, soldier uniform palettes, bullet colors,
-  particle colors, and audio playback rates use shuffled pools. A choice is
-  not repeated until its pool is used; when the pool reshuffles, its first
-  choice also avoids repeating the previous pool's last choice where possible.
+  particle colors, and non-voice audio playback rates use shuffled pools. A
+  choice is not repeated until its pool is used; when the pool reshuffles, its
+  first choice also avoids repeating the previous pool's last choice where
+  possible.
 - Each flag starts with a randomized speed and, while moving, gets a new
   randomized speed every 2–6 seconds. Its direction is preserved when the
   speed changes; collisions and movement impulses can still affect its motion.
+- Voice announcements retain their existing pitch behavior when Randoming is
+  enabled.
+- The arena border continuously cycles through the full hue range and moves
+  slightly at occasional intervals, without moving the arena physics. Both
+  the shot reload timer and next-cycle countdown get a new color when their
+  displayed value changes.
 - The shared audio-rate pool has 41 values from `0.80` to `1.20` in `0.01`
   increments. Rates do not repeat across audio types until those values have
   been used, then the pool is shuffled again.

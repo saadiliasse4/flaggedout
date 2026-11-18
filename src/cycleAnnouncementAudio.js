@@ -22,7 +22,7 @@ export function createCycleAnnouncementAudio() {
       audio.currentTime = 0;
       audio.src = '/audio/cycle-start.mp3';
       audio.volume = volume;
-      randomizeAudioPitch(audio);
+      randomizeAudioPitch(audio, 0.9, 1.1, false);
       playing = true;
       try {
         audio.play()?.catch(() => {

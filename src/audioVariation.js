@@ -2,12 +2,12 @@ import { chooseNonRepeatingNumber, isRandomingEnabled } from './randoming.js';
 
 let previousPlaybackRate = null;
 
-export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15) {
+export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15, useRandoming = true) {
   if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum <= 0 || maximum <= minimum) {
     throw new RangeError('Playback-rate bounds must be finite, positive, and increasing.');
   }
 
-  if (isRandomingEnabled()) {
+  if (useRandoming && isRandomingEnabled()) {
     return chooseNonRepeatingNumber('audio-playback-rate', 0.8, 1.2, 0.01);
   }
 
@@ -29,9 +29,9 @@ export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15) {
   return playbackRate;
 }
 
-export function randomizeAudioPitch(audio, minimum = 0.9, maximum = 1.1) {
+export function randomizeAudioPitch(audio, minimum = 0.9, maximum = 1.1, useRandoming = true) {
   if ('preservesPitch' in audio) audio.preservesPitch = false;
   if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = false;
   if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = false;
-  audio.playbackRate = getRandomPlaybackRate(minimum, maximum);
+  audio.playbackRate = getRandomPlaybackRate(minimum, maximum, useRandoming);
 }

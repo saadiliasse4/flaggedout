@@ -171,14 +171,16 @@ export class Canvas2DRenderer {
       }
 
       if (arenaCanvas.animatedBorder.visible) {
+        const borderX = toX(arenaCanvas.animatedBorder.position.x);
+        const borderY = toY(arenaCanvas.animatedBorder.position.z);
         context.beginPath();
-        context.arc(arenaX, arenaY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(173, 73, 255, 0.95)';
+        context.arc(borderX, borderY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.strokeStyle = arena.borderColor;
         context.lineWidth = Math.max(2, 0.14 * Math.min(scaleX, scaleY));
         context.stroke();
         context.beginPath();
-        context.arc(arenaX, arenaY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(139, 234, 255, 0.95)';
+        context.arc(borderX, borderY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.strokeStyle = arena.borderHighlightColor;
         context.lineWidth = Math.max(1, 0.045 * Math.min(scaleX, scaleY));
         context.stroke();
         drawOperations += 2;

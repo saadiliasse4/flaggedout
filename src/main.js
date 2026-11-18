@@ -875,7 +875,7 @@ function playSoldierAnnouncementWhenAvailable() {
   eliminationAudio.setPlaybackBlocked(true);
   eliminationAudio.pauseForPriority();
   try {
-    randomizeAudioPitch(soldierAnnouncementAudio);
+    randomizeAudioPitch(soldierAnnouncementAudio, 0.9, 1.1, false);
     soldierAnnouncementAudio.play()?.catch((error) => {
       if (!soldierAnnouncementWarningShown) {
         soldierAnnouncementWarningShown = true;

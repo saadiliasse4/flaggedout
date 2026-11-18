@@ -25,7 +25,7 @@ export function createEliminationAudioPlayer() {
     playing = true;
     audio.src = `/audio/eliminations/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
     audio.volume = volume;
-    randomizeAudioPitch(audio);
+    randomizeAudioPitch(audio, 0.9, 1.1, false);
 
     try {
       const playback = audio.play();
@@ -64,7 +64,7 @@ export function createEliminationAudioPlayer() {
       pausedForPriority = false;
       const playbackGeneration = generation;
       try {
-        randomizeAudioPitch(audio);
+        randomizeAudioPitch(audio, 0.9, 1.1, false);
         audio.play()?.catch(() => {
           if (playbackGeneration === generation) finishCurrent();
         });

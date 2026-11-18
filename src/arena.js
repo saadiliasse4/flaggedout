@@ -4,6 +4,7 @@ const ARENA_RADIUS = 5.95;
 const ARENA_SURFACE_COLOR = 0x101b32;
 const SHADOW_ROTATION_SPEED = 0.32;
 const BORDER_ROTATION_SPEED = (Math.PI * 2) / 9;
+const BORDER_HUE_SPEED = 0.08;
 
 function createRotatingShadows() {
   const canvas = document.createElement('canvas');
@@ -49,14 +50,14 @@ function createArenaBorderTexture() {
   if (!context) throw new Error('Could not create the arena border texture.');
 
   const gradient = context.createLinearGradient(0, 0, canvas.width, 0);
-  gradient.addColorStop(0, 'rgba(173, 73, 255, 0.68)');
-  gradient.addColorStop(0.65, 'rgba(173, 73, 255, 0.68)');
-  gradient.addColorStop(0.75, 'rgba(218, 86, 255, 0.95)');
-  gradient.addColorStop(0.772, '#fff1ff');
-  gradient.addColorStop(0.783, '#ff5ae9');
-  gradient.addColorStop(0.806, '#a84cff');
-  gradient.addColorStop(0.85, 'rgba(173, 73, 255, 0.68)');
-  gradient.addColorStop(1, 'rgba(173, 73, 255, 0.68)');
+  gradient.addColorStop(0, 'rgba(255, 255, 255, 0.68)');
+  gradient.addColorStop(0.65, 'rgba(255, 255, 255, 0.68)');
+  gradient.addColorStop(0.75, 'rgba(255, 255, 255, 0.95)');
+  gradient.addColorStop(0.772, '#fff');
+  gradient.addColorStop(0.783, '#fff');
+  gradient.addColorStop(0.806, '#fff');
+  gradient.addColorStop(0.85, 'rgba(255, 255, 255, 0.68)');
+  gradient.addColorStop(1, 'rgba(255, 255, 255, 0.68)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -158,6 +159,14 @@ export function createArena(scene) {
   const edgeHighlight = addRing(glowGroup, ARENA_RADIUS, 0.012, 0x8beaff, 0.72);
   edgeHighlight.position.y = 0.001;
   edgeHighlight.renderOrder = 3;
+  let borderHue = 0.78;
+  const borderColor = new THREE.Color();
+  const borderHighlightColor = new THREE.Color();
+  let borderMovementWait = 1.5 + Math.random() * 3.5;
+  let borderMovementDuration = 0;
+  let borderMovementElapsed = 0;
+  const borderMovementStart = new THREE.Vector2();
+  const borderMovementTarget = new THREE.Vector2();
 
   const solidFloor = new THREE.Mesh(
     new THREE.CylinderGeometry(6.22, 6.22, 0.3, 128),
@@ -267,7 +276,44 @@ export function createArena(scene) {
       shadowGroup.rotation.y += delta * SHADOW_ROTATION_SPEED;
       animatedBorder.rotation.y += delta * BORDER_ROTATION_SPEED;
       threeDBorder.rotation.y += delta * BORDER_ROTATION_SPEED;
+      borderHue = (borderHue + delta * BORDER_HUE_SPEED) % 1;
+      borderColor.setHSL(borderHue, 0.92, 0.62);
+      borderHighlightColor.setHSL((borderHue + 0.12) % 1, 0.92, 0.68);
+      arenaEdge.material.color.copy(borderColor);
+      edgeHighlight.material.color.copy(borderHighlightColor);
+      border.material.color.copy(borderColor);
+      upperRail.material.color.copy(borderColor);
+      lowerRail.material.color.copy(borderHighlightColor);
+      threeDBorderMesh.material.color.copy(borderColor);
+
+      if (borderMovementDuration > 0) {
+        borderMovementElapsed = Math.min(borderMovementElapsed + delta, borderMovementDuration);
+        const progress = borderMovementElapsed / borderMovementDuration;
+        const easedProgress = progress * progress * (3 - 2 * progress);
+        animatedBorder.position.x = THREE.MathUtils.lerp(borderMovementStart.x, borderMovementTarget.x, easedProgress);
+        animatedBorder.position.z = THREE.MathUtils.lerp(borderMovementStart.y, borderMovementTarget.y, easedProgress);
+        threeDBorder.position.x = animatedBorder.position.x;
+        threeDBorder.position.z = animatedBorder.position.z;
+        if (progress === 1) {
+          borderMovementDuration = 0;
+          borderMovementWait = 1.5 + Math.random() * 3.5;
+        }
+      } else {
+        borderMovementWait -= delta;
+        if (borderMovementWait <= 0) {
+          borderMovementStart.set(animatedBorder.position.x, animatedBorder.position.z);
+          borderMovementTarget.set((Math.random() - 0.5) * 0.24, (Math.random() - 0.5) * 0.24);
+          borderMovementDuration = 0.45 + Math.random() * 0.55;
+          borderMovementElapsed = 0;
+        }
+      }
       blueLight.intensity = 31 * (0.94 + Math.sin(performance.now() * 0.0016) * 0.06);
+    },
+    get borderColor() {
+      return `hsl(${(borderHue * 360).toFixed(1)} 92% 62%)`;
+    },
+    get borderHighlightColor() {
+      return `hsl(${(((borderHue + 0.12) % 1) * 360).toFixed(1)} 92% 68%)`;
     },
     set3D(enabled) {
       flatGroup.visible = !enabled;

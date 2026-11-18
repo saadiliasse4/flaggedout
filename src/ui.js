@@ -53,6 +53,14 @@ export function createUI(onAction) {
   let backgroundMusicFile = null;
   let performanceStatsVisible = false;
   let renderingEnginePreference = 'webgl';
+  let reloadTimerHue = null;
+  let nextCycleCountdownHue = null;
+  function chooseDifferentHue(previousHue) {
+    const hue = Math.random() * 360;
+    if (previousHue === null) return hue;
+    const difference = Math.abs(hue - previousHue);
+    return Math.min(difference, 360 - difference) < 35 ? (hue + 180) % 360 : hue;
+  }
   try {
     const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey) || 'null');
     if (savedSettings && typeof savedSettings === 'object' && !Array.isArray(savedSettings)) {
@@ -481,6 +489,10 @@ export function createUI(onAction) {
     const label = mode === 'deploying' ? 'FIRE' : 'RELOAD';
     const time = mode === 'deploying' ? 'GO' : String(Math.ceil(Math.max(0, remaining)));
     const progressValue = `${progress * 100}%`;
+    if (ui.reloadTime.textContent !== time || ui.reload.dataset.mode !== mode) {
+      reloadTimerHue = chooseDifferentHue(reloadTimerHue);
+      ui.reload.style.setProperty('--reload-hue', reloadTimerHue.toFixed(1));
+    }
     if (ui.reload.classList.contains('hidden') !== hidden) ui.reload.classList.toggle('hidden', hidden);
     if (ui.reload.dataset.mode !== mode) ui.reload.dataset.mode = mode;
     if (ui.reloadLabel.textContent !== label) ui.reloadLabel.textContent = label;
@@ -676,6 +688,8 @@ export function createUI(onAction) {
   }
   function updateNextCycleCountdown(seconds) {
     ui.nextCycleCountdown.textContent = seconds > 0 ? `NEXT CYCLE IN ${seconds}` : 'NEXT CYCLE STARTING';
+    nextCycleCountdownHue = chooseDifferentHue(nextCycleCountdownHue);
+    ui.nextCycleCountdown.style.setProperty('--countdown-hue', nextCycleCountdownHue.toFixed(1));
   }
   updateSettingLabels();
 

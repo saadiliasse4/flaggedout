@@ -33,7 +33,7 @@ export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
       onPlaybackStateChange();
       audio.src = `/audio/winners/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
       audio.volume = volume;
-      randomizeAudioPitch(audio);
+      randomizeAudioPitch(audio, 0.9, 1.1, false);
 
       try {
         audio.play()?.catch(() => {
