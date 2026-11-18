@@ -32,8 +32,10 @@ sound sequence, music scale, tone character, and shot timbre.
 - Default background music is generated as a changing sequence of notes and
   harmonies instead of reusing the same music file. Consecutive notes do not
   repeat the same pitch, and their tone color changes as the game runs.
-- Procedural effects and alert sounds use new pitches, timbres, and bounded
-  amplitude variations.
+- Procedural effects select among oscillator, layered-harmonic, frequency-
+  modulated, and filtered-noise synthesis methods. The method avoids repeating
+  on consecutive effects, while each playback also receives fresh pitch,
+  duration, filter, and bounded amplitude values.
 - Timer beeps and other effects get fresh randomized waveform, pitch, glide,
   duration, attack, and amplitude parameters on every playback. Short effects
   use a subtle `0.90`–`1.10` pitch range; longer effects use `0.92`–`1.08`.

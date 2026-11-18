@@ -977,12 +977,16 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
     const randomingEnabled = isRandomingEnabled();
     const random = randomingEnabled ? getLiveAudioProfile().random : Math.random;
     const isShortCue = duration <= 0.18;
+    const effectAlgorithm = randomingEnabled ? liveSoundscape?.getNextEffectAlgorithm() ?? 'tone' : 'tone';
     const pitchFactor = randomingEnabled
       ? (isShortCue ? 0.9 : 0.92) + random() * (isShortCue ? 0.2 : 0.16)
       : getRandomPlaybackRate();
     const toneDuration = randomingEnabled ? duration * (0.9 + random() * 0.2) : duration;
     const endAt = startAt + toneDuration;
     const volumeFactor = getRandomAudioVolumeScale();
+    const sources = [oscillator];
+    const nodes = [gain];
+    const stopTimes = new Map([[oscillator, endAt]]);
     let tracked = false;
     oscillator.type = randomingEnabled ? liveSoundscape?.getToneType(type) ?? type : type;
     const startFrequency = frequency * pitchFactor;
@@ -999,14 +1003,72 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
       : Math.min(0.008, duration / 4);
     gain.gain.linearRampToValueAtTime(level * volumeFactor, startAt + attackDuration);
     gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+
+    if (effectAlgorithm === 'harmonic') {
+      const harmonic = audioContext.createOscillator();
+      const harmonicGain = audioContext.createGain();
+      const harmonicRatio = 1.5 + random() * 1.5;
+      harmonic.type = oscillator.type === 'sine' ? 'triangle' : 'sine';
+      harmonic.frequency.setValueAtTime(startFrequency * harmonicRatio, startAt);
+      if (targetFrequency !== startFrequency) {
+        harmonic.frequency.exponentialRampToValueAtTime(targetFrequency * harmonicRatio, endAt);
+      }
+      harmonicGain.gain.setValueAtTime(0.12 + random() * 0.12, startAt);
+      harmonic.connect(harmonicGain).connect(gain);
+      sources.push(harmonic);
+      nodes.push(harmonicGain);
+      stopTimes.set(harmonic, endAt);
+    } else if (effectAlgorithm === 'fm') {
+      const modulator = audioContext.createOscillator();
+      const modulationGain = audioContext.createGain();
+      modulator.type = 'sine';
+      modulator.frequency.setValueAtTime(5 + random() * 27, startAt);
+      modulationGain.gain.setValueAtTime(4 + random() * 28, startAt);
+      modulator.connect(modulationGain).connect(oscillator.frequency);
+      sources.push(modulator);
+      nodes.push(modulationGain);
+      stopTimes.set(modulator, endAt);
+    } else if (effectAlgorithm === 'noise') {
+      const noiseDuration = Math.min(toneDuration, 0.025 + random() * 0.025);
+      const noiseBuffer = audioContext.createBuffer(
+        1,
+        Math.ceil(audioContext.sampleRate * noiseDuration),
+        audioContext.sampleRate
+      );
+      const samples = noiseBuffer.getChannelData(0);
+      for (let index = 0; index < samples.length; index++) samples[index] = random() * 2 - 1;
+      const noise = audioContext.createBufferSource();
+      const noiseFilter = audioContext.createBiquadFilter();
+      const noiseGain = audioContext.createGain();
+      const filterTypes = ['bandpass', 'lowpass', 'highpass'];
+      noise.buffer = noiseBuffer;
+      noise.playbackRate.setValueAtTime(0.8 + random() * 0.4, startAt);
+      noiseFilter.type = filterTypes[Math.floor(random() * filterTypes.length)];
+      noiseFilter.frequency.setValueAtTime(500 + random() * 3500, startAt);
+      noiseFilter.Q.setValueAtTime(0.5 + random() * 1.5, startAt);
+      noiseGain.gain.setValueAtTime(0.0001, startAt);
+      noiseGain.gain.linearRampToValueAtTime(0.04 + random() * 0.05, startAt + Math.min(0.006, noiseDuration / 3));
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, startAt + noiseDuration);
+      noise.connect(noiseFilter).connect(noiseGain).connect(gain);
+      sources.push(noise);
+      nodes.push(noiseFilter, noiseGain);
+      stopTimes.set(noise, startAt + noiseDuration);
+    }
+
     oscillator.connect(gain).connect(effectsGainNode);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
+    let remainingSources = sources.length;
+    const finishSource = () => {
+      remainingSources--;
+      if (remainingSources !== 0) return;
+      sources.forEach((source) => source.disconnect());
+      nodes.forEach((node) => node.disconnect());
       if (tracked) activeToneCount--;
     };
-    oscillator.start(startAt);
-    oscillator.stop(endAt);
+    for (const source of sources) {
+      source.onended = finishSource;
+      source.start(startAt);
+      source.stop(stopTimes.get(source));
+    }
     activeToneCount++;
     tracked = true;
   } catch (error) {
@@ -1210,6 +1272,15 @@ function playEliminationAlertSound() {
 
     const startAt = audioContext.currentTime;
     const volumeScale = getRandomAudioVolumeScale();
+    const effectAlgorithm = isRandomingEnabled()
+      ? liveSoundscape?.getNextEffectAlgorithm() ?? 'tone'
+      : 'tone';
+    const filterTypeByAlgorithm = {
+      tone: 'lowpass',
+      harmonic: 'bandpass',
+      fm: 'highpass',
+      noise: 'notch'
+    };
     [0, 0.085].forEach((delay, index) => {
       const source = audioContext.createBufferSource();
       const lowPass = audioContext.createBiquadFilter();
@@ -1217,7 +1288,7 @@ function playEliminationAlertSound() {
       const envelope = audioContext.createGain();
       const tapAt = startAt + delay;
       source.buffer = noiseBuffer;
-      lowPass.type = 'lowpass';
+      lowPass.type = filterTypeByAlgorithm[effectAlgorithm];
       const pitchFactor = getRandomPlaybackRate();
       source.playbackRate.setValueAtTime(pitchFactor, tapAt);
       lowPass.frequency.setValueAtTime((index === 0 ? 1150 : 850) * pitchFactor, tapAt);

@@ -15,7 +15,9 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
   let previousShotStyle = profile.shotStyle;
   let previousEffectToneStyle = profile.toneStyle % 3;
   let previousMusicToneStyle = profile.toneStyle % 2;
+  let previousEffectAlgorithm = Math.floor(profile.random() * 4);
   let previousMusicMidi = null;
+  const effectAlgorithms = ['tone', 'harmonic', 'fm', 'noise'];
 
   function chooseDifferentStyle(previousStyle, styleCount) {
     let style = Math.floor(profile.random() * styleCount);
@@ -35,6 +37,11 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     return previousMusicToneStyle;
   }
 
+  function getNextEffectAlgorithm() {
+    previousEffectAlgorithm = chooseDifferentStyle(previousEffectAlgorithm, effectAlgorithms.length);
+    return effectAlgorithms[previousEffectAlgorithm];
+  }
+
   function playShot(volume) {
     if (volume <= 0) return false;
     const now = context.currentTime;
@@ -47,7 +54,21 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const noiseSamples = Math.ceil(context.sampleRate * duration);
     const noiseBuffer = context.createBuffer(1, noiseSamples, context.sampleRate);
     const samples = noiseBuffer.getChannelData(0);
-    for (let index = 0; index < samples.length; index++) samples[index] = random() * 2 - 1;
+    let previousNoiseSample = 0;
+    for (let index = 0; index < samples.length; index++) {
+      const whiteNoise = random() * 2 - 1;
+      if (shotStyle === 1) {
+        previousNoiseSample = previousNoiseSample * 0.84 + whiteNoise * 0.16;
+        samples[index] = Math.max(-1, Math.min(1, previousNoiseSample * 2.5));
+      } else if (shotStyle === 2) {
+        samples[index] = whiteNoise - previousNoiseSample * 0.75;
+        previousNoiseSample = whiteNoise;
+      } else if (shotStyle === 3) {
+        samples[index] = whiteNoise * (random() < 0.18 ? 1 : 0.3);
+      } else {
+        samples[index] = whiteNoise;
+      }
+    }
 
     const noise = context.createBufferSource();
     const filter = context.createBiquadFilter();
@@ -56,7 +77,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const styleFrequency = [700, 1150, 1850, 2700][shotStyle];
     noise.buffer = noiseBuffer;
     noise.playbackRate.setValueAtTime(0.82 + random() * 0.36, now);
-    filter.type = shotStyle === 3 ? 'highpass' : 'bandpass';
+    filter.type = ['bandpass', 'lowpass', 'highpass', 'bandpass'][shotStyle];
     filter.frequency.setValueAtTime(styleFrequency * (0.88 + random() * 0.24), now);
     filter.Q.setValueAtTime(0.55 + random() * 1.25, now);
     pan.pan.setValueAtTime((random() - 0.5) * 0.4, now);
@@ -71,7 +92,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const body = context.createOscillator();
     const bodyEnvelope = context.createGain();
     const startFrequency = 58 + random() * 55;
-    body.type = 'sine';
+    body.type = ['sine', 'triangle', 'sawtooth', 'sine'][shotStyle];
     body.frequency.setValueAtTime(startFrequency, now);
     body.frequency.exponentialRampToValueAtTime(30 + random() * 18, now + 0.09);
     bodyEnvelope.gain.setValueAtTime(0.0001, now);
@@ -167,6 +188,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
 
   return {
     playShot,
+    getNextEffectAlgorithm,
     isShotPlaying() {
       return activeShots > 0;
     },
