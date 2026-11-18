@@ -1,4 +1,4 @@
-import { randomizeAudioPitch } from './audioVariation.js';
+import { randomizeAudioPitch, randomizeAudioVolume } from './audioVariation.js';
 
 export function createCycleAnnouncementAudio() {
   const audio = new Audio();
@@ -21,8 +21,8 @@ export function createCycleAnnouncementAudio() {
       audio.pause();
       audio.currentTime = 0;
       audio.src = '/audio/cycle-start.mp3';
-      audio.volume = volume;
-      randomizeAudioPitch(audio, 0.9, 1.1, false);
+      randomizeAudioPitch(audio);
+      randomizeAudioVolume(audio, volume);
       playing = true;
       try {
         audio.play()?.catch(() => {

@@ -8,10 +8,17 @@ import { Effects } from './effects.js';
 import { Canvas2DRenderer } from './canvas2dRenderer.js';
 import { createUI } from './ui.js';
 import { getCountries } from './flags.js';
+import { getLiveAudioProfile } from './audioProfile.js';
 import { createEliminationAudioPlayer } from './eliminationAudio.js';
 import { createWinnerAudioPlayer } from './winnerAudio.js';
 import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
-import { getRandomPlaybackRate, randomizeAudioPitch } from './audioVariation.js';
+import {
+  getRandomAudioVolumeScale,
+  getRandomPlaybackRate,
+  randomizeAudioPitch,
+  randomizeAudioVolume
+} from './audioVariation.js';
+import { createLiveSoundscape } from './liveSoundscape.js';
 import { createShootingStars } from './shootingStars.js';
 import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } from './shotSelection.js';
 import { chooseNonRepeatingNumber, chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
@@ -86,8 +93,8 @@ let aimTimer = 0;
 let audioContext = null;
 let effectsGainNode = null;
 let masterGainNode = null;
+let liveSoundscape = null;
 let activeToneCount = 0;
-let eliminationAlertNoiseBuffer = null;
 let backgroundMusicStopTimer = null;
 const gunshotAudioPlayers = Array.from({ length: 4 }, () => {
   const player = new Audio('/audio/shot-sound.mp3');
@@ -102,6 +109,8 @@ let uploadedMusicBlob = null;
 let uploadedMusicUrl = null;
 let uploadedMusicAudio = null;
 let uploadedMusicPlaybackWarningShown = false;
+let uploadedMusicVolumeScale = 1;
+let proceduralMusicWarningShown = false;
 let lastFrame = performance.now();
 let cameraTarget = new THREE.Vector3(0, 0.35, 0);
 let shake = 0;
@@ -880,7 +889,8 @@ function playSoldierAnnouncementWhenAvailable() {
   eliminationAudio.setPlaybackBlocked(true);
   eliminationAudio.pauseForPriority();
   try {
-    randomizeAudioPitch(soldierAnnouncementAudio, 0.9, 1.1, false);
+    randomizeAudioPitch(soldierAnnouncementAudio);
+    randomizeAudioVolume(soldierAnnouncementAudio, settings.volume);
     soldierAnnouncementAudio.play()?.catch((error) => {
       if (!soldierAnnouncementWarningShown) {
         soldierAnnouncementWarningShown = true;
@@ -950,6 +960,9 @@ function ensureAudioContext() {
       console.warn('Game audio could not be unlocked.', error);
     });
   }
+  if (isRandomingEnabled() && !liveSoundscape) {
+    liveSoundscape = createLiveSoundscape(audioContext, masterGainNode, updateBackgroundMusic);
+  }
   return true;
 }
 
@@ -963,12 +976,13 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
     const startAt = audioContext.currentTime + delay;
     const endAt = startAt + duration;
     const pitchFactor = getRandomPlaybackRate();
+    const volumeFactor = getRandomAudioVolumeScale();
     let tracked = false;
-    oscillator.type = type;
+    oscillator.type = isRandomingEnabled() ? liveSoundscape?.getToneType(type) ?? type : type;
     oscillator.frequency.setValueAtTime(frequency * pitchFactor, startAt);
     if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency * pitchFactor, endAt);
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.linearRampToValueAtTime(level, startAt + Math.min(0.008, duration / 4));
+    gain.gain.linearRampToValueAtTime(level * volumeFactor, startAt + Math.min(0.008, duration / 4));
     gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
     oscillator.connect(gain).connect(effectsGainNode);
     oscillator.onended = () => {
@@ -991,6 +1005,7 @@ function playGoJingle() {
 }
 
 function stopBackgroundMusic() {
+  liveSoundscape?.stopMusic();
   if (!uploadedMusicAudio || uploadedMusicAudio.paused) return;
   if (backgroundMusicStopTimer !== null) clearTimeout(backgroundMusicStopTimer);
   if (backgroundMusicGain && audioContext) {
@@ -1035,6 +1050,37 @@ function unlockGameAudio() {
 function updateBackgroundMusic() {
   const settings = ui.getSettings();
   const musicFile = ui.getBackgroundMusicFile();
+  if (!isRandomingEnabled()) uploadedMusicVolumeScale = 1;
+  const musicCanPlay = (state === 'PLAYING' || state === 'VICTORY')
+    && soundEnabled && settings.backgroundMusic && settings.musicVolume > 0;
+  if (!musicFile && isRandomingEnabled()) {
+    if (uploadedMusicAudio) {
+      stopBackgroundMusic();
+      disconnectBackgroundMusicAudio();
+      uploadedMusicAudio.pause();
+      if (uploadedMusicUrl) URL.revokeObjectURL(uploadedMusicUrl);
+      uploadedMusicAudio = null;
+      uploadedMusicUrl = null;
+      uploadedMusicBlob = null;
+    }
+    if (!musicCanPlay) {
+      liveSoundscape?.stopMusic();
+      return;
+    }
+    if (ensureAudioContext() && liveSoundscape) {
+      const musicVolumeScale = isGunshotPlaying() || winnerAudio.isPlaying() ? 0.7 : 1;
+      const musicLevel = (settings.musicVolume * musicVolumeScale) ** 2 * 0.7;
+      liveSoundscape.startMusic(musicLevel);
+      return;
+    }
+    if (!proceduralMusicWarningShown) {
+      proceduralMusicWarningShown = true;
+      console.warn('Procedural background music is unavailable; using the original soundtrack.');
+      ui.showToast('Procedural music is unavailable; using the original soundtrack.');
+    }
+  }
+
+  liveSoundscape?.stopMusic();
   if (!uploadedMusicAudio || musicFile !== uploadedMusicBlob) {
     stopBackgroundMusic();
     disconnectBackgroundMusicAudio();
@@ -1049,7 +1095,11 @@ function updateBackgroundMusic() {
     let lastMusicTime = 0;
     musicAudio.addEventListener('timeupdate', () => {
       const currentTime = musicAudio.currentTime;
-      if (currentTime < lastMusicTime) randomizeAudioPitch(musicAudio);
+      if (currentTime < lastMusicTime) {
+        randomizeAudioPitch(musicAudio);
+        uploadedMusicVolumeScale = getRandomAudioVolumeScale();
+        updateBackgroundMusic();
+      }
       lastMusicTime = currentTime;
     });
     musicAudio.addEventListener('error', () => {
@@ -1059,7 +1109,7 @@ function updateBackgroundMusic() {
       ui.showToast('Background music could not be loaded. Check the selected audio file.');
     });
   }
-  if ((state !== 'PLAYING' && state !== 'VICTORY') || !soundEnabled || !settings.backgroundMusic || settings.musicVolume <= 0) {
+  if (!musicCanPlay) {
     stopBackgroundMusic();
     return;
   }
@@ -1069,22 +1119,33 @@ function updateBackgroundMusic() {
   const musicVolumeScale = isGunshotPlaying() || winnerAudio.isPlaying() ? 0.7 : 1;
   const musicLevel = (settings.musicVolume * musicVolumeScale) ** 2;
   if (backgroundMusicGain) {
-    uploadedMusicAudio.volume = 1;
+    uploadedMusicAudio.volume = uploadedMusicVolumeScale;
     if (backgroundMusicStopTimer !== null) {
       clearTimeout(backgroundMusicStopTimer);
       backgroundMusicStopTimer = null;
     }
     if (uploadedMusicAudio.paused) backgroundMusicGain.gain.setValueAtTime(0, audioContext.currentTime);
     backgroundMusicGain.gain.setTargetAtTime(
-      musicLevel * 0.7,
+      musicLevel * 0.7 * uploadedMusicVolumeScale,
       audioContext.currentTime,
       musicVolumeScale < 1 ? 0.015 : 0.22
     );
   } else {
-    uploadedMusicAudio.volume = musicLevel * 0.7;
+    uploadedMusicAudio.volume = musicLevel * 0.7 * uploadedMusicVolumeScale;
   }
   if (uploadedMusicAudio.paused) {
     randomizeAudioPitch(uploadedMusicAudio);
+    uploadedMusicVolumeScale = getRandomAudioVolumeScale();
+    if (backgroundMusicGain) {
+      uploadedMusicAudio.volume = uploadedMusicVolumeScale;
+      backgroundMusicGain.gain.setTargetAtTime(
+        musicLevel * 0.7 * uploadedMusicVolumeScale,
+        audioContext.currentTime,
+        musicVolumeScale < 1 ? 0.015 : 0.22
+      );
+    } else {
+      uploadedMusicAudio.volume = musicLevel * 0.7 * uploadedMusicVolumeScale;
+    }
     uploadedMusicAudio.play().then(() => {
       uploadedMusicPlaybackWarningShown = false;
     }).catch((error) => {
@@ -1127,20 +1188,20 @@ function playEliminationAlertSound() {
     if (!ensureAudioContext()) return;
     const sampleRate = audioContext.sampleRate;
     const sampleCount = Math.ceil(sampleRate * 0.055);
-    if (!eliminationAlertNoiseBuffer) {
-      eliminationAlertNoiseBuffer = audioContext.createBuffer(1, sampleCount, sampleRate);
-      const samples = eliminationAlertNoiseBuffer.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    }
+    const noiseBuffer = audioContext.createBuffer(1, sampleCount, sampleRate);
+    const samples = noiseBuffer.getChannelData(0);
+    const random = isRandomingEnabled() ? getLiveAudioProfile().random : Math.random;
+    for (let i = 0; i < samples.length; i++) samples[i] = random() * 2 - 1;
 
     const startAt = audioContext.currentTime;
+    const volumeScale = getRandomAudioVolumeScale();
     [0, 0.085].forEach((delay, index) => {
       const source = audioContext.createBufferSource();
       const lowPass = audioContext.createBiquadFilter();
       const resonator = audioContext.createBiquadFilter();
       const envelope = audioContext.createGain();
       const tapAt = startAt + delay;
-      source.buffer = eliminationAlertNoiseBuffer;
+      source.buffer = noiseBuffer;
       lowPass.type = 'lowpass';
       const pitchFactor = getRandomPlaybackRate();
       source.playbackRate.setValueAtTime(pitchFactor, tapAt);
@@ -1150,7 +1211,7 @@ function playEliminationAlertSound() {
       resonator.Q.setValueAtTime(1.4, tapAt);
       resonator.gain.setValueAtTime(5, tapAt);
       envelope.gain.setValueAtTime(0.0001, tapAt);
-      envelope.gain.linearRampToValueAtTime(index === 0 ? 0.1 : 0.055, tapAt + 0.002);
+      envelope.gain.linearRampToValueAtTime((index === 0 ? 0.1 : 0.055) * volumeScale, tapAt + 0.002);
       envelope.gain.exponentialRampToValueAtTime(0.0001, tapAt + 0.04);
       source.connect(lowPass).connect(resonator).connect(envelope).connect(effectsGainNode);
       source.onended = () => {
@@ -1170,10 +1231,20 @@ function playGunshot() {
   if (!soundEnabled) return;
   const settings = ui.getSettings();
   if (settings.shotVolume <= 0) return;
+  if (isRandomingEnabled()) {
+    try {
+      if (ensureAudioContext() && liveSoundscape?.playShot(settings.shotVolume)) {
+        updateBackgroundMusic();
+        return;
+      }
+    } catch (error) {
+      console.warn('Procedural shot audio could not be played; using the recorded sound.', error);
+    }
+  }
   const player = gunshotAudioPlayers.find((candidate) => candidate.paused || candidate.ended);
   if (!player) return;
 
-  player.volume = settings.shotVolume;
+  randomizeAudioVolume(player, settings.shotVolume);
   randomizeAudioPitch(player, 0.85, 1.15);
   player.currentTime = 0;
   const playback = player.play();
@@ -1185,7 +1256,8 @@ function playGunshot() {
 }
 
 function isGunshotPlaying() {
-  return gunshotAudioPlayers.some((player) => !player.paused && !player.ended);
+  return Boolean(liveSoundscape?.isShotPlaying())
+    || gunshotAudioPlayers.some((player) => !player.paused && !player.ended);
 }
 
 function reportGunshotPlaybackError(error) {

@@ -1,4 +1,4 @@
-import { randomizeAudioPitch } from './audioVariation.js';
+import { randomizeAudioPitch, randomizeAudioVolume } from './audioVariation.js';
 
 export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
   const audio = new Audio();
@@ -32,8 +32,8 @@ export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
       activeCountry = countryName;
       onPlaybackStateChange();
       audio.src = `/audio/winners/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
-      audio.volume = volume;
-      randomizeAudioPitch(audio, 0.9, 1.1, false);
+      randomizeAudioPitch(audio);
+      randomizeAudioVolume(audio, volume);
 
       try {
         audio.play()?.catch(() => {

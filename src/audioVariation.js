@@ -1,4 +1,5 @@
 import { chooseNonRepeatingNumber, isRandomingEnabled } from './randoming.js';
+import { getLiveAudioProfile } from './audioProfile.js';
 
 let previousPlaybackRate = null;
 
@@ -8,7 +9,8 @@ export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15, useRandomi
   }
 
   if (useRandoming && isRandomingEnabled()) {
-    return chooseNonRepeatingNumber('audio-playback-rate', 0.8, 1.2, 0.01);
+    const poolKey = `audio-playback-rate:${minimum}:${maximum}`;
+    return chooseNonRepeatingNumber(poolKey, minimum, maximum, 0.01, getLiveAudioProfile().random);
   }
 
   let playbackRate = minimum + Math.random() * (maximum - minimum);
@@ -27,6 +29,21 @@ export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15, useRandomi
   }
   previousPlaybackRate = playbackRate;
   return playbackRate;
+}
+
+export function getRandomAudioVolumeScale(minimum = 0.82, maximum = 1.18) {
+  if (![minimum, maximum].every(Number.isFinite) || minimum < 0 || maximum < minimum) {
+    throw new RangeError('Audio-volume variation bounds must be finite and increasing.');
+  }
+  if (!isRandomingEnabled()) return 1;
+  return minimum + getLiveAudioProfile().random() * (maximum - minimum);
+}
+
+export function randomizeAudioVolume(audio, baseVolume, minimum = 0.82, maximum = 1.18) {
+  if (!Number.isFinite(baseVolume) || baseVolume < 0 || baseVolume > 1) {
+    throw new RangeError('Base audio volume must be between zero and one.');
+  }
+  audio.volume = Math.min(1, baseVolume * getRandomAudioVolumeScale(minimum, maximum));
 }
 
 export function randomizeAudioPitch(audio, minimum = 0.9, maximum = 1.1, useRandoming = true) {

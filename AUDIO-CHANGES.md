@@ -1,19 +1,16 @@
-# Audio changes and reuse notes
+# Audio behavior and reuse notes
 
-This note documents the audio behavior currently used by the game and how to
-reuse the approach in another web app.
+This note documents the game's original audio behavior and the extra
+per-live sound generation enabled by the `RANDOMING` setting.
 
-## What changes randomly
+## Randoming OFF
 
-The app does not choose a different audio file at random. It plays the same
-sound asset, but chooses a slightly different playback rate each time. This
-changes both playback speed and pitch:
+OFF keeps the recorded shot, announcement, and background music assets. The
+existing small playback-rate variation remains:
 
 - A rate below `1` plays more slowly and sounds lower.
 - A rate above `1` plays faster and sounds higher.
 - A rate of `1` is the original speed and pitch.
-
-The shared helper is in `src/audioVariation.js`.
 
 | Audio | Playback-rate range | When a new rate is chosen |
 | --- | --- | --- |
@@ -22,17 +19,39 @@ The shared helper is in `src/audioVariation.js`.
 | Procedural tones and elimination alert noise | `0.85`–`1.15` | For each generated tone or alert tap |
 | Background music | `0.9`–`1.1` | When playback starts/resumes and when the track loops |
 
-Soldier announcements also have a randomized wait of 20–40 seconds before
-being scheduled. That changes *when* the voice announcement happens, not its
-pitch.
+## Randoming ON sound profiles
+
+Each browser load gets a cryptographically random audio profile. The profile ID
+is saved in local storage, and the most recent 512 IDs are kept to avoid
+reusing a profile across recent live sessions. The profile seeds the generated
+sound sequence, music scale, tone character, and shot timbre.
+
+- Gunshots are synthesized from fresh filtered noise and a low-frequency
+  impact. Every shot gets new timing, filtering, stereo position, pitch, and
+  amplitude values.
+- Default background music is generated as a changing sequence of notes and
+  harmonies instead of reusing the same music file.
+- Procedural effects and alert sounds use new pitches, timbres, and bounded
+  amplitude variations.
+- Recorded announcements keep their original spoken content, but their
+  playback rate and volume vary per playback. The country-specific voice files
+  remain tied to their country names.
+- A user-uploaded music file remains the selected source; playback rate and
+  bounded volume variation change when Randoming is enabled.
+- Random volume variation is multiplied by the user's volume setting and
+  stays within 82%–118% of that setting (never above full element volume).
+- Randoming OFF keeps the recorded shot and default soundtrack.
+
+This makes recent generated sound profiles and event sequences different in
+the app. It cannot guarantee that YouTube will classify or recommend a live
+as unique; that decision belongs to YouTube.
 
 ## How rate selection works
 
-`getRandomPlaybackRate(minimum, maximum)` chooses a value uniformly between
-the requested bounds. It remembers the previous chosen rate. If the next
-value is within `0.02` of that previous rate, it adjusts the new value so two
-consecutive choices are not almost identical. This is a small variation rule,
-not a guarantee that every rate is unique.
+`getRandomPlaybackRate(minimum, maximum)` stays within the requested bounds.
+With Randoming ON, it draws from a shuffled pool of rates for those bounds;
+with Randoming OFF, it remembers the previous rate and avoids an almost
+identical consecutive choice when possible.
 
 `randomizeAudioPitch(audio, minimum, maximum)` uses that helper to set an
 HTML audio element's `playbackRate`. It also disables the browser's
@@ -56,22 +75,24 @@ user's configured shot interval as its baseline:
 - Between winning cycles, the countdown varies from 3–7 seconds in 0.5-second
   steps.
 - Shot counts, flag movement speeds, soldier uniform palettes, bullet colors,
-  particle colors, and non-voice audio playback rates use shuffled pools. A
+  particle colors, audio playback rates, and sound volume variation use
+  shuffled or profile-seeded choices. A
   choice is not repeated until its pool is used; when the pool reshuffles, its
   first choice also avoids repeating the previous pool's last choice where
   possible.
 - Each flag starts with a randomized speed and, while moving, gets a new
   randomized speed every 2–6 seconds. Its direction is preserved when the
   speed changes; collisions and movement impulses can still affect its motion.
-- Voice announcements retain their existing pitch behavior when Randoming is
-  enabled.
+- Voice announcements retain the same recorded words when Randoming is
+  enabled, but their playback rate and volume vary.
 - The arena border continuously cycles through the full hue range and moves
   slightly at occasional intervals, without moving the arena physics. Both
   the shot reload timer and next-cycle countdown get a new color when their
   displayed value changes.
-- The shared audio-rate pool has 41 values from `0.80` to `1.20` in `0.01`
-  increments. Rates do not repeat across audio types until those values have
-  been used, then the pool is shuffled again.
+- Playback rates stay within the bounds for their sound type: speech and
+  selected music use `0.90`–`1.10`, while effects use their configured range.
+  With Randoming ON, each range has its own shuffled pool in `0.01` increments,
+  so a rate is not reused for that range until its pool is exhausted.
 - Soldier announcement delays use unique whole-second choices from 20–40
   seconds until those choices have been used.
 
@@ -111,7 +132,8 @@ await audio.play();
 ```
 
 For generated Web Audio tones, multiply the intended frequency by a random
-factor:
+factor and keep a per-session seed/history when separate sessions need
+different tone sequences:
 
 ```js
 const pitchFactor = getRandomPlaybackRate(0.9, 1.1);
@@ -119,9 +141,8 @@ oscillator.frequency.setValueAtTime(baseFrequency * pitchFactor, startTime);
 ```
 
 Call the helper once per new playback (or once per loop), not on every
-animation frame or continuously while the audio is playing. Pick a narrower
-range for speech or music if intelligibility and musical pitch are important;
-a wider range is more noticeable but also changes playback duration more.
+animation frame or continuously while the audio is playing. Speech and selected
+music use a narrower range to preserve intelligibility and musical pitch.
 
 ## Music ducking during important sounds
 

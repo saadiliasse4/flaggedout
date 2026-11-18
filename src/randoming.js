@@ -39,7 +39,7 @@ export function chooseNonRepeatingValue(key, values, random = Math.random) {
   return choice;
 }
 
-export function chooseNonRepeatingNumber(key, minimum, maximum, step) {
+export function chooseNonRepeatingNumber(key, minimum, maximum, step, random = Math.random) {
   if (![minimum, maximum, step].every(Number.isFinite) || step <= 0 || maximum < minimum) {
     throw new RangeError('Randoming number bounds must be finite and increasing.');
   }
@@ -51,5 +51,5 @@ export function chooseNonRepeatingNumber(key, minimum, maximum, step) {
   if (values.length === 0 || values[values.length - 1] < maximum - step * 1e-8) {
     values.push(Number(maximum.toFixed(precision)));
   }
-  return chooseNonRepeatingValue(key, values);
+  return chooseNonRepeatingValue(key, values, random);
 }
