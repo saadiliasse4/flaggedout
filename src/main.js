@@ -974,15 +974,30 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
     const startAt = audioContext.currentTime + delay;
-    const endAt = startAt + duration;
-    const pitchFactor = getRandomPlaybackRate();
+    const randomingEnabled = isRandomingEnabled();
+    const random = randomingEnabled ? getLiveAudioProfile().random : Math.random;
+    const isShortCue = duration <= 0.18;
+    const pitchFactor = randomingEnabled
+      ? (isShortCue ? 0.9 : 0.92) + random() * (isShortCue ? 0.2 : 0.16)
+      : getRandomPlaybackRate();
+    const toneDuration = randomingEnabled ? duration * (0.9 + random() * 0.2) : duration;
+    const endAt = startAt + toneDuration;
     const volumeFactor = getRandomAudioVolumeScale();
     let tracked = false;
-    oscillator.type = isRandomingEnabled() ? liveSoundscape?.getToneType(type) ?? type : type;
-    oscillator.frequency.setValueAtTime(frequency * pitchFactor, startAt);
-    if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency * pitchFactor, endAt);
+    oscillator.type = randomingEnabled ? liveSoundscape?.getToneType(type) ?? type : type;
+    const startFrequency = frequency * pitchFactor;
+    const targetFrequency = endFrequency !== frequency
+      ? endFrequency * pitchFactor
+      : randomingEnabled
+        ? startFrequency * (0.94 + random() * 0.12)
+        : startFrequency;
+    oscillator.frequency.setValueAtTime(startFrequency, startAt);
+    if (targetFrequency !== startFrequency) oscillator.frequency.exponentialRampToValueAtTime(targetFrequency, endAt);
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.linearRampToValueAtTime(level * volumeFactor, startAt + Math.min(0.008, duration / 4));
+    const attackDuration = randomingEnabled
+      ? Math.min(toneDuration / 3, 0.004 + random() * 0.008)
+      : Math.min(0.008, duration / 4);
+    gain.gain.linearRampToValueAtTime(level * volumeFactor, startAt + attackDuration);
     gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
     oscillator.connect(gain).connect(effectsGainNode);
     oscillator.onended = () => {

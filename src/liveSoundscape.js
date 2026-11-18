@@ -13,7 +13,8 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
   let musicEnabled = false;
   let musicVoices = 0;
   let previousShotStyle = profile.shotStyle;
-  let previousToneStyle = profile.toneStyle % 2;
+  let previousEffectToneStyle = profile.toneStyle % 3;
+  let previousMusicToneStyle = profile.toneStyle % 2;
   let previousMusicMidi = null;
 
   function chooseDifferentStyle(previousStyle, styleCount) {
@@ -24,9 +25,14 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     return style;
   }
 
-  function nextToneStyle() {
-    previousToneStyle = chooseDifferentStyle(previousToneStyle, 2);
-    return previousToneStyle;
+  function nextEffectToneStyle() {
+    previousEffectToneStyle = chooseDifferentStyle(previousEffectToneStyle, 3);
+    return previousEffectToneStyle;
+  }
+
+  function nextMusicToneStyle() {
+    previousMusicToneStyle = chooseDifferentStyle(previousMusicToneStyle, 2);
+    return previousMusicToneStyle;
   }
 
   function playShot(volume) {
@@ -112,7 +118,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const oscillator = context.createOscillator();
     const filter = context.createBiquadFilter();
     const envelope = context.createGain();
-    const toneStyle = nextToneStyle();
+    const toneStyle = nextMusicToneStyle();
     oscillator.type = toneStyle === 0 ? 'sine' : 'triangle';
     oscillator.frequency.setValueAtTime(frequency * (0.992 + random() * 0.016), startAt);
     filter.type = 'lowpass';
@@ -165,8 +171,7 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
       return activeShots > 0;
     },
     getToneType(baseType) {
-      if (baseType !== 'sine' && baseType !== 'triangle') return baseType;
-      return nextToneStyle() === 0 ? 'sine' : 'triangle';
+      return ['sine', 'triangle', 'sawtooth'][nextEffectToneStyle()];
     },
     startMusic(level) {
       const boundedLevel = Math.max(0, Math.min(1, level));

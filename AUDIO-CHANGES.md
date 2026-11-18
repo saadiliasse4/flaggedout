@@ -34,6 +34,11 @@ sound sequence, music scale, tone character, and shot timbre.
   repeat the same pitch, and their tone color changes as the game runs.
 - Procedural effects and alert sounds use new pitches, timbres, and bounded
   amplitude variations.
+- Timer beeps and other effects get fresh randomized waveform, pitch, glide,
+  duration, attack, and amplitude parameters on every playback. Short effects
+  use a subtle `0.90`–`1.10` pitch range; longer effects use `0.92`–`1.08`.
+- Speech and selected music stay within `0.90`–`1.10` to preserve
+  intelligibility and musical pitch.
 - Recorded announcements keep their original spoken content, but their
   playback rate and volume vary per playback. The country-specific voice files
   remain tied to their country names.
@@ -90,8 +95,9 @@ user's configured shot interval as its baseline:
   slightly at occasional intervals, without moving the arena physics. Both
   the shot reload timer and next-cycle countdown get a new color when their
   displayed value changes.
-- Playback rates stay within the bounds for their sound type: speech and
-  selected music use `0.90`–`1.10`, while effects use their configured range.
+- Playback rates stay within the bounds for their sound type: short effects
+  use `0.90`–`1.10`, longer effects use `0.92`–`1.08`, and speech and selected
+  music use `0.90`–`1.10`.
   With Randoming ON, each range has its own shuffled pool in `0.01` increments,
   so a rate is not reused for that range until its pool is exhausted.
 - Soldier announcement delays use unique whole-second choices from 20–40
