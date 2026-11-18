@@ -8,6 +8,7 @@ const ARENA_RADIUS = 5.95;
 const flagGeometry = new THREE.CircleGeometry(BALL_RADIUS, 48);
 const rimGeometry = new THREE.RingGeometry(BALL_RADIUS * 0.92, BALL_RADIUS * 1.045, 48);
 const shadowGeometry = new THREE.CircleGeometry(BALL_RADIUS * 1.1, 40);
+const saveShieldGeometry = new THREE.SphereGeometry(BALL_RADIUS * 1.65, 24, 16);
 
 export class CountryBall {
   constructor(scene, physics, country, index, position, velocity) {
@@ -54,6 +55,31 @@ export class CountryBall {
     this.rim.position.y = -BALL_RADIUS + 0.019;
     this.rim.renderOrder = 1;
     this.group.add(this.rim);
+    this.saveModeProtected = false;
+    this.saveModeFlash = 0;
+    this.saveModeShieldGroup = new THREE.Group();
+    this.saveModeShieldGroup.visible = false;
+    this.saveModeShieldMaterial = new THREE.MeshBasicMaterial({
+      color: 0x54eaff,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.saveModeShieldWireMaterial = new THREE.MeshBasicMaterial({
+      color: 0x9af5ff,
+      transparent: true,
+      opacity: 0.58,
+      wireframe: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.saveModeShieldGroup.add(
+      new THREE.Mesh(saveShieldGeometry, this.saveModeShieldMaterial),
+      new THREE.Mesh(saveShieldGeometry, this.saveModeShieldWireMaterial)
+    );
+    this.group.add(this.saveModeShieldGroup);
     scene.add(this.group);
     this.physics = physics.addBall(position, velocity, BALL_RADIUS);
     this.phase = Math.random() * Math.PI * 2;
@@ -67,6 +93,7 @@ export class CountryBall {
 
   nudge(body, elapsed, delta) {
     if (!this.active || this.eliminating) return;
+    this.updateSaveModeShield(delta, elapsed);
     this.driftTimer -= delta;
     if (isRandomingEnabled()) {
       this.speedChangeTimer -= delta;
@@ -105,6 +132,28 @@ export class CountryBall {
     }
   }
 
+  setSaveModeProtected(protectedState) {
+    this.saveModeProtected = protectedState;
+    this.saveModeShieldGroup.visible = protectedState;
+    this.saveModeFlash = 0;
+    this.saveModeShieldGroup.scale.setScalar(1);
+    this.saveModeShieldMaterial.opacity = 0.12;
+    this.saveModeShieldWireMaterial.opacity = 0.58;
+  }
+
+  flashSaveModeShield() {
+    if (this.saveModeProtected) this.saveModeFlash = 0.25;
+  }
+
+  updateSaveModeShield(delta, elapsed) {
+    if (!this.saveModeProtected) return;
+    this.saveModeFlash = Math.max(0, this.saveModeFlash - delta);
+    const pulse = (Math.sin(elapsed * 6) + 1) / 2;
+    this.saveModeShieldGroup.scale.setScalar(1 + pulse * 0.035);
+    this.saveModeShieldMaterial.opacity = 0.08 + pulse * 0.06 + this.saveModeFlash * 0.5;
+    this.saveModeShieldWireMaterial.opacity = 0.4 + pulse * 0.2 + this.saveModeFlash;
+  }
+
   eliminate() {
     this.eliminating = true;
     this.eliminationTime = 0;
@@ -127,6 +176,7 @@ export class CountryBall {
   }
 
   dispose(scene, physics) {
+    this.setSaveModeProtected(false);
     this.active = false;
     scene.remove(this.group);
     physics.removeBall(this.physics);
@@ -134,6 +184,8 @@ export class CountryBall {
     this.material.dispose();
     this.rimMaterial.dispose();
     this.shadowMaterial.dispose();
+    this.saveModeShieldMaterial.dispose();
+    this.saveModeShieldWireMaterial.dispose();
   }
 }
 

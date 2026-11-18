@@ -25,6 +25,7 @@ const arenaViewZoomInput = document.getElementById('arena-view-zoom');
 const arenaViewPositionInput = document.getElementById('arena-view-position');
 createShootingStars(document.querySelector('.shooting-stars'));
 const ui = createUI(handleAction);
+let saveModeEnabled = ui.getSettings().saveMode;
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
 const eliminationAudio = createEliminationAudioPlayer();
@@ -60,6 +61,10 @@ const camera = camera2D;
 const cameraShakeOffset = new THREE.Vector3();
 let balls = [];
 let state = 'MENU';
+let saveModeNextActivationTimer = 0;
+let saveModeProtectedBall = null;
+let saveModeProtectionTimer = 0;
+let saveModeDisplayedSecond = null;
 let configuredCountryCount = null;
 let lastStatsRemaining = -1;
 let elapsed = 0;
@@ -1199,6 +1204,7 @@ function startBattle() {
   ui.setState(state);
   resetBattle();
   const settings = ui.getSettings();
+  saveModeEnabled = settings.saveMode;
   openingShotsRemaining = settings.openingShots;
   openingShotsFired = 0;
   appearanceShotsRemaining = 0;
@@ -1225,6 +1231,7 @@ function startBattle() {
   lastStatsRemaining = balls.length;
   ui.updateStats({ remaining: balls.length, eliminated, elapsed, shots, hits, total: settings.count });
   state = 'PLAYING';
+  saveModeNextActivationTimer = saveModeEnabled ? getSaveModeInterval() : 0;
   ui.setState(state);
   ui.startLastWinnerAlerts();
   updateBackgroundMusic();
@@ -1264,6 +1271,7 @@ function syncCountryCount(count) {
 }
 
 function resetBattle() {
+  clearSaveMode();
   stopSoldierAnnouncement();
   ui.stopLastWinnerAlerts();
   winnerAudio.stop();
@@ -1317,6 +1325,11 @@ function handleAction(action, enabled) {
     applyArenaViewTransform();
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
+    if (settings.saveMode !== saveModeEnabled) {
+      saveModeEnabled = settings.saveMode;
+      if (saveModeEnabled && state === 'PLAYING') saveModeNextActivationTimer = getSaveModeInterval();
+      else if (!saveModeEnabled) clearSaveMode();
+    }
     soldier?.setRandomingEnabled(settings.randoming);
     updateAudioVolumes();
     scheduleSoldierAnnouncement();
@@ -1524,8 +1537,75 @@ function triggerArenaImpact() {
   shake = Math.max(shake, 0.1);
 }
 
+function getSaveModeInterval() {
+  return 15 + Math.random() * 15;
+}
+
+function clearSaveMode() {
+  if (saveModeProtectedBall?.active) saveModeProtectedBall.setSaveModeProtected(false);
+  saveModeProtectedBall = null;
+  saveModeProtectionTimer = 0;
+  saveModeDisplayedSecond = null;
+  saveModeNextActivationTimer = 0;
+  ui.hideSaveModeNotice();
+}
+
+function activateSaveMode() {
+  const survivors = balls.filter((ball) => ball.active && !ball.eliminating);
+  if (survivors.length === 0) return false;
+  saveModeProtectedBall = survivors[Math.floor(Math.random() * survivors.length)];
+  saveModeProtectedBall.setSaveModeProtected(true);
+  saveModeProtectionTimer = 5 + Math.floor(Math.random() * 6);
+  saveModeDisplayedSecond = Math.ceil(saveModeProtectionTimer);
+  ui.showSaveModeNotice(saveModeProtectedBall.name, saveModeDisplayedSecond);
+  playTone(620, 0.12, 'sine', 0.04);
+  playTone(880, 0.18, 'triangle', 0.04, 0.12);
+  return true;
+}
+
+function finishSaveMode() {
+  saveModeProtectedBall?.setSaveModeProtected(false);
+  saveModeProtectedBall = null;
+  saveModeProtectionTimer = 0;
+  saveModeDisplayedSecond = null;
+  ui.finishSaveModeNotice();
+  playTone(660, 0.1, 'triangle', 0.04);
+  playTone(440, 0.22, 'sine', 0.035, 0.1);
+}
+
+function updateSaveMode(delta) {
+  if (!saveModeEnabled || state !== 'PLAYING') return;
+  if (saveModeProtectedBall && (!saveModeProtectedBall.active || !balls.includes(saveModeProtectedBall))) {
+    if (saveModeProtectedBall.active) saveModeProtectedBall.setSaveModeProtected(false);
+    saveModeProtectedBall = null;
+    saveModeProtectionTimer = 0;
+    saveModeDisplayedSecond = null;
+    ui.hideSaveModeNotice();
+  }
+  if (saveModeProtectedBall) {
+    saveModeProtectionTimer = Math.max(0, saveModeProtectionTimer - delta);
+    const secondsRemaining = Math.ceil(saveModeProtectionTimer);
+    if (secondsRemaining !== saveModeDisplayedSecond && secondsRemaining > 0) {
+      saveModeDisplayedSecond = secondsRemaining;
+      ui.updateSaveModeNotice(secondsRemaining);
+      playTone(740, 0.055, 'square', 0.025);
+    }
+    if (saveModeProtectionTimer <= 0) finishSaveMode();
+  }
+  saveModeNextActivationTimer -= delta;
+  if (saveModeNextActivationTimer <= 0) {
+    activateSaveMode();
+    saveModeNextActivationTimer = getSaveModeInterval();
+  }
+}
+
 function eliminateBall(ball, point) {
   if (!ball?.active || ball.eliminating || getSurvivorCount() <= 1) return;
+  if (ball.saveModeProtected) {
+    ball.flashSaveModeShield();
+    ui.feed.textContent = `${ball.name} is protected by SAVE MODE`;
+    return;
+  }
   ball.eliminate();
   hits++;
   eliminated++;
@@ -1547,6 +1627,7 @@ function getSurvivorCount() {
 
 function triggerVictory(winner) {
   if (!winner || victoryStarted) return;
+  clearSaveMode();
   stopSoldierAnnouncement();
   ui.stopLastWinnerAlerts();
   stopLivePerformanceBenchmark('the battle ended before the 30-second sample completed.');
@@ -1614,6 +1695,7 @@ function animate(now) {
   simulationDelta = active ? deltaTime * gameSpeed : deltaTime;
   if (active) {
     elapsed += simulationDelta;
+    updateSaveMode(simulationDelta);
     shotTimer -= simulationDelta;
     if (!aimTarget) {
       const hudUpdateStartedAt = performance.now();

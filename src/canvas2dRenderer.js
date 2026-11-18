@@ -245,6 +245,21 @@ export class Canvas2DRenderer {
         context.stroke();
       }
       context.globalAlpha = 1;
+      if (ball.saveModeProtected) {
+        const shieldRadius = ballRadius * 1.72;
+        const pulse = (Math.sin(performance.now() * 0.006) + 1) / 2;
+        context.globalAlpha = 0.13 + pulse * 0.06 + ball.saveModeFlash * 0.4;
+        context.fillStyle = '#54eaff';
+        context.beginPath();
+        context.arc(x, y, shieldRadius, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 0.65 + ball.saveModeFlash;
+        context.strokeStyle = '#9af5ff';
+        context.lineWidth = Math.max(1, 0.045 * (scaleX + scaleY) / 2);
+        context.stroke();
+        context.globalAlpha = 1;
+        drawOperations += 2;
+      }
       flagsDrawn++;
       drawOperations += sprite ? 1 : 2;
     }

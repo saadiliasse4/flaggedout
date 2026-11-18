@@ -18,6 +18,7 @@ export function createUI(onAction) {
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     randomShotMode: byId('random-shot-mode-input'),
     randoming: byId('randoming-input'),
+    saveMode: byId('save-mode-input'),
     volume: byId('volume-input'), shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
     gameViewZoom: byId('game-view-zoom'), gameViewZoomValue: byId('game-view-zoom-value'),
     gameViewPosition: byId('game-view-position'), gameViewPositionValue: byId('game-view-position-value'),
@@ -45,6 +46,7 @@ export function createUI(onAction) {
     winnerName: byId('winner-name'), winnerFlag: byId('winner-flag'),
     finalEliminations: byId('final-eliminations'), finalTime: byId('final-time'),
     cycleLabel: byId('cycle-label'), nextCycleCountdown: byId('next-cycle-countdown'),
+    saveModeNotice: byId('save-mode-notice'),
     lastWinnerAlert: byId('last-winner-alert'), lastWinnerMarquee: document.querySelector('.last-winner-marquee'),
     lastWinnerFlag: byId('last-winner-flag'),
     lastWinnerName: byId('last-winner-name')
@@ -55,6 +57,8 @@ export function createUI(onAction) {
   let renderingEnginePreference = 'webgl';
   let reloadTimerHue = null;
   let nextCycleCountdownHue = null;
+  let saveModeNoticeTimer = null;
+  let saveModeNoticeCountry = '';
   function chooseDifferentHue(previousHue) {
     const hue = Math.random() * 360;
     if (previousHue === null) return hue;
@@ -100,6 +104,7 @@ export function createUI(onAction) {
       }
       if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
       if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
+      if (typeof savedSettings.saveMode === 'boolean') ui.saveMode.checked = savedSettings.saveMode;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
@@ -123,6 +128,7 @@ export function createUI(onAction) {
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
+        saveMode: ui.saveMode.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -300,6 +306,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.saveMode.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -360,6 +371,7 @@ export function createUI(onAction) {
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
     byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
+    byId('save-mode-value').textContent = ui.saveMode.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -691,10 +703,37 @@ export function createUI(onAction) {
     nextCycleCountdownHue = chooseDifferentHue(nextCycleCountdownHue);
     ui.nextCycleCountdown.style.setProperty('--countdown-hue', nextCycleCountdownHue.toFixed(1));
   }
+  function showSaveModeNotice(countryName, seconds) {
+    clearTimeout(saveModeNoticeTimer);
+    saveModeNoticeCountry = countryName;
+    ui.saveModeNotice.textContent = `SAVE MODE ACTIVE · ${countryName} · ${seconds}s`;
+    ui.saveModeNotice.classList.remove('hidden', 'ending');
+  }
+  function finishSaveModeNotice() {
+    clearTimeout(saveModeNoticeTimer);
+    saveModeNoticeCountry = '';
+    ui.saveModeNotice.textContent = 'SAVE MODE ENDED';
+    ui.saveModeNotice.classList.remove('hidden');
+    ui.saveModeNotice.classList.add('ending');
+    saveModeNoticeTimer = setTimeout(() => {
+      ui.saveModeNotice.classList.add('hidden');
+      ui.saveModeNotice.classList.remove('ending');
+    }, 1200);
+  }
+  function hideSaveModeNotice() {
+    clearTimeout(saveModeNoticeTimer);
+    saveModeNoticeCountry = '';
+    ui.saveModeNotice.classList.add('hidden');
+    ui.saveModeNotice.classList.remove('ending');
+  }
+  function updateSaveModeNotice(seconds) {
+    if (!saveModeNoticeCountry) return;
+    ui.saveModeNotice.textContent = `SAVE MODE ACTIVE · ${saveModeNoticeCountry} · ${seconds}s`;
+  }
   updateSettingLabels();
 
   return {
-    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner, setLastWinner, startLastWinnerAlerts, stopLastWinnerAlerts, pauseLastWinnerAlerts, setPerformanceStatsVisible, updatePerformanceStatistics, updatePerformanceSampleStatus,
+    ...ui, showToast, showSettings, showLaunch, setState, updateStats, updateCycle, updateReloadTimer, updateNextCycleCountdown, showSaveModeNotice, updateSaveModeNotice, finishSaveModeNotice, hideSaveModeNotice, triggerHitImpact, triggerGoImpact, resetEliminations, showElimination, showWinner, setLastWinner, startLastWinnerAlerts, stopLastWinnerAlerts, pauseLastWinnerAlerts, setPerformanceStatsVisible, updatePerformanceStatistics, updatePerformanceSampleStatus,
     setReady() {
       playButton.disabled = false;
       startLaunchCountdown();
@@ -731,7 +770,8 @@ export function createUI(onAction) {
         musicVolume: Number(ui.musicVolume.value) / 100,
         gameSpeed: Number(ui.speed.value),
         randomShotMode: ui.randomShotMode.checked,
-        randoming: ui.randoming.checked
+        randoming: ui.randoming.checked,
+        saveMode: ui.saveMode.checked
       };
     },
     toggleSound(enabled) {

@@ -34,6 +34,7 @@
           <div class="game-interface-group">
             <div class="game-brand" aria-label="FLAGGED OUT GAME">FLAGGED OUT <span>GAME</span></div>
             <div class="game-prompt" aria-hidden="true"><span id="cycle-label">CYCLE 1 • LIVE</span><strong><span>WILL YOUR</span><span>COUNTRY SURVIVE?</span></strong></div>
+            <div class="save-mode-notice hidden" id="save-mode-notice" role="status" aria-live="polite"></div>
             <button class="settings-gear" id="settings-gear" aria-label="Open settings" title="Settings">⚙️</button>
             <section class="hud" id="hud">
               <div class="hud-stats glass-panel">
@@ -93,6 +94,7 @@
                 <label class="setting"><span>SHOTS PER APPEARANCE <b id="appearance-shots-value">1</b></span><input id="appearance-shots-input" type="range" min="1" max="3" step="1" value="1" /></label>
                 <label class="setting random-shot-mode-setting"><span>RANDOM SHOT MODE <b id="random-shot-mode-value">OFF</b></span><input id="random-shot-mode-input" type="checkbox" /><span class="music-toggle-track" aria-hidden="true"></span></label>
                 <label class="setting randoming-setting"><span>RANDOMING <b id="randoming-value">OFF</b></span><input id="randoming-input" type="checkbox" /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                <label class="setting save-mode-setting"><span>SAVE MODE <b id="save-mode-value">OFF</b></span><input id="save-mode-input" type="checkbox" /><span class="music-toggle-track" aria-hidden="true"></span></label>
                 <label class="setting"><span>HIT PROBABILITY <b id="accuracy-value">75%</b></span><input id="accuracy-input" type="range" min="25" max="100" step="5" value="75" /></label>
                 <label class="setting"><span>TIMER &amp; EFFECT VOLUME <b id="volume-value">65%</b></span><input id="volume-input" type="range" min="0" max="100" step="5" value="65" /></label>
                 <label class="setting"><span>SHOT VOLUME <b id="shot-volume-value">50%</b></span><input id="shot-volume-input" type="range" min="0" max="100" step="5" value="50" /></label>

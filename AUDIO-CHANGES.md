@@ -78,6 +78,15 @@ user's configured shot interval as its baseline:
 The pool logic is in `src/randoming.js`. Randoming is opt-in and saved in the
 same browser settings as the other game options.
 
+## Save Mode
+
+Save Mode is an independent, saved ON/OFF setting and defaults to OFF. While
+enabled during a live battle, it selects a random surviving flag every 15–30
+seconds and protects it from elimination for a random 5–10 seconds. A small notice
+shows the protected flag and remaining time; sound effects play on activation,
+once per countdown second, and when protection ends. Turning Save Mode off or
+ending a cycle removes any active shield.
+
 ## Reusing it in another web app
 
 Copy `src/audioVariation.js` into the other app, then import the helper where
