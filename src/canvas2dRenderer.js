@@ -74,6 +74,28 @@ function createArenaCache() {
   return canvas;
 }
 
+function traceRingShape(context, shape, centerX, centerY, radius) {
+  const pointCount = shape.kind === 'polygon' ? shape.sides
+    : shape.kind === 'star' ? shape.points * 2
+      : 128;
+  context.beginPath();
+  for (let index = 0; index < pointCount; index++) {
+    const angle = shape.angleOffset + (shape.rotation || 0) + (index / pointCount) * Math.PI * 2 - Math.PI / 2;
+    let pointRadius = radius;
+    if (shape.kind === 'star' && index % 2 === 1) pointRadius *= shape.innerScale;
+    if (shape.kind === 'wave') pointRadius *= 1 + shape.amplitude * Math.cos(shape.lobes * angle);
+    if (shape.kind === 'gear') pointRadius *= 1 + shape.amplitude * Math.cos(shape.teeth * angle);
+    if (shape.kind === 'clover') pointRadius *= 1 + shape.amplitude * Math.cos(shape.lobes * angle);
+    const horizontalScale = shape.kind === 'ellipse' ? shape.horizontalScale : 1;
+    const verticalScale = shape.kind === 'ellipse' ? shape.verticalScale : 1;
+    const x = centerX + Math.cos(angle) * pointRadius * horizontalScale;
+    const y = centerY + Math.sin(angle) * pointRadius * verticalScale;
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }
+  context.closePath();
+}
+
 const arenaCache = createArenaCache();
 
 export class Canvas2DRenderer {
@@ -145,6 +167,23 @@ export class Canvas2DRenderer {
     drawOperations++;
 
     if (arena.floorGroup.visible && arenaCanvas.flatGroup.visible) {
+      const theme = arena.theme;
+      const surfaceGradient = context.createRadialGradient(
+        arenaX - radius * 0.18,
+        arenaY - radius * 0.2,
+        radius * 0.08,
+        arenaX,
+        arenaY,
+        radius
+      );
+      surfaceGradient.addColorStop(0, theme.surfaceCenter);
+      surfaceGradient.addColorStop(1, theme.surfaceEdge);
+      context.beginPath();
+      context.arc(arenaX, arenaY, radius, 0, Math.PI * 2);
+      context.fillStyle = surfaceGradient;
+      context.fill();
+      drawOperations++;
+
       const shadowImage = arenaCanvas.shadowImage;
       if (arenaCanvas.glowGroup.visible && shadowImage) {
         context.save();
@@ -158,6 +197,104 @@ export class Canvas2DRenderer {
         context.restore();
         drawOperations++;
       }
+
+      const accentColor = `#${theme.accentColor.toString(16).padStart(6, '0')}`;
+      const secondaryColor = `#${theme.secondaryColor.toString(16).padStart(6, '0')}`;
+      context.save();
+      context.lineWidth = Math.max(1, 0.025 * Math.min(scaleX, scaleY));
+      for (let index = 0; index < theme.ringRadii.length; index++) {
+        const ringRadius = theme.ringRadii[index] * Math.min(scaleX, scaleY);
+        context.strokeStyle = index % 2 === 0 ? accentColor : secondaryColor;
+        context.globalAlpha = 0.7;
+        context.lineWidth = Math.max(1, 0.026 * Math.min(scaleX, scaleY));
+        traceRingShape(context, theme.ringShape, arenaX, arenaY, ringRadius);
+        context.stroke();
+        context.globalAlpha = 0.34;
+        context.lineWidth = Math.max(1, 0.018 * Math.min(scaleX, scaleY));
+        traceRingShape(context, theme.ringShape, arenaX, arenaY, ringRadius - 0.035 * Math.min(scaleX, scaleY));
+        context.stroke();
+        drawOperations++;
+      }
+      if (theme.markingStyle === 'ticks' || theme.markingStyle === 'spokes') {
+        for (let index = 0; index < theme.tickCount; index++) {
+          const angle = (index / theme.tickCount) * Math.PI * 2;
+          const unit = Math.min(scaleX, scaleY);
+          const innerRadius = (theme.markingStyle === 'spokes' ? 0.78 : 2.73) * unit;
+          const outerRadius = (theme.markingStyle === 'spokes' ? 2.8 : index % 4 === 0 ? 2.94 : 2.85) * unit;
+          context.beginPath();
+          context.moveTo(arenaX + Math.cos(angle) * innerRadius, arenaY + Math.sin(angle) * innerRadius);
+          context.lineTo(arenaX + Math.cos(angle) * outerRadius, arenaY + Math.sin(angle) * outerRadius);
+          context.strokeStyle = index % 4 === 0 ? accentColor : secondaryColor;
+          context.globalAlpha = 0.52;
+          context.lineWidth = Math.max(1, (index % 4 === 0 ? 0.035 : 0.02) * Math.min(scaleX, scaleY));
+          context.stroke();
+          drawOperations++;
+        }
+      }
+      if (theme.markingStyle === 'quadrants') {
+        context.strokeStyle = secondaryColor;
+        context.globalAlpha = 0.3;
+        context.lineWidth = Math.max(1, 0.018 * Math.min(scaleX, scaleY));
+        for (let index = 0; index < 4; index++) {
+          const angle = index * Math.PI / 4;
+          const innerRadius = 0.82 * Math.min(scaleX, scaleY);
+          const outerRadius = 2.65 * Math.min(scaleX, scaleY);
+          context.beginPath();
+          context.moveTo(arenaX + Math.cos(angle) * innerRadius, arenaY + Math.sin(angle) * innerRadius);
+          context.lineTo(arenaX + Math.cos(angle) * outerRadius, arenaY + Math.sin(angle) * outerRadius);
+          context.stroke();
+          drawOperations++;
+        }
+      }
+
+      const centerRadius = 0.68 * Math.min(scaleX, scaleY);
+      const centerPointCount = theme.centerShape === 'circle' ? 48
+        : theme.centerShape === 'star' ? 10
+          : theme.centerShape === 'cross' ? 12
+            : theme.centerShape === 'hexagon' ? 6 : 4;
+      context.beginPath();
+      for (let index = 0; index < centerPointCount; index++) {
+        const angle = (index / centerPointCount) * Math.PI * 2
+          - (theme.centerShape === 'diamond' ? 0 : Math.PI / 2);
+        let pointRadius = centerRadius;
+        if (theme.centerShape === 'star' && index % 2 === 1) pointRadius *= 0.48;
+        if (theme.centerShape === 'cross') pointRadius = index % 3 === 0 ? centerRadius : centerRadius * 0.5;
+        const x = arenaX + Math.cos(angle) * pointRadius;
+        const y = arenaY + Math.sin(angle) * pointRadius;
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.closePath();
+      context.fillStyle = accentColor;
+      context.globalAlpha = 0.2;
+      context.fill();
+      context.globalAlpha = 0.72;
+      context.strokeStyle = accentColor;
+      context.lineWidth = Math.max(1, 0.025 * Math.min(scaleX, scaleY));
+      context.stroke();
+      drawOperations++;
+
+      for (const borderRadius of theme.borderDetailRadii) {
+        context.beginPath();
+        context.arc(arenaX, arenaY, borderRadius * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.strokeStyle = secondaryColor;
+        context.globalAlpha = 0.58;
+        context.lineWidth = Math.max(1, 0.035 * Math.min(scaleX, scaleY));
+        context.stroke();
+        drawOperations++;
+      }
+      if (theme.borderStyle === 'segmented') {
+        context.beginPath();
+        context.arc(arenaX, arenaY, 5.68 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.setLineDash([Math.max(2, 0.16 * Math.min(scaleX, scaleY)), Math.max(2, 0.1 * Math.min(scaleX, scaleY))]);
+        context.strokeStyle = accentColor;
+        context.globalAlpha = 0.62;
+        context.lineWidth = Math.max(1, 0.04 * Math.min(scaleX, scaleY));
+        context.stroke();
+        context.setLineDash([]);
+        drawOperations++;
+      }
+      context.restore();
 
       for (const flash of effects.arenaFlashes) {
         if (!effects.arenaEffectsGroup.visible || !flash.mesh.visible) continue;
@@ -173,17 +310,28 @@ export class Canvas2DRenderer {
       if (arenaCanvas.animatedBorder.visible) {
         const borderX = toX(arenaCanvas.animatedBorder.position.x);
         const borderY = toY(arenaCanvas.animatedBorder.position.z);
+        const borderRadius = radius - 0.045 * Math.min(scaleX, scaleY);
         context.beginPath();
-        context.arc(borderX, borderY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.arc(borderX, borderY, borderRadius, 0, Math.PI * 2);
         context.strokeStyle = arena.borderColor;
         context.lineWidth = Math.max(2, 0.14 * Math.min(scaleX, scaleY));
         context.stroke();
         context.beginPath();
-        context.arc(borderX, borderY, radius - 0.045 * Math.min(scaleX, scaleY), 0, Math.PI * 2);
+        context.arc(borderX, borderY, borderRadius, 0, Math.PI * 2);
         context.strokeStyle = arena.borderHighlightColor;
         context.lineWidth = Math.max(1, 0.045 * Math.min(scaleX, scaleY));
         context.stroke();
-        drawOperations += 2;
+        context.lineWidth = Math.max(1, 0.06 * Math.min(scaleX, scaleY));
+        context.globalAlpha = 0.9;
+        for (let index = 0; index < 4; index++) {
+          const angle = arenaCanvas.animatedBorder.rotation.y + index * Math.PI / 2;
+          context.beginPath();
+          context.arc(borderX, borderY, borderRadius, angle, angle + 0.12);
+          context.strokeStyle = arena.borderHighlightColor;
+          context.stroke();
+        }
+        context.globalAlpha = 1;
+        drawOperations += 6;
       }
     }
     finishPhase('arena');
