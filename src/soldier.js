@@ -20,6 +20,13 @@ const SOLDIER_PALETTES = [
   { uniform: 0x985e38, uniformLight: 0xc88754, vest: 0x5a3b2b, vestEdge: 0xe2ad77, helmet: 0x7d4d32, outline: '#3e2b20' },
   { uniform: 0x626a78, uniformLight: 0x8994a5, vest: 0x393e4a, vestEdge: 0xb0bac8, helmet: 0x4f5665, outline: '#292d36' }
 ];
+const SOLDIER_SHAPES = [
+  { name: 'Standard', width: 1, height: 1, depth: 1 },
+  { name: 'Heavy', width: 1.18, height: 0.94, depth: 1.14 },
+  { name: 'Scout', width: 0.84, height: 1.08, depth: 0.9 },
+  { name: 'Tall', width: 0.93, height: 1.18, depth: 0.95 },
+  { name: 'Compact', width: 1.1, height: 0.84, depth: 1.06 }
+];
 
 export function createSoldier(scene) {
   const root = new THREE.Group();
@@ -32,6 +39,7 @@ export function createSoldier(scene) {
   let portalProgress = 0;
   let movement = 'hidden';
   let diagnosticVisible = true;
+  let currentShape = SOLDIER_SHAPES[0];
   const portal = new THREE.Group();
   portal.position.y = -0.002;
   portal.visible = false;
@@ -318,6 +326,15 @@ export function createSoldier(scene) {
       root.position.y = -1.2;
       portal.visible = true;
     },
+    setCycleShape() {
+      currentShape = SOLDIER_SHAPES[Math.floor(Math.random() * SOLDIER_SHAPES.length)];
+      root.scale.set(
+        1.55 * currentShape.width,
+        1.55 * currentShape.height,
+        1.55 * currentShape.depth
+      );
+      return currentShape.name;
+    },
     setRandomingEnabled(enabled) {
       if (!enabled) applyPalette(DEFAULT_SOLDIER_PALETTE);
     },
@@ -406,7 +423,8 @@ export function createSoldier(scene) {
       syncRenderMode();
       flatRoot.position.set(root.position.x, 0.025, root.position.z);
       flatRoot.rotation.y = root.rotation.y;
-      flatRoot.scale.setScalar(1.55 * (0.35 + THREE.MathUtils.smoothstep(emergeProgress, 0, 1) * 0.65));
+      const flatScale = 1.55 * (0.35 + THREE.MathUtils.smoothstep(emergeProgress, 0, 1) * 0.65);
+      flatRoot.scale.set(flatScale * currentShape.width, 1, flatScale * currentShape.height);
       flatPortal.position.x = root.position.x;
       flatPortal.position.z = root.position.z;
       flatPortal.rotation.y = portal.rotation.y;

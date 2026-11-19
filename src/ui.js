@@ -18,6 +18,7 @@ export function createUI(onAction) {
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     randomShotMode: byId('random-shot-mode-input'),
     randoming: byId('randoming-input'),
+    randomArenaTheme: byId('random-arena-theme-input'),
     saveMode: byId('save-mode-input'),
     announcementVolume: byId('announcement-volume-input'),
     timerVolume: byId('timer-volume-input'),
@@ -118,6 +119,7 @@ export function createUI(onAction) {
       }
       if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
       if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
+      if (typeof savedSettings.randomArenaTheme === 'boolean') ui.randomArenaTheme.checked = savedSettings.randomArenaTheme;
       if (typeof savedSettings.saveMode === 'boolean') ui.saveMode.checked = savedSettings.saveMode;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
@@ -144,6 +146,7 @@ export function createUI(onAction) {
         voiceAnnouncements: ui.voiceAnnouncements.checked,
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
+        randomArenaTheme: ui.randomArenaTheme.checked,
         saveMode: ui.saveMode.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
@@ -325,6 +328,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.randomArenaTheme.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.saveMode.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
@@ -392,6 +400,7 @@ export function createUI(onAction) {
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
     byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
+    byId('random-arena-theme-value').textContent = ui.randomArenaTheme.checked ? 'ON' : 'OFF';
     byId('save-mode-value').textContent = ui.saveMode.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
@@ -794,6 +803,7 @@ export function createUI(onAction) {
         gameSpeed: Number(ui.speed.value),
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
+        randomArenaTheme: ui.randomArenaTheme.checked,
         saveMode: ui.saveMode.checked
       };
     },

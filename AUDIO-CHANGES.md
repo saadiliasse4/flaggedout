@@ -96,6 +96,18 @@ user's configured shot interval as its baseline:
   than a fixed color list; each new star avoids the immediately preceding hue.
 - Random Shot Mode and Randoming choose 1–7 shots per burst when enough targets
   remain; the count is automatically capped to the available targets.
+- The independent Random Arena Theme setting composes a fresh visual mix at
+  the start of every cycle: floor palette and lighting, center mark, floor
+  markings, and single/double/triple/segmented border details. Its decorative
+  ring shape is randomly selected from 15 geometries (circle, oval, polygons,
+  stars, waves, gear, and clover); any random choice may repeat on a later
+  cycle. The six rotating shadow blades also select from 15 silhouettes.
+  Shadow and border rotation speeds, pause timing, and pause duration are
+  randomized per cycle. Exactly one ambient effect is selected per cycle:
+  shooting stars, snow, rain, falling leaves, or rising embers. These are
+  visual effects only; arena physics and bounds remain unchanged. The soldier
+  also randomly selects one of five body proportions per cycle (standard,
+  heavy, scout, tall, or compact) in both rendering modes.
 - Each flag starts with a randomized speed and, while moving, gets a new
   randomized speed every 2–6 seconds. Its direction is preserved when the
   speed changes; collisions and movement impulses can still affect its motion.

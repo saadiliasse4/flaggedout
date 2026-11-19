@@ -30,7 +30,7 @@ const gameViewZoomInput = document.getElementById('game-view-zoom');
 const gameViewPositionInput = document.getElementById('game-view-position');
 const arenaViewZoomInput = document.getElementById('arena-view-zoom');
 const arenaViewPositionInput = document.getElementById('arena-view-position');
-createShootingStars(document.querySelector('.shooting-stars'));
+const cycleEffects = createShootingStars(document.querySelector('.shooting-stars'));
 const ui = createUI(handleAction);
 let saveModeEnabled = ui.getSettings().saveMode;
 let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
@@ -67,6 +67,8 @@ camera2D.lookAt(0, 0, 0);
 const camera = camera2D;
 const cameraShakeOffset = new THREE.Vector3();
 let balls = [];
+let cycleCountries = [];
+const cycleCountryCodes = new Set();
 let state = 'MENU';
 let saveModeNextActivationTimer = 0;
 let saveModeProtectedBall = null;
@@ -1354,6 +1356,15 @@ function isGunshotPlaying() {
     || gunshotAudioPlayers.some((player) => !player.paused && !player.ended);
 }
 
+function shuffleCountries(countryList) {
+  const shuffled = countryList.slice();
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
 function reportGunshotPlaybackError(error) {
   if (gunshotPlaybackWarningShown) return;
   gunshotPlaybackWarningShown = true;
@@ -1370,16 +1381,21 @@ function startBattle() {
   ui.setState(state);
   resetBattle();
   const settings = ui.getSettings();
+  arena.startCycle(settings.randomArenaTheme);
+  cycleEffects?.startCycle(settings.randomArenaTheme);
+  soldier.setCycleShape();
   saveModeEnabled = settings.saveMode;
   openingShotsRemaining = settings.openingShots;
   openingShotsFired = 0;
   appearanceShotsRemaining = 0;
   appearanceTargets.clear();
-  const countries = getCountries();
+  cycleCountries = shuffleCountries(getCountries());
+  cycleCountryCodes.clear();
   configuredCountryCount = settings.count;
   for (let i = 0; i < settings.count; i++) {
     const spawn = randomSpawn(i, settings.count);
-    const country = countries[i % countries.length];
+    const country = cycleCountries[i];
+    cycleCountryCodes.add(country.code);
     const ball = new CountryBall(scene, physics, country, i, spawn.position, spawn.velocity);
     ball.group.visible = diagnosticLayerVisibility.get('flags');
     balls.push(ball);
@@ -1416,15 +1432,17 @@ function syncCountryCount(count) {
       if (!removeCount) break;
       ball.dispose(scene, physics);
       balls.splice(balls.indexOf(ball), 1);
+      cycleCountryCodes.delete(ball.code);
       survivorCount--;
       removeCount--;
     }
   } else if (targetSurvivors > survivors.length) {
-    const countries = getCountries();
     let index = 0;
     while (survivorCount < targetSurvivors) {
       const spawn = randomSpawn(balls.length + index, count);
-      const country = countries[(balls.length + index) % countries.length];
+      const country = cycleCountries.find((candidate) => !cycleCountryCodes.has(candidate.code));
+      if (!country) throw new Error('No unused country remains for this cycle.');
+      cycleCountryCodes.add(country.code);
       const ball = new CountryBall(scene, physics, country, balls.length + index, spawn.position, spawn.velocity);
       ball.group.visible = diagnosticLayerVisibility.get('flags');
       balls.push(ball);
