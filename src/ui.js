@@ -20,6 +20,7 @@ export function createUI(onAction) {
     randoming: byId('randoming-input'),
     randomArenaTheme: byId('random-arena-theme-input'),
     saveMode: byId('save-mode-input'),
+    showLastWinner: byId('show-last-winner-input'),
     announcementVolume: byId('announcement-volume-input'),
     timerVolume: byId('timer-volume-input'),
     effectsVolume: byId('effects-volume-input'),
@@ -68,6 +69,13 @@ export function createUI(onAction) {
     if (previousHue === null) return hue;
     const difference = Math.abs(hue - previousHue);
     return Math.min(difference, 360 - difference) < 35 ? (hue + 180) % 360 : hue;
+  }
+  const winnerThemes = ['cyber', 'gold', 'inferno', 'ice', 'royal', 'arcade', 'military', 'emerald', 'cosmic', 'monochrome'];
+  let lastWinnerPopupTheme = null;
+  let lastWinnerAlertTheme = null;
+  function getRandomWinnerTheme(previousTheme) {
+    const choices = winnerThemes.filter((theme) => theme !== previousTheme);
+    return choices[Math.floor(Math.random() * choices.length)];
   }
   try {
     const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey) || 'null');
@@ -121,6 +129,7 @@ export function createUI(onAction) {
       if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
       if (typeof savedSettings.randomArenaTheme === 'boolean') ui.randomArenaTheme.checked = savedSettings.randomArenaTheme;
       if (typeof savedSettings.saveMode === 'boolean') ui.saveMode.checked = savedSettings.saveMode;
+      if (typeof savedSettings.showLastWinner === 'boolean') ui.showLastWinner.checked = savedSettings.showLastWinner;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
@@ -148,6 +157,7 @@ export function createUI(onAction) {
         randoming: ui.randoming.checked,
         randomArenaTheme: ui.randomArenaTheme.checked,
         saveMode: ui.saveMode.checked,
+        showLastWinner: ui.showLastWinner.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -338,6 +348,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.showLastWinner.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('last-winner-setting', ui.showLastWinner.checked);
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -402,6 +417,7 @@ export function createUI(onAction) {
     byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
     byId('random-arena-theme-value').textContent = ui.randomArenaTheme.checked ? 'ON' : 'OFF';
     byId('save-mode-value').textContent = ui.saveMode.checked ? 'ON' : 'OFF';
+    byId('show-last-winner-value').textContent = ui.showLastWinner.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -633,10 +649,12 @@ export function createUI(onAction) {
     lastWinnerMotionFrame = requestAnimationFrame(move);
   }
   function scheduleLastWinnerAlert() {
-    if (!lastWinnerAlertsRequested || !lastWinnerAvailable || settingsVisible || document.hidden) return;
+    if (!ui.showLastWinner.checked || !lastWinnerAlertsRequested || !lastWinnerAvailable || settingsVisible || document.hidden) return;
     lastWinnerAlertTimer = setTimeout(() => {
       lastWinnerAlertTimer = null;
-      if (!lastWinnerAlertsRequested || settingsVisible || document.hidden) return;
+      if (!ui.showLastWinner.checked || !lastWinnerAlertsRequested || settingsVisible || document.hidden) return;
+      ui.lastWinnerAlert.dataset.theme = getRandomWinnerTheme(lastWinnerAlertTheme);
+      lastWinnerAlertTheme = ui.lastWinnerAlert.dataset.theme;
       startLastWinnerMotion();
       ui.lastWinnerAlert.classList.add('visible');
       ui.lastWinnerAlert.setAttribute('aria-hidden', 'false');
@@ -655,6 +673,10 @@ export function createUI(onAction) {
     }, 3000 + Math.random() * 7000);
   }
   function startLastWinnerAlerts() {
+    if (!ui.showLastWinner.checked) {
+      stopLastWinnerAlerts();
+      return;
+    }
     lastWinnerAlertsRequested = true;
     pauseLastWinnerAlerts();
     scheduleLastWinnerAlert();
@@ -706,6 +728,8 @@ export function createUI(onAction) {
     byId('winner-cycle').textContent = `CYCLE ${stats.cycle} COMPLETE`;
     ui.winnerFlag.style.backgroundImage = `url(${getFlagUrl(ball.code)})`;
     ui.winnerFlag.style.backgroundSize = 'cover';
+    ui.victoryPanel.dataset.theme = getRandomWinnerTheme(lastWinnerPopupTheme);
+    lastWinnerPopupTheme = ui.victoryPanel.dataset.theme;
     startWinnerConfetti();
     onAction('winner-popup-shown', ball.name);
   }
@@ -804,7 +828,8 @@ export function createUI(onAction) {
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
         randomArenaTheme: ui.randomArenaTheme.checked,
-        saveMode: ui.saveMode.checked
+        saveMode: ui.saveMode.checked,
+        showLastWinner: ui.showLastWinner.checked
       };
     },
     toggleSound(enabled) {

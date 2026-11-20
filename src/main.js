@@ -122,7 +122,6 @@ let champion = null;
 let victoryTime = 0;
 let nextCycleTimer = 0;
 let lastNextCycleSecond = 0;
-const NEXT_CYCLE_DELAY = 5;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
 const RENDER_FRAME_INTERVAL = 1 / 30;
@@ -1531,6 +1530,11 @@ function handleAction(action, enabled) {
     }
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
     updateBackgroundMusic();
+  } else if (action === 'last-winner-setting') {
+    if (state === 'PLAYING') {
+      if (enabled) ui.startLastWinnerAlerts();
+      else ui.stopLastWinnerAlerts();
+    }
   } else if (action === 'performance-stats') {
     performanceStatsEnabled = enabled;
     lastPerformanceStatsUpdate = 0;
@@ -1832,9 +1836,7 @@ function triggerVictory(winner) {
   previousWinner = { name: winner.name, code: winner.code };
   ui.setLastWinner(previousWinner);
   ui.showWinner(winner, { eliminated, elapsed, cycle: completedCycles });
-  nextCycleTimer = isRandomingEnabled()
-    ? chooseNonRepeatingNumber('next-cycle-delay', 3, 7, 0.5)
-    : NEXT_CYCLE_DELAY;
+  nextCycleTimer = 3 + Math.random();
   lastNextCycleSecond = Math.ceil(nextCycleTimer);
   ui.updateNextCycleCountdown(lastNextCycleSecond);
   winner.group.scale.setScalar(1);

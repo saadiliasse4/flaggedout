@@ -84,8 +84,8 @@ user's configured shot interval as its baseline:
 - The regular shot interval varies by up to 20%, staying within 1–10 seconds.
 - Opening-shot intervals vary from 0.12–0.24 seconds, and aim duration varies
   by up to 20%.
-- Between winning cycles, the countdown varies from 3–7 seconds in 0.5-second
-  steps.
+- Between winning cycles, the winner screen stays visible for a randomized
+  3–4 seconds.
 - Shot counts, flag movement speeds, soldier uniform palettes, bullet colors,
   particle colors, audio playback rates, and sound volume variation use
   shuffled or profile-seeded choices. A
@@ -128,6 +128,14 @@ user's configured shot interval as its baseline:
 
 The pool logic is in `src/randoming.js`. Randoming is opt-in and saved in the
 same browser settings as the other game options.
+
+## Winner presentation
+
+The winner screen remains visible for a random duration between 3 and 4
+seconds before the next cycle starts. The winner screen and recurring last-
+winner alert each choose from ten visual themes and avoid repeating their
+previous theme. `SHOW LAST WINNER` independently enables or disables the
+recurring alert and is saved with the other browser settings.
 
 ## Save Mode
 
