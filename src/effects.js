@@ -76,7 +76,7 @@ export class Effects {
     this.arenaFlashes.push({ mesh, age: 0, duration: 0.42 });
   }
 
-  spawnBullet(start, target, miss, targetName) {
+  spawnBullet(start, target, miss, targetName, forwardDirection = null) {
     const colorIndex = isRandomingEnabled()
       ? chooseNonRepeatingValue('bullet-color', BULLET_COLORS.map((_, index) => index))
       : this.nextBulletColorIndex;
@@ -94,6 +94,12 @@ export class Effects {
     if (miss) {
       end.x += (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.35);
       end.z += (Math.random() < 0.5 ? -1 : 1) * (0.75 + Math.random() * 1.25);
+      if (forwardDirection) {
+        const horizontalMiss = end.clone().sub(start);
+        horizontalMiss.y = 0;
+        const forwardDistance = horizontalMiss.dot(forwardDirection);
+        if (forwardDistance < 0.1) end.addScaledVector(forwardDirection, 0.1 - forwardDistance);
+      }
     }
     const delta = end.clone().sub(start);
     const distance = delta.length();

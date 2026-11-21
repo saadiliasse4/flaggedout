@@ -70,7 +70,10 @@ export function createUI(onAction) {
     const difference = Math.abs(hue - previousHue);
     return Math.min(difference, 360 - difference) < 35 ? (hue + 180) % 360 : hue;
   }
-  const winnerThemes = ['cyber', 'gold', 'inferno', 'ice', 'royal', 'arcade', 'military', 'emerald', 'cosmic', 'monochrome'];
+  const winnerThemes = [
+    'cyber', 'gold', 'inferno', 'ice', 'royal', 'arcade', 'military', 'emerald', 'cosmic', 'monochrome',
+    'solar', 'ocean', 'copper', 'prism', 'obsidian'
+  ];
   let lastWinnerPopupTheme = null;
   let lastWinnerAlertTheme = null;
   function getRandomWinnerTheme(previousTheme) {
@@ -361,14 +364,14 @@ export function createUI(onAction) {
       ui.musicFile.value = '';
       return;
     }
+    backgroundMusicFile = { blob: file, name: file.name };
+    updateMusicFileName();
+    onAction('background-music-selected');
     try {
       await saveMusicFile(file);
-      backgroundMusicFile = { blob: file, name: file.name };
-      updateMusicFileName();
-      onAction('settings-change');
     } catch (error) {
       console.error('Could not save the background music file.', error);
-      showToast(error.message || 'The audio file could not be saved in this browser.');
+      showToast('The music is selected for this session, but could not be saved in this browser.');
     } finally {
       ui.musicFile.value = '';
     }
@@ -520,7 +523,6 @@ export function createUI(onAction) {
         return;
       }
       ui.launchCountdown.textContent = `GAME STARTS IN ${secondsRemaining} SECONDS`;
-      if (secondsRemaining === 1) onAction('cycle-countdown-last-second');
     }, 1000);
   }
   function setState(state) {
@@ -753,7 +755,8 @@ export function createUI(onAction) {
     ui.winnerConfetti.classList.add('active');
   }
   function updateNextCycleCountdown(seconds) {
-    ui.nextCycleCountdown.textContent = seconds > 0 ? `NEXT CYCLE IN ${seconds}` : 'NEXT CYCLE STARTING';
+    const displayedSeconds = Number.isInteger(seconds) ? seconds : seconds.toFixed(1);
+    ui.nextCycleCountdown.textContent = seconds > 0 ? `NEXT CYCLE IN ${displayedSeconds}` : 'NEXT CYCLE STARTING';
     nextCycleCountdownHue = chooseDifferentHue(nextCycleCountdownHue);
     ui.nextCycleCountdown.style.setProperty('--countdown-hue', nextCycleCountdownHue.toFixed(1));
   }

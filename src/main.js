@@ -11,7 +11,6 @@ import { getCountries } from './flags.js';
 import { getLiveAudioProfile } from './audioProfile.js';
 import { createEliminationAudioPlayer } from './eliminationAudio.js';
 import { createWinnerAudioPlayer } from './winnerAudio.js';
-import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
 import {
   getRandomAudioVolumeScale,
   getRandomPlaybackRate,
@@ -37,7 +36,6 @@ let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
 const eliminationAudio = createEliminationAudioPlayer();
 const winnerAudio = createWinnerAudioPlayer(() => updateBackgroundMusic());
-const cycleAnnouncementAudio = createCycleAnnouncementAudio();
 const soldierAnnouncementAudio = new Audio('/audio/soldier-coming.mp3');
 soldierAnnouncementAudio.preload = 'none';
 let soldierAnnouncementTimer = null;
@@ -47,7 +45,6 @@ const initialSettings = ui.getSettings();
 const initialVoiceVolume = soundEnabled && initialSettings.voiceAnnouncements ? initialSettings.announcementVolume : 0;
 eliminationAudio.setVolume(initialVoiceVolume);
 winnerAudio.setVolume(initialVoiceVolume);
-cycleAnnouncementAudio.setVolume(initialVoiceVolume);
 soldierAnnouncementAudio.volume = initialVoiceVolume;
 ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
@@ -66,6 +63,7 @@ camera2D.up.set(0, 0, -1);
 camera2D.lookAt(0, 0, 0);
 const camera = camera2D;
 const cameraShakeOffset = new THREE.Vector3();
+const WINNER_POPUP_DURATION = 1.5;
 let balls = [];
 let cycleCountries = [];
 const cycleCountryCodes = new Set();
@@ -86,7 +84,6 @@ let openingShotsRemaining = 0;
 let openingShotsFired = 0;
 let appearanceShotsRemaining = 0;
 const appearanceTargets = new Set();
-let randomShotBurst = null;
 let shotTimer = 4;
 let shotTimerDuration = 4;
 let soldierHideTimer = 0;
@@ -99,11 +96,13 @@ let masterGainNode = null;
 let liveSoundscape = null;
 let activeToneCount = 0;
 let backgroundMusicStopTimer = null;
-const gunshotAudioPlayers = Array.from({ length: 4 }, () => {
+function createGunshotAudioPlayer() {
   const player = new Audio('/audio/shot-sound.mp3');
   player.preload = 'auto';
+  player.addEventListener('ended', updateBackgroundMusic);
   return player;
-});
+}
+const gunshotAudioPlayers = Array.from({ length: 6 }, createGunshotAudioPlayer);
 let gunshotPlaybackWarningShown = false;
 let backgroundMusicSource = null;
 let backgroundMusicGain = null;
@@ -851,12 +850,10 @@ function updateAudioVolumes() {
   const voiceVolume = soundEnabled && settings.voiceAnnouncements ? settings.announcementVolume : 0;
   eliminationAudio.setVolume(voiceVolume);
   winnerAudio.setVolume(voiceVolume);
-  cycleAnnouncementAudio.setVolume(voiceVolume);
   soldierAnnouncementAudio.volume = voiceVolume;
   if (voiceVolume <= 0) {
     eliminationAudio.stopAndClear();
     winnerAudio.stop();
-    cycleAnnouncementAudio.stop();
     stopSoldierAnnouncement();
   }
   setGainLevel(effectsGainNode, soundEnabled ? settings.effectsVolume : 0);
@@ -881,7 +878,6 @@ function playSoldierAnnouncementWhenAvailable() {
   const settings = ui.getSettings();
   if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0) return;
   const otherAudioPlaying = winnerAudio.isPlaying()
-    || cycleAnnouncementAudio.isPlaying()
     || activeToneCount > 0
     || isGunshotPlaying();
   if (otherAudioPlaying) {
@@ -1182,7 +1178,6 @@ function updateBackgroundMusic() {
     musicAudio.addEventListener('timeupdate', () => {
       const currentTime = musicAudio.currentTime;
       if (currentTime < lastMusicTime) {
-        randomizeAudioPitch(musicAudio);
         uploadedMusicVolumeScale = getRandomAudioVolumeScale();
         updateBackgroundMusic();
       }
@@ -1205,7 +1200,7 @@ function updateBackgroundMusic() {
   const musicVolumeScale = isGunshotPlaying() || winnerAudio.isPlaying() ? 0.7 : 1;
   const musicLevel = (settings.musicVolume * musicVolumeScale) ** 2;
   if (backgroundMusicGain) {
-    uploadedMusicAudio.volume = uploadedMusicVolumeScale;
+    uploadedMusicAudio.volume = 1;
     if (backgroundMusicStopTimer !== null) {
       clearTimeout(backgroundMusicStopTimer);
       backgroundMusicStopTimer = null;
@@ -1220,10 +1215,9 @@ function updateBackgroundMusic() {
     uploadedMusicAudio.volume = musicLevel * 0.7 * uploadedMusicVolumeScale;
   }
   if (uploadedMusicAudio.paused) {
-    randomizeAudioPitch(uploadedMusicAudio);
     uploadedMusicVolumeScale = getRandomAudioVolumeScale();
     if (backgroundMusicGain) {
-      uploadedMusicAudio.volume = uploadedMusicVolumeScale;
+      uploadedMusicAudio.volume = 1;
       backgroundMusicGain.gain.setTargetAtTime(
         musicLevel * 0.7 * uploadedMusicVolumeScale,
         audioContext.currentTime,
@@ -1242,10 +1236,6 @@ function updateBackgroundMusic() {
       }
     });
   }
-}
-
-for (const player of gunshotAudioPlayers) {
-  player.addEventListener('ended', updateBackgroundMusic);
 }
 
 function playWinnerJingle() {
@@ -1326,21 +1316,14 @@ function playGunshot() {
   if (!soundEnabled) return;
   const settings = ui.getSettings();
   if (settings.shotVolume <= 0) return;
-  if (isRandomingEnabled()) {
-    try {
-      if (ensureAudioContext() && liveSoundscape?.playShot(settings.shotVolume)) {
-        updateBackgroundMusic();
-        return;
-      }
-    } catch (error) {
-      console.warn('Procedural shot audio could not be played; using the recorded sound.', error);
-    }
+  let player = gunshotAudioPlayers.find((candidate) => candidate.paused || candidate.ended);
+  if (!player) {
+    player = createGunshotAudioPlayer();
+    gunshotAudioPlayers.push(player);
   }
-  const player = gunshotAudioPlayers.find((candidate) => candidate.paused || candidate.ended);
-  if (!player) return;
 
   randomizeAudioVolume(player, settings.shotVolume);
-  randomizeAudioPitch(player, 0.85, 1.15);
+  randomizeAudioPitch(player, 0.9, 1.1);
   player.currentTime = 0;
   const playback = player.play();
   updateBackgroundMusic();
@@ -1457,7 +1440,6 @@ function resetBattle() {
   clearSaveMode();
   stopSoldierAnnouncement();
   ui.stopLastWinnerAlerts();
-  winnerAudio.stop();
   for (const ball of balls) ball.dispose(scene, physics);
   balls = [];
   effects.clear();
@@ -1468,7 +1450,6 @@ function resetBattle() {
   soldierHideTimer = 0;
   appearanceShotsRemaining = 0;
   appearanceTargets.clear();
-  randomShotBurst = null;
   ui.updateReloadTimer(0, 4, 'hidden');
   champion = null;
   victoryTime = 0;
@@ -1478,13 +1459,9 @@ function resetBattle() {
 function handleAction(action, enabled) {
   if (action === 'start') {
     startBattle();
-  } else if (action === 'cycle-countdown-last-second') {
-    cycleAnnouncementAudio.play();
   } else if (action === 'winner-popup-shown') {
     eliminationAudio.stopAndClear();
     winnerAudio.play(enabled);
-  } else if (action === 'winner-popup-closed') {
-    winnerAudio.stop();
   } else if (action === 'last-winner-alert') {
     playLastWinnerAlertSound();
   } else if (action === 'last-winner-alert-hide') {
@@ -1516,19 +1493,13 @@ function handleAction(action, enabled) {
     soldier?.setRandomingEnabled(settings.randoming);
     updateAudioVolumes();
     scheduleSoldierAnnouncement();
-    if (!settings.randomShotMode && !settings.randoming && randomShotBurst !== null) {
-      randomShotBurst = null;
-      aimTarget = null;
-      aimTimer = 0;
-      soldierHideTimer = 0.48;
-      shotTimer = getShotInterval(settings.interval);
-      shotTimerDuration = shotTimer;
-      ui.updateReloadTimer(shotTimer, isRandomingEnabled() ? shotTimerDuration : settings.interval);
-    }
     if (benchmarkFrozen && state === 'PLAYING' && settings.count !== configuredCountryCount) {
       resumeBenchmarkGameplay();
     }
     if (state === 'PLAYING' && settings.count !== configuredCountryCount) syncCountryCount(settings.count);
+    updateBackgroundMusic();
+  } else if (action === 'background-music-selected') {
+    unlockGameAudio();
     updateBackgroundMusic();
   } else if (action === 'last-winner-setting') {
     if (state === 'PLAYING') {
@@ -1572,28 +1543,16 @@ function selectTarget() {
   playGoJingle();
 }
 
-function fireAtTarget() {
-  if (randomShotBurst !== null && (!aimTarget?.active || aimTarget.eliminating || getSurvivorCount() <= 1)) {
-    if (getSurvivorCount() <= 1) {
-      randomShotBurst = null;
-      aimTarget = null;
-      appearanceShotsRemaining = 0;
-      soldier.hide();
-      return;
-    }
-    let nextTarget = null;
-    while (randomShotBurst.targets.length > 0 && !nextTarget) {
-      const candidate = randomShotBurst.targets.shift();
-      if (candidate.active && !candidate.eliminating) nextTarget = candidate;
-    }
-    if (nextTarget) {
-      aimTarget = nextTarget;
-      soldier.aimAt(nextTarget.group.position);
-      aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
-      return;
-    }
-    randomShotBurst = null;
+function completeVolleyBullet(bullet) {
+  const volley = bullet.volley;
+  if (!volley) return;
+  volley.remaining--;
+  if (volley.remaining === 0 && volley.lastEliminationName) {
+    eliminationAudio.enqueue(volley.lastEliminationName);
   }
+}
+
+function fireAtTarget() {
   if (!aimTarget?.active || aimTarget.eliminating || getSurvivorCount() <= 1) {
     if (openingShotsRemaining === 0 && appearanceShotsRemaining > 0) {
       const candidates = balls.filter((ball) => ball.active && !ball.eliminating && !appearanceTargets.has(ball));
@@ -1616,83 +1575,58 @@ function fireAtTarget() {
     return;
   }
   const settings = ui.getSettings();
-  const isOpeningShot = randomShotBurst?.isOpeningShot ?? openingShotsRemaining > 0;
-  if (randomShotBurst === null && (settings.randomShotMode || settings.randoming)) {
+  const isOpeningShot = openingShotsRemaining > 0;
+  if (!soldier.isTargetInFront(aimTarget.group.position)) {
+    soldier.aimAt(aimTarget.group.position);
+    aimTimer = 0.1;
+    return;
+  }
+  let targets = [aimTarget];
+  if (settings.randomShotMode || settings.randoming) {
     const survivors = balls.filter((ball) => ball.active && !ball.eliminating);
-    const candidates = survivors.filter((ball) => ball !== aimTarget && (isOpeningShot || !appearanceTargets.has(ball)));
+    const candidates = survivors.filter((ball) => ball !== aimTarget
+      && (isOpeningShot || !appearanceTargets.has(ball))
+      && soldier.isTargetInFront(ball.group.position));
+    const maxShotCount = Math.min(6, survivors.length - 1, candidates.length + 1);
     const desiredShotCount = settings.randoming
       ? chooseNonRepeatingValue(
         'shot-count',
-        Array.from({ length: Math.min(7, survivors.length - 1, candidates.length + 1) }, (_, index) => index + 1)
+        Array.from({ length: maxShotCount }, (_, index) => index + 1)
       )
       : chooseRandomShotCount();
     const shotCount = getSafeShotCount(desiredShotCount, survivors.length, candidates.length);
     const additionalTargets = settings.randoming
       ? chooseDistinctTargetBalls(candidates, shotCount - 1)
       : selectDistinctShotTargets(candidates, shotCount - 1);
+    targets = [aimTarget, ...additionalTargets];
     if (!isOpeningShot) {
       for (const target of additionalTargets) appearanceTargets.add(target);
-    }
-    if (additionalTargets.length > 0) {
-      randomShotBurst = { targets: additionalTargets, isOpeningShot, started: false, waitingForBullet: null };
     }
   }
   soldier.aimAt(aimTarget.group.position);
   soldier.fire();
   const start = soldier.getMuzzleWorld();
-  const target = aimTarget.group.position.clone();
-  target.y += 0.02;
-  const miss = Math.random() > settings.accuracy;
-  const bullet = effects.spawnBullet(start, target, miss, aimTarget.name);
-  shots++;
-  ui.feed.textContent = `Firing on ${aimTarget.name}`;
-  playGunshot();
-  if (randomShotBurst !== null) {
-    if (!randomShotBurst.started) {
-      randomShotBurst.started = true;
-      if (isOpeningShot) {
-        openingShotsRemaining--;
-        openingShotsFired++;
-      } else {
-        appearanceShotsRemaining--;
-      }
-    }
-    randomShotBurst.waitingForBullet = bullet;
-    soldierHideTimer = 0;
-    return;
-  } else if (isOpeningShot) {
+  const forwardDirection = soldier.getForwardDirection();
+  const volley = { remaining: targets.length, lastEliminationName: null };
+  for (const targetBall of targets) {
+    const target = targetBall.group.position.clone();
+    target.y += 0.02;
+    const miss = Math.random() > settings.accuracy;
+    const bullet = effects.spawnBullet(start, target, miss, targetBall.name, forwardDirection);
+    bullet.volley = volley;
+    playGunshot();
+  }
+  shots += targets.length;
+  ui.feed.textContent = targets.length > 1
+    ? `Firing ${targets.length} bullets · ${aimTarget.name}`
+    : `Firing on ${aimTarget.name}`;
+  if (isOpeningShot) {
     openingShotsRemaining--;
     openingShotsFired++;
   } else {
     appearanceShotsRemaining--;
   }
   finishShotEvent(isOpeningShot);
-}
-
-function advanceRandomShotBurst(bullet) {
-  const burst = randomShotBurst;
-  if (!burst || burst.waitingForBullet !== bullet) return;
-  burst.waitingForBullet = null;
-  if (getSurvivorCount() <= 1) {
-    randomShotBurst = null;
-    aimTarget = null;
-    appearanceShotsRemaining = 0;
-    soldier.hide();
-    return;
-  }
-  let nextTarget = null;
-  while (burst.targets.length > 0 && !nextTarget) {
-    const candidate = burst.targets.shift();
-    if (candidate.active && !candidate.eliminating) nextTarget = candidate;
-  }
-  if (nextTarget) {
-    aimTarget = nextTarget;
-    soldier.aimAt(nextTarget.group.position);
-    aimTimer = getAimDuration(OPENING_SHOT_AIM_DURATION);
-    return;
-  }
-  randomShotBurst = null;
-  finishShotEvent(burst.isOpeningShot);
 }
 
 function finishShotEvent(isOpeningShot) {
@@ -1787,7 +1721,7 @@ function updateSaveMode(delta) {
   }
 }
 
-function eliminateBall(ball, point) {
+function eliminateBall(ball, point, bullet) {
   if (!ball?.active || ball.eliminating || getSurvivorCount() <= 1) return;
   if (ball.saveModeProtected) {
     ball.flashSaveModeShield();
@@ -1802,7 +1736,11 @@ function eliminateBall(ball, point) {
   ui.triggerHitImpact();
   effects.burst(point, 22);
   ui.showElimination(ball);
-  eliminationAudio.enqueue(ball.name);
+  if (bullet?.volley) {
+    bullet.volley.lastEliminationName = ball.name;
+  } else {
+    eliminationAudio.enqueue(ball.name);
+  }
 }
 
 function getSurvivorCount() {
@@ -1836,9 +1774,9 @@ function triggerVictory(winner) {
   previousWinner = { name: winner.name, code: winner.code };
   ui.setLastWinner(previousWinner);
   ui.showWinner(winner, { eliminated, elapsed, cycle: completedCycles });
-  nextCycleTimer = 3 + Math.random();
+  nextCycleTimer = WINNER_POPUP_DURATION;
   lastNextCycleSecond = Math.ceil(nextCycleTimer);
-  ui.updateNextCycleCountdown(lastNextCycleSecond);
+  ui.updateNextCycleCountdown(nextCycleTimer);
   winner.group.scale.setScalar(1);
   winner.group.position.set(0, 1.15, 0);
   winner.mesh.material.emissive = new THREE.Color(0x152d3a);
@@ -1896,8 +1834,8 @@ function animate(now) {
     if (aimTarget) {
       aimTimer -= simulationDelta;
       soldier.aimAt(aimTarget.group.position);
-      if (aimTimer <= 0 && (randomShotBurst === null || randomShotBurst.waitingForBullet === null)) fireAtTarget();
-    } else if (shotTimer <= 0 && (randomShotBurst === null || randomShotBurst.waitingForBullet === null)) selectTarget();
+      if (aimTimer <= 0) fireAtTarget();
+    } else if (shotTimer <= 0) selectTarget();
     if (soldierHideTimer > 0) {
       soldierHideTimer -= simulationDelta;
       if (soldierHideTimer <= 0) soldier.beginHide();
@@ -1907,13 +1845,13 @@ function animate(now) {
     for (const ball of balls) if (ball.active && !ball.eliminating) ball.nudge(ball.physics.body, elapsed, simulationDelta);
     physics.step(simulationDelta, balls);
     effects.updateBullets(simulationDelta, balls, (ball, point, bullet) => {
-      eliminateBall(ball, point);
-      advanceRandomShotBurst(bullet);
+      eliminateBall(ball, point, bullet);
+      completeVolleyBullet(bullet);
     }, (bullet) => {
       triggerArenaImpact();
       ui.feed.textContent = bullet.miss ? `${bullet.targetName} evaded the shot` : 'Shot missed';
       playTone(180, 0.12, 'triangle', 0.02);
-      advanceRandomShotBurst(bullet);
+      completeVolleyBullet(bullet);
     });
     removeEliminated();
     lastPhysicsUpdateTime = performance.now() - physicsUpdateStartedAt;
@@ -1937,7 +1875,6 @@ function animate(now) {
     if (countdownSecond !== lastNextCycleSecond) {
       lastNextCycleSecond = countdownSecond;
       ui.updateNextCycleCountdown(countdownSecond);
-      if (countdownSecond === 1) cycleAnnouncementAudio.play();
       if (countdownSecond > 0) playTimerTone(660, 0.08, 'sine', 0.035);
     }
     if (nextCycleTimer <= 0) {

@@ -430,10 +430,20 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .victory-panel[data-theme="emerald"], .last-winner-alert[data-theme="emerald"] { --winner-accent: #68f0bd; --winner-glow: rgba(46,224,158,.38); --winner-card-start: rgba(7,36,32,.97); --winner-card-end: rgba(8,19,28,.97); --winner-radius: 8px 32px; --winner-flag-radius: 42% 12% 42% 12%; }
 .victory-panel[data-theme="cosmic"], .last-winner-alert[data-theme="cosmic"] { --winner-accent: #b4a1ff; --winner-glow: rgba(119,94,255,.4); --winner-card-start: rgba(20,15,48,.97); --winner-card-end: rgba(10,13,32,.97); --winner-radius: 46% 46% 12px 12px / 18% 18% 8px 8px; --winner-flag-radius: 28%; }
 .victory-panel[data-theme="monochrome"], .last-winner-alert[data-theme="monochrome"] { --winner-accent: #f0f3f7; --winner-glow: rgba(205,219,235,.28); --winner-card-start: rgba(26,30,37,.98); --winner-card-end: rgba(10,13,18,.98); --winner-radius: 1px; --winner-flag-radius: 50%; }
+.victory-panel[data-theme="solar"], .last-winner-alert[data-theme="solar"] { --winner-accent: #ffbf52; --winner-glow: rgba(255,154,40,.4); --winner-card-start: rgba(47,24,8,.97); --winner-card-end: rgba(22,13,10,.98); --winner-radius: 50% 8px 8px 8px; --winner-flag-radius: 50% 10% 50% 10%; }
+.victory-panel[data-theme="ocean"], .last-winner-alert[data-theme="ocean"] { --winner-accent: #59e2df; --winner-glow: rgba(40,203,220,.38); --winner-card-start: rgba(5,38,47,.97); --winner-card-end: rgba(7,17,34,.97); --winner-radius: 32px; --winner-flag-radius: 50%; }
+.victory-panel[data-theme="copper"], .last-winner-alert[data-theme="copper"] { --winner-accent: #e3a06a; --winner-glow: rgba(206,112,62,.36); --winner-card-start: rgba(43,23,17,.98); --winner-card-end: rgba(19,15,17,.98); --winner-radius: 14px 2px 14px 2px; --winner-flag-radius: 4px; }
+.victory-panel[data-theme="prism"], .last-winner-alert[data-theme="prism"] { --winner-accent: #9fffe0; --winner-glow: rgba(109,230,212,.4); --winner-card-start: rgba(19,21,47,.97); --winner-card-end: rgba(10,19,34,.98); --winner-radius: 24px 6px 24px 6px; --winner-flag-radius: 50% 18% 50% 18%; }
+.victory-panel[data-theme="obsidian"], .last-winner-alert[data-theme="obsidian"] { --winner-accent: #ff5575; --winner-glow: rgba(218,42,83,.36); --winner-card-start: rgba(26,12,20,.99); --winner-card-end: rgba(7,8,15,.99); --winner-radius: 0 20px; --winner-flag-radius: 2px 14px; }
 .victory-panel[data-theme="arcade"] .victory-content { border-style: dashed; border-width: 2px; }
 .victory-panel[data-theme="military"] .victory-content { clip-path: polygon(0 4%, 4% 0, 96% 0, 100% 4%, 100% 96%, 96% 100%, 4% 100%, 0 96%); }
 .victory-panel[data-theme="ice"] .victory-content { backdrop-filter: blur(12px); }
 .victory-panel[data-theme="monochrome"] .victory-content { filter: grayscale(1); }
+.victory-panel[data-theme="solar"] .victory-content { border-width: 2px; }
+.victory-panel[data-theme="ocean"] .victory-content { border-style: double; border-width: 3px; }
+.victory-panel[data-theme="copper"] .victory-content { border-style: ridge; }
+.victory-panel[data-theme="prism"] .victory-content { border-style: double; border-width: 4px; backdrop-filter: blur(8px); }
+.victory-panel[data-theme="obsidian"] .victory-content { clip-path: polygon(0 6%, 6% 0, 94% 0, 100% 6%, 100% 94%, 94% 100%, 6% 100%, 0 94%); }
 .last-winner-alert[data-theme="arcade"] .last-winner-card { border-style: dashed; }
 .last-winner-alert[data-theme="military"] .last-winner-card { border-radius: 2px 10px; }
 .last-winner-alert[data-theme="ice"] .last-winner-card { backdrop-filter: blur(8px); }

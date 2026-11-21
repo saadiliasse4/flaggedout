@@ -1,12 +1,13 @@
 # Audio behavior and reuse notes
 
-This note documents the game's original audio behavior and the extra
-per-live sound generation enabled by the `RANDOMING` setting.
+This note documents the game's audio behavior and the extra per-live sound
+generation enabled by the `RANDOMING` setting.
 
 ## Randoming OFF
 
 OFF keeps the recorded shot, announcement, and background music assets. The
-existing small playback-rate variation remains:
+recorded shot stays recognizable with subtle pitch variation; recorded voices
+and the default soundtrack also use small playback-rate variation:
 
 - A rate below `1` plays more slowly and sounds lower.
 - A rate above `1` plays faster and sounds higher.
@@ -14,21 +15,22 @@ existing small playback-rate variation remains:
 
 | Audio | Playback-rate range | When a new rate is chosen |
 | --- | --- | --- |
-| Shot MP3 | `0.85`–`1.15` | Every shot |
-| Elimination, cycle, winner and soldier voice MP3s | `0.9`–`1.1` | At the start of playback; also when an elimination voice resumes after being paused |
+| Shot MP3 | `0.9`–`1.1` | Every shot |
+| Elimination voice MP3s | `0.9`–`0.96` | At the start of playback; also when an elimination voice resumes after being paused |
+| Winner and soldier voice MP3s | `0.9`–`1.1` | At the start of playback |
 | Procedural tones and elimination alert noise | `0.85`–`1.15` | For each generated tone or alert tap |
-| Background music | `0.9`–`1.1` | When playback starts/resumes and when the track loops |
+| Default background music | `0.9`–`1.1` | When playback starts/resumes and when the track loops |
+| Uploaded background music | Original pitch (`1.0`) | Never changed |
 
 ## Randoming ON sound profiles
 
 Each browser load gets a cryptographically random audio profile. The profile ID
 is saved in local storage, and the most recent 512 IDs are kept to avoid
-reusing a profile across recent live sessions. The profile seeds the generated
-sound sequence, music scale, tone character, and shot timbre.
+reusing a profile across recent live sessions. The profile seeds procedural
+sound sequences, music scale, and tone character.
 
-- Gunshots are synthesized from fresh filtered noise and a low-frequency
-  impact. Every shot gets new timing, filtering, stereo position, pitch, and
-  amplitude values; its filter style also changes between consecutive shots.
+- Gunshots always use the familiar recorded MP3 with subtle pitch and volume
+  variation, rather than a synthesized replacement sound.
 - Default background music is generated as a changing sequence of notes and
   harmonies instead of reusing the same music file. Consecutive notes do not
   repeat the same pitch, and their tone color changes as the game runs.
@@ -39,13 +41,19 @@ sound sequence, music scale, tone character, and shot timbre.
 - Timer beeps and other effects get fresh randomized waveform, pitch, glide,
   duration, attack, and amplitude parameters on every playback. Short effects
   use a subtle `0.90`–`1.10` pitch range; longer effects use `0.92`–`1.08`.
-- Speech and selected music stay within `0.90`–`1.10` to preserve
-  intelligibility and musical pitch.
+- Speech stays within `0.90`–`1.10` to preserve intelligibility. Uploaded music
+  keeps its original pitch and playback rate.
 - Recorded announcements keep their original spoken content, but their
   playback rate and volume vary per playback. The country-specific voice files
   remain tied to their country names.
-- A user-uploaded music file remains the selected source; playback rate and
-  bounded volume variation change when Randoming is enabled.
+- When a multi-shot burst eliminates several countries, the voice announcement
+  speaks only the last eliminated country from that burst.
+- Elimination voice announcements wait at least one second between clips.
+- The winner voice announcement remains enabled, while the spoken next-cycle
+  announcement is disabled. Countdown tones remain enabled.
+- A user-uploaded music file remains the selected source and keeps its original
+  pitch and playback rate; only bounded volume variation changes when Randoming
+  is enabled.
 - Random volume variation is multiplied by the matching volume control and
   stays within 82%–118% of that setting (never above full element volume).
 - Settings have separate saved controls for announcement voices, timer beeps,
@@ -84,18 +92,20 @@ user's configured shot interval as its baseline:
 - The regular shot interval varies by up to 20%, staying within 1–10 seconds.
 - Opening-shot intervals vary from 0.12–0.24 seconds, and aim duration varies
   by up to 20%.
-- Between winning cycles, the winner screen stays visible for a randomized
-  3–4 seconds.
+- Between winning cycles, the winner screen stays visible for 1.5 seconds.
 - Shot counts, flag movement speeds, soldier uniform palettes, bullet colors,
-  particle colors, audio playback rates, and sound volume variation use
+  particle colors, announcement/effect playback rates, and sound volume
+  variation use
   shuffled or profile-seeded choices. A
   choice is not repeated until its pool is used; when the pool reshuffles, its
   first choice also avoids repeating the previous pool's last choice where
   possible.
 - Shooting stars use randomly generated hues and saturation/lightness rather
   than a fixed color list; each new star avoids the immediately preceding hue.
-- Random Shot Mode and Randoming choose 1–7 shots per burst when enough targets
-  remain; the count is automatically capped to the available targets.
+- Random Shot Mode defaults to ON. Random Shot Mode and Randoming fire 1–6
+  bullets simultaneously per volley when enough targets remain; each bullet
+  gets its own recorded gunshot sound, and the count is capped to available
+  targets.
 - The independent Random Arena Theme setting composes a fresh visual mix at
   the start of every cycle: floor palette and lighting, center mark, floor
   markings, and single/double/triple/segmented border details. Its decorative
@@ -131,11 +141,11 @@ same browser settings as the other game options.
 
 ## Winner presentation
 
-The winner screen remains visible for a random duration between 3 and 4
-seconds before the next cycle starts. The winner screen and recurring last-
-winner alert each choose from ten visual themes and avoid repeating their
-previous theme. `SHOW LAST WINNER` independently enables or disables the
-recurring alert and is saved with the other browser settings.
+The winner screen remains visible for 1.5 seconds before the next cycle starts.
+The winner screen and recurring last-winner alert each choose from fifteen visual
+themes and avoid repeating their previous theme. `SHOW LAST WINNER`
+independently enables or disables the recurring alert and is saved with the
+other browser settings.
 
 ## Save Mode
 

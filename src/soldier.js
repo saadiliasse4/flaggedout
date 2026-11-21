@@ -359,6 +359,18 @@ export function createSoldier(scene) {
       const dz = target.z - root.position.z;
       root.userData.targetYaw = Math.atan2(-dx, -dz);
     },
+    isTargetInFront(target) {
+      const directionX = target.x - root.position.x;
+      const directionZ = target.z - root.position.z;
+      const distance = Math.hypot(directionX, directionZ);
+      if (distance === 0) return false;
+      const forwardX = -Math.sin(root.rotation.y);
+      const forwardZ = -Math.cos(root.rotation.y);
+      return (directionX * forwardX + directionZ * forwardZ) / distance > 0.15;
+    },
+    getForwardDirection() {
+      return new THREE.Vector3(-Math.sin(root.rotation.y), 0, -Math.cos(root.rotation.y));
+    },
     fire() {
       flashMaterial.opacity = 1;
       muzzleLight.intensity = 4.4;

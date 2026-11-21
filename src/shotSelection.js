@@ -1,5 +1,5 @@
 export function chooseRandomShotCount(random = Math.random) {
-  return 1 + Math.floor(random() * 7);
+  return 1 + Math.floor(random() * 6);
 }
 
 export function getSafeShotCount(desiredCount, survivorCount, eligibleTargetCount) {

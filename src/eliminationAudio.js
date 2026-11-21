@@ -11,20 +11,24 @@ export function createEliminationAudioPlayer() {
   let pausedForPriority = false;
   let volume = 1;
   let generation = 0;
+  let nextAnnouncementTimer = null;
 
   function finishCurrent() {
     if (!playing) return;
     playing = false;
-    playNext();
+    nextAnnouncementTimer = setTimeout(() => {
+      nextAnnouncementTimer = null;
+      playNext();
+    }, 1000);
   }
 
   function playNext() {
-    if (playing || playbackBlocked || queue.length === 0) return;
+    if (playing || playbackBlocked || nextAnnouncementTimer !== null || queue.length === 0) return;
     const countryName = queue.shift();
     const playbackGeneration = generation;
     playing = true;
     audio.src = `/audio/eliminations/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
-    randomizeAudioPitch(audio);
+    randomizeAudioPitch(audio, 0.9, 0.96);
     randomizeAudioVolume(audio, volume);
 
     try {
@@ -64,7 +68,7 @@ export function createEliminationAudioPlayer() {
       pausedForPriority = false;
       const playbackGeneration = generation;
       try {
-        randomizeAudioPitch(audio);
+        randomizeAudioPitch(audio, 0.9, 0.96);
         randomizeAudioVolume(audio, volume);
         audio.play()?.catch(() => {
           if (playbackGeneration === generation) finishCurrent();
@@ -81,6 +85,8 @@ export function createEliminationAudioPlayer() {
       queue.length = 0;
       playing = false;
       pausedForPriority = false;
+      if (nextAnnouncementTimer !== null) clearTimeout(nextAnnouncementTimer);
+      nextAnnouncementTimer = null;
       audio.pause();
       audio.currentTime = 0;
     }
