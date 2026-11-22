@@ -29,8 +29,10 @@ is saved in local storage, and the most recent 512 IDs are kept to avoid
 reusing a profile across recent live sessions. The profile seeds procedural
 sound sequences, music scale, and tone character.
 
-- Gunshots always use the familiar recorded MP3 with subtle pitch and volume
-  variation, rather than a synthesized replacement sound.
+- Gunshots always use the familiar recorded MP3 with per-shot pitch and
+  noticeable volume variation, rather than a synthesized replacement sound.
+  Shot volume variation remains active even when `RANDOMING` is off and
+  respects the configured `SHOT VOLUME` level.
 - Default background music is generated as a changing sequence of notes and
   harmonies instead of reusing the same music file. Consecutive notes do not
   repeat the same pitch, and their tone color changes as the game runs.
@@ -48,14 +50,17 @@ sound sequences, music scale, and tone character.
   remain tied to their country names.
 - When a multi-shot burst eliminates several countries, the voice announcement
   speaks only the last eliminated country from that burst.
-- Elimination voice announcements wait at least one second between clips.
+- The saved `ELIMINATION ANNOUNCEMENT GAP` setting defaults to `ON` and adds
+  at least one second between elimination voice clips. Turning it `OFF` plays
+  queued clips back-to-back; announcements are still queued as before.
 - The winner voice announcement remains enabled, while the spoken next-cycle
   announcement is disabled. Countdown tones remain enabled.
 - A user-uploaded music file remains the selected source and keeps its original
   pitch and playback rate; only bounded volume variation changes when Randoming
   is enabled.
 - Random volume variation is multiplied by the matching volume control and
-  stays within 82%–118% of that setting (never above full element volume).
+  stays within 82%–118% of that setting for other audio (never above full
+  element volume); gunshots use a wider 70%–130% range for audible variation.
 - Settings have separate saved controls for announcement voices, timer beeps,
   sound effects, shots, and background music. Older saved settings migrate the
   former shared effects/voice level to the new announcement, timer, and effects

@@ -10,16 +10,21 @@ export function createEliminationAudioPlayer() {
   let playbackBlocked = false;
   let pausedForPriority = false;
   let volume = 1;
+  let announcementGapEnabled = true;
   let generation = 0;
   let nextAnnouncementTimer = null;
 
   function finishCurrent() {
     if (!playing) return;
     playing = false;
-    nextAnnouncementTimer = setTimeout(() => {
-      nextAnnouncementTimer = null;
+    if (announcementGapEnabled) {
+      nextAnnouncementTimer = setTimeout(() => {
+        nextAnnouncementTimer = null;
+        playNext();
+      }, 1000);
+    } else {
       playNext();
-    }, 1000);
+    }
   }
 
   function playNext() {
@@ -53,6 +58,14 @@ export function createEliminationAudioPlayer() {
     setVolume(level) {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
+    },
+    setAnnouncementGapEnabled(enabled) {
+      announcementGapEnabled = enabled;
+      if (!announcementGapEnabled && nextAnnouncementTimer !== null) {
+        clearTimeout(nextAnnouncementTimer);
+        nextAnnouncementTimer = null;
+        playNext();
+      }
     },
     setPlaybackBlocked(blocked) {
       playbackBlocked = blocked;

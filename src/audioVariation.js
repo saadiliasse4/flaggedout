@@ -31,19 +31,21 @@ export function getRandomPlaybackRate(minimum = 0.85, maximum = 1.15, useRandomi
   return playbackRate;
 }
 
-export function getRandomAudioVolumeScale(minimum = 0.82, maximum = 1.18) {
+export function getRandomAudioVolumeScale(minimum = 0.82, maximum = 1.18, alwaysRandom = false) {
   if (![minimum, maximum].every(Number.isFinite) || minimum < 0 || maximum < minimum) {
     throw new RangeError('Audio-volume variation bounds must be finite and increasing.');
   }
-  if (!isRandomingEnabled()) return 1;
-  return minimum + getLiveAudioProfile().random() * (maximum - minimum);
+  const randomingEnabled = isRandomingEnabled();
+  if (!randomingEnabled && !alwaysRandom) return 1;
+  const random = randomingEnabled ? getLiveAudioProfile().random() : Math.random();
+  return minimum + random * (maximum - minimum);
 }
 
-export function randomizeAudioVolume(audio, baseVolume, minimum = 0.82, maximum = 1.18) {
+export function randomizeAudioVolume(audio, baseVolume, minimum = 0.82, maximum = 1.18, alwaysRandom = false) {
   if (!Number.isFinite(baseVolume) || baseVolume < 0 || baseVolume > 1) {
     throw new RangeError('Base audio volume must be between zero and one.');
   }
-  audio.volume = Math.min(1, baseVolume * getRandomAudioVolumeScale(minimum, maximum));
+  audio.volume = Math.min(1, baseVolume * getRandomAudioVolumeScale(minimum, maximum, alwaysRandom));
 }
 
 export function randomizeAudioPitch(audio, minimum = 0.9, maximum = 1.1, useRandoming = true) {

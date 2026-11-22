@@ -44,6 +44,7 @@ let soldierAnnouncementWarningShown = false;
 const initialSettings = ui.getSettings();
 const initialVoiceVolume = soundEnabled && initialSettings.voiceAnnouncements ? initialSettings.announcementVolume : 0;
 eliminationAudio.setVolume(initialVoiceVolume);
+eliminationAudio.setAnnouncementGapEnabled(initialSettings.eliminationAnnouncementGap);
 winnerAudio.setVolume(initialVoiceVolume);
 soldierAnnouncementAudio.volume = initialVoiceVolume;
 ui.toggleSound(soundEnabled);
@@ -1322,7 +1323,7 @@ function playGunshot() {
     gunshotAudioPlayers.push(player);
   }
 
-  randomizeAudioVolume(player, settings.shotVolume);
+  randomizeAudioVolume(player, settings.shotVolume, 0.7, 1.3, true);
   randomizeAudioPitch(player, 0.9, 1.1);
   player.currentTime = 0;
   const playback = player.play();
@@ -1485,6 +1486,7 @@ function handleAction(action, enabled) {
     applyArenaViewTransform();
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
+    eliminationAudio.setAnnouncementGapEnabled(settings.eliminationAnnouncementGap);
     if (settings.saveMode !== saveModeEnabled) {
       saveModeEnabled = settings.saveMode;
       if (saveModeEnabled && state === 'PLAYING') saveModeNextActivationTimer = getSaveModeInterval();

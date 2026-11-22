@@ -22,6 +22,7 @@ export function createUI(onAction) {
     saveMode: byId('save-mode-input'),
     showLastWinner: byId('show-last-winner-input'),
     announcementVolume: byId('announcement-volume-input'),
+    eliminationAnnouncementGap: byId('elimination-announcement-gap-input'),
     timerVolume: byId('timer-volume-input'),
     effectsVolume: byId('effects-volume-input'),
     shotVolume: byId('shot-volume-input'), speed: byId('speed-input'),
@@ -128,6 +129,9 @@ export function createUI(onAction) {
       if (typeof savedSettings.voiceAnnouncements === 'boolean') {
         ui.voiceAnnouncements.checked = savedSettings.voiceAnnouncements;
       }
+      if (typeof savedSettings.eliminationAnnouncementGap === 'boolean') {
+        ui.eliminationAnnouncementGap.checked = savedSettings.eliminationAnnouncementGap;
+      }
       if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
       if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
       if (typeof savedSettings.randomArenaTheme === 'boolean') ui.randomArenaTheme.checked = savedSettings.randomArenaTheme;
@@ -156,6 +160,7 @@ export function createUI(onAction) {
         effectsVolume: Number(ui.effectsVolume.value),
         shotVolume: Number(ui.shotVolume.value),
         voiceAnnouncements: ui.voiceAnnouncements.checked,
+        eliminationAnnouncementGap: ui.eliminationAnnouncementGap.checked,
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
         randomArenaTheme: ui.randomArenaTheme.checked,
@@ -330,6 +335,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.eliminationAnnouncementGap.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.randomShotMode.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
@@ -412,6 +422,7 @@ export function createUI(onAction) {
     byId('appearance-shots-value').textContent = ui.appearanceShots.value;
     byId('accuracy-value').textContent = `${ui.accuracy.value}%`;
     byId('announcement-volume-value').textContent = `${ui.announcementVolume.value}%`;
+    byId('elimination-announcement-gap-value').textContent = ui.eliminationAnnouncementGap.checked ? 'ON' : 'OFF';
     byId('timer-volume-value').textContent = `${ui.timerVolume.value}%`;
     byId('effects-volume-value').textContent = `${ui.effectsVolume.value}%`;
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
@@ -821,6 +832,7 @@ export function createUI(onAction) {
         appearanceShots: Number(ui.appearanceShots.value),
         accuracy: Number(ui.accuracy.value) / 100,
         announcementVolume: Number(ui.announcementVolume.value) / 100,
+        eliminationAnnouncementGap: ui.eliminationAnnouncementGap.checked,
         timerVolume: Number(ui.timerVolume.value) / 100,
         effectsVolume: Number(ui.effectsVolume.value) / 100,
         shotVolume: Number(ui.shotVolume.value) / 100,
