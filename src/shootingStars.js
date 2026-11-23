@@ -15,6 +15,8 @@ export function createShootingStars(container) {
   let lastMeteorHue = null;
   let spawnTimeout = null;
   let generation = 0;
+  let ambientEffectsEnabled = true;
+  let randomThemeEnabled = false;
 
   function chooseMeteorColor() {
     let hue = randomBetween(0, 360);
@@ -144,8 +146,14 @@ export function createShootingStars(container) {
   }
 
   return {
-    startCycle(randomThemeEnabled) {
+    startCycle(randomTheme, enabled = true) {
+      randomThemeEnabled = randomTheme;
+      ambientEffectsEnabled = enabled;
       clearCycleEffect();
+      if (!ambientEffectsEnabled) {
+        delete effectLayer.dataset.effect;
+        return null;
+      }
       const effect = randomThemeEnabled
         ? CYCLE_EFFECTS[Math.floor(Math.random() * CYCLE_EFFECTS.length)]
         : 'meteors';
@@ -159,6 +167,16 @@ export function createShootingStars(container) {
         createWeather(effect);
       }
       return effect;
+    },
+    setEnabled(enabled) {
+      if (ambientEffectsEnabled === enabled) return;
+      ambientEffectsEnabled = enabled;
+      if (ambientEffectsEnabled) {
+        this.startCycle(randomThemeEnabled, true);
+      } else {
+        clearCycleEffect();
+        delete effectLayer.dataset.effect;
+      }
     },
     get currentEffect() {
       return effectLayer.dataset.effect || null;

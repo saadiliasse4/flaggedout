@@ -19,6 +19,7 @@ export function createUI(onAction) {
     randomShotMode: byId('random-shot-mode-input'),
     randoming: byId('randoming-input'),
     randomArenaTheme: byId('random-arena-theme-input'),
+    ambientEffects: byId('ambient-effects-input'),
     saveMode: byId('save-mode-input'),
     showLastWinner: byId('show-last-winner-input'),
     announcementVolume: byId('announcement-volume-input'),
@@ -135,6 +136,7 @@ export function createUI(onAction) {
       if (typeof savedSettings.randomShotMode === 'boolean') ui.randomShotMode.checked = savedSettings.randomShotMode;
       if (typeof savedSettings.randoming === 'boolean') ui.randoming.checked = savedSettings.randoming;
       if (typeof savedSettings.randomArenaTheme === 'boolean') ui.randomArenaTheme.checked = savedSettings.randomArenaTheme;
+      if (typeof savedSettings.ambientEffects === 'boolean') ui.ambientEffects.checked = savedSettings.ambientEffects;
       if (typeof savedSettings.saveMode === 'boolean') ui.saveMode.checked = savedSettings.saveMode;
       if (typeof savedSettings.showLastWinner === 'boolean') ui.showLastWinner.checked = savedSettings.showLastWinner;
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
@@ -164,6 +166,7 @@ export function createUI(onAction) {
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
         randomArenaTheme: ui.randomArenaTheme.checked,
+        ambientEffects: ui.ambientEffects.checked,
         saveMode: ui.saveMode.checked,
         showLastWinner: ui.showLastWinner.checked,
         backgroundMusic: ui.musicEnabled.checked,
@@ -356,6 +359,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  ui.ambientEffects.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.saveMode.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
@@ -430,6 +438,7 @@ export function createUI(onAction) {
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
     byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
     byId('random-arena-theme-value').textContent = ui.randomArenaTheme.checked ? 'ON' : 'OFF';
+    byId('ambient-effects-value').textContent = ui.ambientEffects.checked ? 'ON' : 'OFF';
     byId('save-mode-value').textContent = ui.saveMode.checked ? 'ON' : 'OFF';
     byId('show-last-winner-value').textContent = ui.showLastWinner.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
@@ -843,6 +852,7 @@ export function createUI(onAction) {
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
         randomArenaTheme: ui.randomArenaTheme.checked,
+        ambientEffects: ui.ambientEffects.checked,
         saveMode: ui.saveMode.checked,
         showLastWinner: ui.showLastWinner.checked
       };

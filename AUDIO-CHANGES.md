@@ -111,6 +111,9 @@ user's configured shot interval as its baseline:
   bullets simultaneously per volley when enough targets remain; each bullet
   gets its own recorded gunshot sound, and the count is capped to available
   targets.
+- The `AMBIENT EFFECTS` setting defaults to `ON` and controls shooting stars,
+  snow, rain, falling leaves, and rising embers. Turning it `OFF` stops and
+  clears the active effect; turning it back `ON` starts an effect immediately.
 - The independent Random Arena Theme setting composes a fresh visual mix at
   the start of every cycle: floor palette and lighting, center mark, floor
   markings, and single/double/triple/segmented border details. Its decorative

@@ -1365,7 +1365,7 @@ function startBattle() {
   resetBattle();
   const settings = ui.getSettings();
   arena.startCycle(settings.randomArenaTheme);
-  cycleEffects?.startCycle(settings.randomArenaTheme);
+  cycleEffects?.startCycle(settings.randomArenaTheme, settings.ambientEffects);
   soldier.setCycleShape();
   saveModeEnabled = settings.saveMode;
   openingShotsRemaining = settings.openingShots;
@@ -1487,6 +1487,7 @@ function handleAction(action, enabled) {
   } else if (action === 'settings-change') {
     const settings = ui.getSettings();
     eliminationAudio.setAnnouncementGapEnabled(settings.eliminationAnnouncementGap);
+    if (state === 'PLAYING') cycleEffects?.setEnabled(settings.ambientEffects);
     if (settings.saveMode !== saveModeEnabled) {
       saveModeEnabled = settings.saveMode;
       if (saveModeEnabled && state === 'PLAYING') saveModeNextActivationTimer = getSaveModeInterval();

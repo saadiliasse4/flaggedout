@@ -214,14 +214,14 @@ h1 span { display: block; margin-top: 8px; color: #b1c1d5; font: 600 13px 'DM Mo
 .setting { display: block; color: #8798ae; font: 9px 'DM Mono', monospace; letter-spacing: .08em; }
 .setting > span { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; }
 .setting b { color: #eaf6ff; font-weight: 500; }
-.music-toggle-setting, .voice-toggle-setting, .random-shot-mode-setting, .randoming-setting, .random-arena-theme-setting, .save-mode-setting { position: relative; display: flex; min-height: 25px; align-items: center; justify-content: space-between; }
-.music-toggle-setting > span:first-child, .voice-toggle-setting > span:first-child, .random-shot-mode-setting > span:first-child, .randoming-setting > span:first-child, .random-arena-theme-setting > span:first-child, .save-mode-setting > span:first-child { flex: 1; margin: 0 10px 0 0; }
-.music-toggle-setting input, .voice-toggle-setting input, .random-shot-mode-setting input, .randoming-setting input, .random-arena-theme-setting input, .save-mode-setting input { position: absolute; z-index: 1; right: 0; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
+.toggle-setting { position: relative; display: flex; min-height: 25px; align-items: center; justify-content: space-between; }
+.toggle-setting > span:first-child { flex: 1; margin: 0 10px 0 0; }
+.toggle-setting input { position: absolute; z-index: 1; right: 0; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
 .music-toggle-track { position: relative; width: 34px; height: 18px; flex: 0 0 auto; border: 1px solid rgba(155,195,225,.3); border-radius: 10px; background: rgba(18,31,46,.8); transition: background .2s, border-color .2s; }
 .music-toggle-track::after { position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: #8293a7; content: ''; transition: transform .2s, background .2s, box-shadow .2s; }
-.music-toggle-setting input:checked + .music-toggle-track, .voice-toggle-setting input:checked + .music-toggle-track, .random-shot-mode-setting input:checked + .music-toggle-track, .randoming-setting input:checked + .music-toggle-track, .random-arena-theme-setting input:checked + .music-toggle-track, .save-mode-setting input:checked + .music-toggle-track { border-color: rgba(99,232,255,.7); background: rgba(37,184,221,.22); }
-.music-toggle-setting input:checked + .music-toggle-track::after, .voice-toggle-setting input:checked + .music-toggle-track::after, .random-shot-mode-setting input:checked + .music-toggle-track::after, .randoming-setting input:checked + .music-toggle-track::after, .random-arena-theme-setting input:checked + .music-toggle-track::after, .save-mode-setting input:checked + .music-toggle-track::after { transform: translateX(16px); background: var(--cyan); box-shadow: 0 0 8px rgba(99,232,255,.55); }
-.music-toggle-setting input:focus-visible + .music-toggle-track, .voice-toggle-setting input:focus-visible + .music-toggle-track, .random-shot-mode-setting input:focus-visible + .music-toggle-track, .randoming-setting input:focus-visible + .music-toggle-track, .random-arena-theme-setting input:focus-visible + .music-toggle-track, .save-mode-setting input:focus-visible + .music-toggle-track { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.toggle-setting input:checked + .music-toggle-track { border-color: rgba(99,232,255,.7); background: rgba(37,184,221,.22); }
+.toggle-setting input:checked + .music-toggle-track::after { transform: translateX(16px); background: var(--cyan); box-shadow: 0 0 8px rgba(99,232,255,.55); }
+.toggle-setting input:focus-visible + .music-toggle-track { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .music-upload-setting { grid-column: 1 / -1; }
 .music-upload-setting > span:first-child { margin-bottom: 8px; }
 .music-file-controls { display: flex; align-items: center; gap: 8px; }
