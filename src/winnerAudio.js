@@ -2,11 +2,13 @@ import { randomizeAudioPitch, randomizeAudioVolume } from './audioVariation.js';
 
 export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
   const audio = new Audio();
-  audio.preload = 'none';
+  audio.preload = 'auto';
   let volume = 1;
   let playbackGeneration = 0;
   let failureWarningShown = false;
   let activeCountry = null;
+  let audioPreparer = null;
+  let audioRouted = false;
 
   audio.addEventListener('error', () => {
     const wasPlaying = activeCountry !== null;
@@ -32,8 +34,11 @@ export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
       activeCountry = countryName;
       onPlaybackStateChange();
       audio.src = `/audio/winners/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
-      randomizeAudioPitch(audio);
-      randomizeAudioVolume(audio, volume);
+      audioRouted = audioPreparer?.(audio, 'winner') ?? false;
+      if (!audioRouted) {
+        randomizeAudioPitch(audio, 0.9, 1.1);
+        randomizeAudioVolume(audio, volume);
+      }
 
       try {
         audio.play()?.catch(() => {
@@ -54,6 +59,9 @@ export function createWinnerAudioPlayer(onPlaybackStateChange = () => {}) {
     setVolume(level) {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
+    },
+    setAudioPreparer(prepare) {
+      audioPreparer = prepare;
     },
     isPlaying() {
       return activeCountry !== null;

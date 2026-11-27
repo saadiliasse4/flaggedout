@@ -6,6 +6,13 @@ export function createUI(onAction) {
   const settingsStorageKey = 'flaggedout.settings.v1';
   const lastWinnerStorageKey = 'flaggedout.lastWinner.v1';
   const musicDatabaseName = 'flaggedout.audio.v1';
+  const defaultLoudnessReferences = {
+    minimumActiveRmsTargetDbfs: -40.3,
+    maximumTypicalRmsTargetDbfs: -31.77,
+    targetAverageRmsDbfs: -34.85,
+    referenceDynamicRangeDb: 8.53,
+    referenceTruePeakDbtp: -1.7
+  };
   const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
   let settingsVisible = false;
@@ -34,6 +41,39 @@ export function createUI(onAction) {
     arenaViewPosition: byId('arena-view-position'), arenaViewPositionValue: byId('arena-view-position-value'),
     arenaViewReset: byId('arena-view-reset'),
     voiceAnnouncements: byId('voice-announcements-input'),
+    dynamicAudio: byId('dynamic-audio-input'),
+    randomSoundVariations: byId('random-sound-variations-input'),
+    randomVolume: byId('random-volume-input'),
+    randomPitch: byId('random-pitch-input'),
+    deepVolumeDips: byId('deep-volume-dips-input'),
+    antiRepetition: byId('anti-repetition-input'),
+    masterVolume: byId('master-volume-input'),
+    loudnessTargets: {
+      minimumActiveRmsTargetDbfs: byId('minimum-active-rms-target'),
+      maximumTypicalRmsTargetDbfs: byId('maximum-typical-rms-target'),
+      targetAverageRmsDbfs: byId('target-average-rms'),
+      referenceDynamicRangeDb: byId('reference-dynamic-range'),
+      referenceTruePeakDbtp: byId('reference-true-peak')
+    },
+    audioMonitorStatus: byId('audio-monitor-status'),
+    audioLoudnessHistory: byId('audio-loudness-history'),
+    audioStatistics: {
+      currentRms: byId('audio-stat-current-rms'),
+      minimumRms: byId('audio-stat-minimum-rms'),
+      maximumRms: byId('audio-stat-maximum-rms'),
+      averageRms: byId('audio-stat-average-rms'),
+      dynamicRange: byId('audio-stat-dynamic-range'),
+      samplePeak: byId('audio-stat-sample-peak'),
+      truePeak: byId('audio-stat-true-peak'),
+      integratedLufs: byId('audio-stat-integrated-lufs'),
+      compressorReduction: byId('audio-stat-compressor-reduction'),
+      clippedSamples: byId('audio-stat-clipped-samples'),
+      activeSilence: byId('audio-stat-active-silence'),
+      sessionDuration: byId('audio-stat-session-duration')
+    },
+    resetAudioStatistics: byId('reset-audio-statistics'),
+    categoryVolumes: Object.fromEntries(['shot', 'collision', 'timer', 'soldier', 'elimination', 'winner']
+      .map((category) => [category, byId(`${category}-category-volume-input`)])),
     musicEnabled: byId('music-enabled-input'), musicVolume: byId('music-volume-input'),
     settingsGrid: document.querySelector('.settings-grid'), settingsFooter: document.querySelector('.settings-footer'),
     performanceShow: byId('show-performance-statistics'), performanceClose: byId('close-performance-statistics'),
@@ -66,6 +106,7 @@ export function createUI(onAction) {
   let nextCycleCountdownHue = null;
   let saveModeNoticeTimer = null;
   let saveModeNoticeCountry = '';
+  let rmsHistory = [];
   function chooseDifferentHue(previousHue) {
     const hue = Math.random() * 360;
     if (previousHue === null) return hue;
@@ -130,6 +171,31 @@ export function createUI(onAction) {
       if (typeof savedSettings.voiceAnnouncements === 'boolean') {
         ui.voiceAnnouncements.checked = savedSettings.voiceAnnouncements;
       }
+      for (const [key, input] of Object.entries({
+        dynamicAudio: ui.dynamicAudio,
+        randomSoundVariations: ui.randomSoundVariations,
+        randomVolume: ui.randomVolume,
+        randomPitch: ui.randomPitch,
+        deepVolumeDips: ui.deepVolumeDips,
+        antiRepetition: ui.antiRepetition
+      })) {
+        if (typeof savedSettings[key] === 'boolean') input.checked = savedSettings[key];
+      }
+      for (const [category, input] of Object.entries(ui.categoryVolumes)) {
+        const value = savedSettings[`${category}CategoryVolume`];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          input.value = String(Math.min(100, Math.max(0, value)));
+        }
+      }
+      if (typeof savedSettings.masterVolume === 'number' && Number.isFinite(savedSettings.masterVolume)) {
+        ui.masterVolume.value = String(Math.min(100, Math.max(0, savedSettings.masterVolume)));
+      }
+      for (const [key, input] of Object.entries(ui.loudnessTargets)) {
+        const value = savedSettings[key];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
+        }
+      }
       if (typeof savedSettings.eliminationAnnouncementGap === 'boolean') {
         ui.eliminationAnnouncementGap.checked = savedSettings.eliminationAnnouncementGap;
       }
@@ -162,6 +228,17 @@ export function createUI(onAction) {
         effectsVolume: Number(ui.effectsVolume.value),
         shotVolume: Number(ui.shotVolume.value),
         voiceAnnouncements: ui.voiceAnnouncements.checked,
+        dynamicAudio: ui.dynamicAudio.checked,
+        randomSoundVariations: ui.randomSoundVariations.checked,
+        randomVolume: ui.randomVolume.checked,
+        randomPitch: ui.randomPitch.checked,
+        deepVolumeDips: ui.deepVolumeDips.checked,
+        antiRepetition: ui.antiRepetition.checked,
+        masterVolume: Number(ui.masterVolume.value),
+        ...Object.fromEntries(Object.entries(ui.loudnessTargets)
+          .map(([key, input]) => [key, Number(input.value)])),
+        ...Object.fromEntries(Object.entries(ui.categoryVolumes)
+          .map(([category, input]) => [`${category}CategoryVolume`, Number(input.value)])),
         eliminationAnnouncementGap: ui.eliminationAnnouncementGap.checked,
         randomShotMode: ui.randomShotMode.checked,
         randoming: ui.randoming.checked,
@@ -338,11 +415,48 @@ export function createUI(onAction) {
     saveSettings();
     onAction('settings-change');
   });
+  for (const input of [
+    ui.dynamicAudio, ui.randomSoundVariations, ui.randomVolume, ui.randomPitch,
+    ui.deepVolumeDips, ui.antiRepetition
+  ]) {
+    input.addEventListener('change', () => {
+      updateSettingLabels();
+      saveSettings();
+      onAction('settings-change');
+    });
+  }
+  for (const input of [ui.masterVolume, ...Object.values(ui.categoryVolumes)]) {
+    input.addEventListener('input', () => {
+      updateSettingLabels();
+      saveSettings();
+      onAction('settings-change');
+    });
+  }
+  for (const input of Object.values(ui.loudnessTargets)) {
+    input.addEventListener('change', saveSettings);
+  }
+  byId('reset-advanced-audio').addEventListener('click', () => {
+    ui.dynamicAudio.checked = true;
+    ui.randomSoundVariations.checked = true;
+    ui.randomVolume.checked = true;
+    ui.randomPitch.checked = true;
+    ui.deepVolumeDips.checked = true;
+    ui.antiRepetition.checked = true;
+    ui.masterVolume.value = '100';
+    for (const [key, input] of Object.entries(ui.loudnessTargets)) {
+      input.value = String(defaultLoudnessReferences[key]);
+    }
+    for (const input of Object.values(ui.categoryVolumes)) input.value = '100';
+    updateSettingLabels();
+    saveSettings();
+    onAction('settings-change');
+  });
   ui.eliminationAnnouncementGap.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
     onAction('settings-change');
   });
+  ui.resetAudioStatistics.addEventListener('click', () => onAction('reset-audio-statistics'));
   ui.randomShotMode.addEventListener('change', () => {
     updateSettingLabels();
     saveSettings();
@@ -435,6 +549,18 @@ export function createUI(onAction) {
     byId('effects-volume-value').textContent = `${ui.effectsVolume.value}%`;
     byId('shot-volume-value').textContent = `${ui.shotVolume.value}%`;
     byId('voice-announcements-value').textContent = ui.voiceAnnouncements.checked ? 'ON' : 'OFF';
+    for (const [id, input] of [
+      ['dynamic-audio-value', ui.dynamicAudio],
+      ['random-sound-variations-value', ui.randomSoundVariations],
+      ['random-volume-value', ui.randomVolume],
+      ['random-pitch-value', ui.randomPitch],
+      ['deep-volume-dips-value', ui.deepVolumeDips],
+      ['anti-repetition-value', ui.antiRepetition]
+    ]) byId(id).textContent = input.checked ? 'ON' : 'OFF';
+    byId('master-volume-value').textContent = `${ui.masterVolume.value}%`;
+    for (const [category, input] of Object.entries(ui.categoryVolumes)) {
+      byId(`${category}-category-volume-value`).textContent = `${input.value}%`;
+    }
     byId('random-shot-mode-value').textContent = ui.randomShotMode.checked ? 'ON' : 'OFF';
     byId('randoming-value').textContent = ui.randoming.checked ? 'ON' : 'OFF';
     byId('random-arena-theme-value').textContent = ui.randomArenaTheme.checked ? 'ON' : 'OFF';
@@ -807,6 +933,80 @@ export function createUI(onAction) {
     if (!saveModeNoticeCountry) return;
     ui.saveModeNotice.textContent = `SAVE MODE ACTIVE · ${saveModeNoticeCountry} · ${seconds}s`;
   }
+  function drawAudioHistory() {
+    const canvas = ui.audioLoudnessHistory;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const { width, height } = canvas;
+    const yForDb = (value) => height - ((Math.max(-60, Math.min(0, value)) + 60) / 60) * height;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = 'rgba(7, 16, 29, .75)';
+    context.fillRect(0, 0, width, height);
+    for (const value of [-60, -45, -30, -15, 0]) {
+      const y = yForDb(value);
+      context.beginPath();
+      context.strokeStyle = 'rgba(132, 166, 190, .16)';
+      context.lineWidth = 1;
+      context.moveTo(0, y);
+      context.lineTo(width, y);
+      context.stroke();
+    }
+    const references = [
+      ['minimumActiveRmsTargetDbfs', 'rgba(88, 190, 255, .48)'],
+      ['targetAverageRmsDbfs', 'rgba(100, 235, 190, .55)'],
+      ['maximumTypicalRmsTargetDbfs', 'rgba(255, 190, 105, .52)']
+    ];
+    for (const [key, color] of references) {
+      const value = Number(ui.loudnessTargets[key].value);
+      if (!Number.isFinite(value)) continue;
+      const y = yForDb(value);
+      context.beginPath();
+      context.setLineDash([3, 4]);
+      context.strokeStyle = color;
+      context.lineWidth = 1;
+      context.moveTo(0, y);
+      context.lineTo(width, y);
+      context.stroke();
+    }
+    context.setLineDash([]);
+    if (rmsHistory.length < 2) return;
+    context.beginPath();
+    context.strokeStyle = '#83e7d0';
+    context.lineWidth = 1.5;
+    let drawing = false;
+    rmsHistory.forEach((value, index) => {
+      if (!Number.isFinite(value)) {
+        drawing = false;
+        return;
+      }
+      const x = (index / Math.max(1, rmsHistory.length - 1)) * width;
+      const y = yForDb(value);
+      if (drawing) context.lineTo(x, y);
+      else context.moveTo(x, y);
+      drawing = true;
+    });
+    context.stroke();
+  }
+  function formatDb(value, unit = 'dBFS') {
+    if (value === -Infinity) return `SILENCE`;
+    return Number.isFinite(value) ? `${value.toFixed(2)} ${unit}` : '—';
+  }
+  function resetAudioStatisticsDisplay() {
+    rmsHistory = [];
+    ui.audioStatistics.currentRms.textContent = 'WARMING UP';
+    ui.audioStatistics.minimumRms.textContent = '—';
+    ui.audioStatistics.maximumRms.textContent = '—';
+    ui.audioStatistics.averageRms.textContent = '—';
+    ui.audioStatistics.dynamicRange.textContent = '—';
+    ui.audioStatistics.samplePeak.textContent = '—';
+    ui.audioStatistics.truePeak.textContent = 'NOT SUPPORTED';
+    ui.audioStatistics.integratedLufs.textContent = 'NOT SUPPORTED';
+    ui.audioStatistics.compressorReduction.textContent = '—';
+    ui.audioStatistics.clippedSamples.textContent = '0';
+    ui.audioStatistics.activeSilence.textContent = '—';
+    ui.audioStatistics.sessionDuration.textContent = '00:00';
+    drawAudioHistory();
+  }
   updateSettingLabels();
 
   return {
@@ -846,6 +1046,17 @@ export function createUI(onAction) {
         effectsVolume: Number(ui.effectsVolume.value) / 100,
         shotVolume: Number(ui.shotVolume.value) / 100,
         voiceAnnouncements: ui.voiceAnnouncements.checked,
+        dynamicAudio: ui.dynamicAudio.checked,
+        randomSoundVariations: ui.randomSoundVariations.checked,
+        randomVolume: ui.randomVolume.checked,
+        randomPitch: ui.randomPitch.checked,
+        deepVolumeDips: ui.deepVolumeDips.checked,
+        antiRepetition: ui.antiRepetition.checked,
+        masterVolume: Number(ui.masterVolume.value) / 100,
+        ...Object.fromEntries(Object.entries(ui.loudnessTargets)
+          .map(([key, input]) => [key, Number(input.value)])),
+        ...Object.fromEntries(Object.entries(ui.categoryVolumes)
+          .map(([category, input]) => [`${category}CategoryVolume`, Number(input.value) / 100])),
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value) / 100,
         gameSpeed: Number(ui.speed.value),
@@ -856,6 +1067,45 @@ export function createUI(onAction) {
         saveMode: ui.saveMode.checked,
         showLastWinner: ui.showLastWinner.checked
       };
+    },
+    setAudioMonitorStatus(status) {
+      ui.audioMonitorStatus.textContent = status;
+    },
+    updateAudioStatistics(statistics) {
+      const current = statistics.currentRmsDbfs;
+      rmsHistory.push(Number.isFinite(current) && current > -60 ? current : null);
+      if (rmsHistory.length > 120) rmsHistory.shift();
+      ui.audioStatistics.currentRms.textContent = current === null ? 'WARMING UP' : formatDb(current);
+      ui.audioStatistics.minimumRms.textContent = formatDb(statistics.minimumActiveRmsDbfs);
+      ui.audioStatistics.maximumRms.textContent = formatDb(statistics.maximumActiveRmsDbfs);
+      ui.audioStatistics.averageRms.textContent = formatDb(statistics.averageRmsDbfs);
+      ui.audioStatistics.dynamicRange.textContent = Number.isFinite(statistics.dynamicRangeDb)
+        ? `${statistics.dynamicRangeDb.toFixed(2)} dB`
+        : '—';
+      ui.audioStatistics.samplePeak.textContent = formatDb(statistics.samplePeakDbfs);
+      ui.audioStatistics.truePeak.textContent = Number.isFinite(statistics.truePeakDbtp)
+        ? formatDb(statistics.truePeakDbtp, 'dBTP')
+        : 'NOT SUPPORTED';
+      ui.audioStatistics.integratedLufs.textContent = Number.isFinite(statistics.integratedLufs)
+        ? `${statistics.integratedLufs.toFixed(2)} LUFS`
+        : 'NOT SUPPORTED';
+      const currentReduction = Number.isFinite(statistics.compressorGainReductionDb)
+        ? Math.abs(statistics.compressorGainReductionDb)
+        : null;
+      const maximumReduction = Number.isFinite(statistics.maximumCompressorGainReductionDb)
+        ? Math.abs(statistics.maximumCompressorGainReductionDb)
+        : null;
+      ui.audioStatistics.compressorReduction.textContent = currentReduction === null
+        ? '—'
+        : `${currentReduction.toFixed(2)} dB now · max ${(maximumReduction ?? currentReduction).toFixed(2)} dB`;
+      ui.audioStatistics.clippedSamples.textContent = String(statistics.clippedSamples ?? 0);
+      ui.audioStatistics.activeSilence.textContent =
+        `${formatTime(statistics.activeSeconds ?? 0)} active · ${formatTime(statistics.silentSeconds ?? 0)} silent`;
+      ui.audioStatistics.sessionDuration.textContent = formatTime(statistics.sessionSeconds ?? 0);
+      drawAudioHistory();
+    },
+    resetAudioStatisticsDisplay,
+    toggleSound(enabled) {
     },
     toggleSound(enabled) {
       soundEnabled = enabled;

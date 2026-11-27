@@ -3,6 +3,68 @@
 This note documents the game's audio behavior and the extra per-live sound
 generation enabled by the `RANDOMING` setting.
 
+## Advanced Dynamic Audio
+
+The Advanced Audio Settings panel adds saved controls for Dynamic Audio,
+processed sound variations, randomized volume and pitch, deep dips,
+anti-repetition, master output, and six category buses. Dynamic Audio and its
+variation features default to ON. Reset Advanced Audio restores those defaults
+and the advanced master/category levels.
+
+The variation counts are processing presets, not separate source recordings.
+The game currently has one recorded shot and collision source, ten procedural
+timer-tone presets, one soldier-arrival recording, and country-specific
+elimination and winner recordings. The recorded voice content remains tied to
+the selected country; the engine varies its playback and processing. The
+presets combine bounded rate and gain changes with subtle filtering and stereo
+position changes rather than copying recordings under new names.
+
+| Category | Processing presets | Random gain relative to category base | Playback-rate range |
+| --- | ---: | ---: | ---: |
+| Shot | 25 | 65%–100% | 0.90–1.10 |
+| Collision | 20 | 15%–55% | 0.85–1.15 |
+| Timer | 10 | 30%–50% | 0.95–1.05 |
+| Soldier | 10 | 40%–75% | 0.90–1.10 |
+| Elimination | 15 | 50%–80% | 0.95–1.05 |
+| Winner | 10 | 70%–100% | 0.95–1.05 |
+
+When anti-repetition is enabled, each category uses a session-long shuffle bag
+and avoids its three most recently used presets where possible. Shot and
+collision recordings are decoded and reused through a shared Web Audio
+context; voice MP3s continue through reusable HTML audio elements. Collision
+mixing uses Rapier's contact-force events only to estimate sound intensity; it
+does not change physics parameters or collision outcomes. Collision playback
+has a cooldown and voice limit.
+
+Deep dips affect only the collision bus, never shots, at randomized intervals
+of 18–60 seconds. Each dip independently chooses a 6–12 dB reduction, a 2–8
+second hold, a 0.2–1.2 second attack, and a 0.5–2.5 second recovery. The
+collision bus ramps smoothly into and out of the reduction; the master output
+is never dipped. A shared output compressor provides peak protection. Turning
+Dynamic Audio off bypasses the dynamic category mix while keeping legacy media
+routed to the final output monitor at its legacy level. Audio settings are
+saved in the browser's local storage.
+
+The final-output loudness monitor uses a lightweight AudioWorklet after the
+compressor, outside the rendering and physics loops. It measures the complete
+Web Audio output—including media routed through the legacy path—with a
+continuous rolling one-second RMS window, updated ten times per second. It
+retains current RMS, active minimum/maximum, energy-based session-average RMS,
+active dynamic range, sample peak, samples at or above 0 dBFS, session time,
+silence time, compressor gain reduction, and a short live RMS history. Windows
+at or below `-60 dBFS` count as silence and do not lower the active minimum.
+Statistics can be reset independently of game progress.
+
+Five saved, independently editable values are references only: minimum active
+RMS `-40.30 dBFS`, maximum typical RMS `-31.77 dBFS`, target average RMS
+`-34.85 dBFS`, dynamic range `8.53 dB`, and true-peak ceiling `-1.70 dBTP`.
+They do not automatically change master/category volume or normalize playback.
+True-peak and integrated-LUFS analysis are not implemented and are clearly
+marked unavailable in the interface; only sample peak is measured. Audio
+randomness uses a fresh cryptographic seed per browser audio-engine session,
+with independent category streams and shuffle history retained across game
+rounds.
+
 ## Randoming OFF
 
 OFF keeps the recorded shot, announcement, and background music assets. The

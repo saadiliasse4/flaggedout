@@ -7,9 +7,11 @@ const ARENA_RADIUS = 5.95;
 export async function createPhysics() {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const eventQueue = new RAPIER.EventQueue(true);
   world.timestep = FIXED_STEP;
   const floorBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.18, 0));
   world.createCollider(RAPIER.ColliderDesc.cuboid(ARENA_RADIUS, 0.18, ARENA_RADIUS).setFriction(0.85).setRestitution(0.22), floorBody);
+  const ballColliderHandles = new Set();
   let accumulator = 0;
 
   function addBall(position, velocity, radius) {
@@ -20,15 +22,21 @@ export async function createPhysics() {
       .setCcdEnabled(true);
     const body = world.createRigidBody(desc);
     const collider = world.createCollider(
-      RAPIER.ColliderDesc.ball(radius).setDensity(0.7).setFriction(0.68).setRestitution(0.75),
+      RAPIER.ColliderDesc.ball(radius).setDensity(0.7).setFriction(0.68).setRestitution(0.75)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+        .setContactForceEventThreshold(0.35),
       body
     );
+    ballColliderHandles.add(collider.handle);
     body.setLinvel(velocity, true);
     return { body, collider, radius, previous: { ...position } };
   }
 
   function removeBall(ball) {
-    if (ball?.body) world.removeRigidBody(ball.body);
+    if (ball?.body) {
+      if (ball.collider) ballColliderHandles.delete(ball.collider.handle);
+      world.removeRigidBody(ball.body);
+    }
   }
 
   function keepOutsidePortal(ball, body, position) {
@@ -55,7 +63,7 @@ export async function createPhysics() {
     }
   }
 
-  function step(delta, balls) {
+  function step(delta, balls, onCollision = null) {
     accumulator = Math.min(accumulator + Math.min(delta, 0.06), FIXED_STEP * 4);
     while (accumulator >= FIXED_STEP) {
       for (const ball of balls) {
@@ -85,7 +93,17 @@ export async function createPhysics() {
           }
         }
       }
-      world.step();
+      world.step(eventQueue);
+      if (onCollision) {
+        eventQueue.drainContactForceEvents((event) => {
+          if (!ballColliderHandles.has(event.collider1()) || !ballColliderHandles.has(event.collider2())) return;
+          const force = event.totalForceMagnitude();
+          const intensity = Math.max(0.08, Math.min(1, Math.log1p(force) / Math.log1p(40)));
+          onCollision(intensity);
+        });
+      } else {
+        eventQueue.clear();
+      }
       for (const ball of balls) {
         if (!ball.active || !ball.physics?.body) continue;
         const physicsBall = ball.physics;
@@ -106,5 +124,5 @@ export async function createPhysics() {
     }
   }
 
-  return { world, addBall, removeBall, step, fixedStep: FIXED_STEP };
+  return { world, addBall, removeBall, step, fixedStep: FIXED_STEP, dispose: () => eventQueue.free() };
 }

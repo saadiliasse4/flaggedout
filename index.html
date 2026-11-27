@@ -109,6 +109,51 @@
                 <label class="setting"><span>SHOT VOLUME <b id="shot-volume-value">50%</b></span><input id="shot-volume-input" type="range" min="0" max="100" step="5" value="50" /></label>
                 <label class="setting music-toggle-setting toggle-setting"><span>BACKGROUND MUSIC <b id="music-enabled-value">ON</b></span><input id="music-enabled-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
                 <label class="setting"><span>MUSIC VOLUME <b id="music-volume-value">50%</b></span><input id="music-volume-input" type="range" min="0" max="100" step="5" value="50" /></label>
+                <details class="advanced-audio-settings">
+                  <summary>ADVANCED AUDIO SETTINGS</summary>
+                  <div class="advanced-audio-grid">
+                    <label class="setting toggle-setting"><span>DYNAMIC AUDIO <b id="dynamic-audio-value">ON</b></span><input id="dynamic-audio-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting toggle-setting"><span>RANDOM VARIATIONS <b id="random-sound-variations-value">ON</b></span><input id="random-sound-variations-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting toggle-setting"><span>RANDOM VOLUME <b id="random-volume-value">ON</b></span><input id="random-volume-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting toggle-setting"><span>RANDOM PITCH <b id="random-pitch-value">ON</b></span><input id="random-pitch-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting toggle-setting"><span>DEEP VOLUME DIPS <b id="deep-volume-dips-value">ON</b></span><input id="deep-volume-dips-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting toggle-setting"><span>ANTI-REPETITION <b id="anti-repetition-value">ON</b></span><input id="anti-repetition-input" type="checkbox" checked /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                    <label class="setting"><span>MASTER VOLUME <b id="master-volume-value">100%</b></span><input id="master-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>SHOT BUS <b id="shot-category-volume-value">100%</b></span><input id="shot-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>COLLISION BUS <b id="collision-category-volume-value">100%</b></span><input id="collision-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>TIMER BUS <b id="timer-category-volume-value">100%</b></span><input id="timer-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>SOLDIER BUS <b id="soldier-category-volume-value">100%</b></span><input id="soldier-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>ELIMINATION BUS <b id="elimination-category-volume-value">100%</b></span><input id="elimination-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <label class="setting"><span>WINNER BUS <b id="winner-category-volume-value">100%</b></span><input id="winner-category-volume-input" type="range" min="0" max="100" step="5" value="100" /></label>
+                    <h4 class="audio-monitor-section-heading">EXPERIMENTAL REFERENCE TARGETS</h4>
+                    <label class="audio-reference-setting">MIN ACTIVE RMS · dBFS<input id="minimum-active-rms-target" type="number" min="-60" max="0" step="0.01" value="-40.30" /></label>
+                    <label class="audio-reference-setting">MAX TYPICAL RMS · dBFS<input id="maximum-typical-rms-target" type="number" min="-60" max="0" step="0.01" value="-31.77" /></label>
+                    <label class="audio-reference-setting">TARGET AVERAGE RMS · dBFS<input id="target-average-rms" type="number" min="-60" max="0" step="0.01" value="-34.85" /></label>
+                    <label class="audio-reference-setting">REFERENCE DYNAMIC RANGE · dB<input id="reference-dynamic-range" type="number" min="0" max="60" step="0.01" value="8.53" /></label>
+                    <label class="audio-reference-setting">REFERENCE TRUE PEAK · dBTP<input id="reference-true-peak" type="number" min="-20" max="0" step="0.01" value="-1.70" /></label>
+                    <div class="audio-loudness-monitor" role="group" aria-label="Final output loudness statistics">
+                      <div class="audio-loudness-heading"><span>FINAL OUTPUT · ROLLING 1-SECOND RMS</span><output id="audio-monitor-status">MONITOR STARTING</output></div>
+                      <canvas class="audio-loudness-history" id="audio-loudness-history" width="320" height="80" aria-label="Live one-second RMS history graph"></canvas>
+                      <dl class="audio-statistics-grid">
+                        <div><dt>Current 1-second RMS</dt><dd id="audio-stat-current-rms">WARMING UP</dd></div>
+                        <div><dt>Minimum active RMS</dt><dd id="audio-stat-minimum-rms">—</dd></div>
+                        <div><dt>Maximum 1-second RMS</dt><dd id="audio-stat-maximum-rms">—</dd></div>
+                        <div><dt>Session average RMS</dt><dd id="audio-stat-average-rms">—</dd></div>
+                        <div><dt>Dynamic range</dt><dd id="audio-stat-dynamic-range">—</dd></div>
+                        <div><dt>Session sample peak</dt><dd id="audio-stat-sample-peak">—</dd></div>
+                        <div><dt>True peak</dt><dd id="audio-stat-true-peak">NOT SUPPORTED</dd></div>
+                        <div><dt>Integrated LUFS</dt><dd id="audio-stat-integrated-lufs">NOT SUPPORTED</dd></div>
+                        <div><dt>Compressor gain reduction</dt><dd id="audio-stat-compressor-reduction">—</dd></div>
+                        <div><dt>Samples at or above 0 dBFS</dt><dd id="audio-stat-clipped-samples">0</dd></div>
+                        <div><dt>Active / silent time</dt><dd id="audio-stat-active-silence">—</dd></div>
+                        <div><dt>Session duration</dt><dd id="audio-stat-session-duration">00:00</dd></div>
+                      </dl>
+                      <p>References only · no automatic gain or normalization. Silence is excluded from active minimum RMS.</p>
+                      <button class="secondary-button audio-statistics-reset" id="reset-audio-statistics" type="button">RESET STATISTICS</button>
+                    </div>
+                    <button class="secondary-button advanced-audio-reset" id="reset-advanced-audio" type="button">RESET ADVANCED AUDIO</button>
+                  </div>
+                </details>
                 <div class="setting music-upload-setting">
                   <span>BACKGROUND MUSIC FILE</span>
                   <div class="music-file-controls">

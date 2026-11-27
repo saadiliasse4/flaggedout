@@ -4,13 +4,15 @@ const MAX_PENDING_ANNOUNCEMENTS = 8;
 
 export function createEliminationAudioPlayer() {
   const audio = new Audio();
-  audio.preload = 'none';
+  audio.preload = 'auto';
   const queue = [];
   let playing = false;
   let playbackBlocked = false;
   let pausedForPriority = false;
   let volume = 1;
   let announcementGapEnabled = true;
+  let audioPreparer = null;
+  let audioRouted = false;
   let generation = 0;
   let nextAnnouncementTimer = null;
 
@@ -33,8 +35,11 @@ export function createEliminationAudioPlayer() {
     const playbackGeneration = generation;
     playing = true;
     audio.src = `/audio/eliminations/${countryName.trim().toLowerCase().replace(/\s+/g, '_')}.mp3`;
-    randomizeAudioPitch(audio, 0.9, 0.96);
-    randomizeAudioVolume(audio, volume);
+    audioRouted = audioPreparer?.(audio, 'elimination') ?? false;
+    if (!audioRouted) {
+      randomizeAudioPitch(audio, 0.9, 0.96);
+      randomizeAudioVolume(audio, volume);
+    }
 
     try {
       const playback = audio.play();
@@ -59,6 +64,9 @@ export function createEliminationAudioPlayer() {
       volume = Math.max(0, Math.min(1, level));
       audio.volume = volume;
     },
+    setAudioPreparer(prepare) {
+      audioPreparer = prepare;
+    },
     setAnnouncementGapEnabled(enabled) {
       announcementGapEnabled = enabled;
       if (!announcementGapEnabled && nextAnnouncementTimer !== null) {
@@ -81,8 +89,11 @@ export function createEliminationAudioPlayer() {
       pausedForPriority = false;
       const playbackGeneration = generation;
       try {
-        randomizeAudioPitch(audio, 0.9, 0.96);
-        randomizeAudioVolume(audio, volume);
+        audioRouted = audioPreparer?.(audio, 'elimination') ?? false;
+        if (!audioRouted) {
+          randomizeAudioPitch(audio, 0.9, 0.96);
+          randomizeAudioVolume(audio, volume);
+        }
         audio.play()?.catch(() => {
           if (playbackGeneration === generation) finishCurrent();
         });
