@@ -1,12 +1,12 @@
 import { getLiveAudioProfile } from './audioProfile.js';
 
-export function createLiveSoundscape(context, output, onShotStateChange = () => {}) {
+export function createLiveSoundscape(context, output, onShotStateChange = () => {}, shotOutput = output) {
   const profile = getLiveAudioProfile();
   const shotBus = context.createGain();
   const musicBus = context.createGain();
   shotBus.gain.value = 1;
   musicBus.gain.value = 0;
-  shotBus.connect(output);
+  shotBus.connect(shotOutput);
   musicBus.connect(output);
   let activeShots = 0;
   let musicTimer = null;
@@ -42,15 +42,15 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     return effectAlgorithms[previousEffectAlgorithm];
   }
 
-  function playShot(volume) {
+  function playShot(volume, variation = null) {
     if (volume <= 0) return false;
     const now = context.currentTime;
     const random = profile.random;
-    const shotStyle = chooseDifferentStyle(previousShotStyle, 4);
+    const shotStyle = variation ? variation.variant % 4 : chooseDifferentStyle(previousShotStyle, 4);
     previousShotStyle = shotStyle;
     const duration = 0.105 + random() * 0.055;
     const shotGain = context.createGain();
-    shotGain.gain.setValueAtTime(Math.min(1, volume * (0.82 + random() * 0.36)), now);
+    shotGain.gain.setValueAtTime(Math.min(1, volume * (variation?.volume ?? (0.82 + random() * 0.36))), now);
     const noiseSamples = Math.ceil(context.sampleRate * duration);
     const noiseBuffer = context.createBuffer(1, noiseSamples, context.sampleRate);
     const samples = noiseBuffer.getChannelData(0);
@@ -76,10 +76,10 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const pan = context.createStereoPanner();
     const styleFrequency = [700, 1150, 1850, 2700][shotStyle];
     noise.buffer = noiseBuffer;
-    noise.playbackRate.setValueAtTime(0.82 + random() * 0.36, now);
+    noise.playbackRate.setValueAtTime(variation?.playbackRate ?? (0.9 + random() * 0.2), now);
     filter.type = ['bandpass', 'lowpass', 'highpass', 'bandpass'][shotStyle];
-    filter.frequency.setValueAtTime(styleFrequency * (0.88 + random() * 0.24), now);
-    filter.Q.setValueAtTime(0.55 + random() * 1.25, now);
+    filter.frequency.setValueAtTime(variation?.frequency ?? styleFrequency * (0.88 + random() * 0.24), now);
+    filter.Q.setValueAtTime(variation?.q ?? (0.55 + random() * 1.25), now);
     pan.pan.setValueAtTime((random() - 0.5) * 0.4, now);
     noiseEnvelope.gain.setValueAtTime(0.0001, now);
     noiseEnvelope.gain.linearRampToValueAtTime(0.3 + random() * 0.16, now + 0.003);
@@ -108,9 +108,11 @@ export function createLiveSoundscape(context, output, onShotStateChange = () => 
     const finishSource = () => {
       remainingSources--;
       if (remainingSources !== 0) return;
+      noise.disconnect();
       filter.disconnect();
       noiseEnvelope.disconnect();
       pan.disconnect();
+      body.disconnect();
       shotGain.disconnect();
       bodyEnvelope.disconnect();
       activeShots = Math.max(0, activeShots - 1);

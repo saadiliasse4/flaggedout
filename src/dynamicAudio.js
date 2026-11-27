@@ -228,7 +228,8 @@ export function createDynamicAudioEngine(context, output, getSettings, legacyOut
     const config = CATEGORY_CONFIG[category];
     if (!config) throw new RangeError(`Unknown audio category: ${category}`);
     const options = settings();
-    if (!options.dynamicAudio || disposed) return false;
+    const legacyCollision = category === 'collision' && options.collisionSounds;
+    if ((!options.dynamicAudio && !legacyCollision) || disposed) return false;
     const now = performance.now();
     if (category === 'collision') {
       if (now - lastCollisionTime < config.cooldown) return false;
@@ -236,10 +237,13 @@ export function createDynamicAudioEngine(context, output, getSettings, legacyOut
     }
     const limit = maxVoices ?? config.maxVoices;
     if (activeVoices.get(category) >= limit) return false;
-    const variation = getVariation(category);
+    const variation = options.dynamicAudio
+      ? getVariation(category)
+      : { volume: 1, playbackRate: 1, frequency: 850, q: 1, gainDb: 0, pan: 0 };
     activeVoices.set(category, activeVoices.get(category) + 1);
     loadBuffer(url).then((buffer) => {
-      if (disposed || !settings().dynamicAudio) {
+      const currentSettings = settings();
+      if (disposed || (!currentSettings.dynamicAudio && !(category === 'collision' && currentSettings.collisionSounds))) {
         activeVoices.set(category, Math.max(0, activeVoices.get(category) - 1));
         return;
       }

@@ -12,12 +12,13 @@ variation features default to ON. Reset Advanced Audio restores those defaults
 and the advanced master/category levels.
 
 The variation counts are processing presets, not separate source recordings.
-The game currently has one recorded shot and collision source, ten procedural
-timer-tone presets, one soldier-arrival recording, and country-specific
-elimination and winner recordings. The recorded voice content remains tied to
-the selected country; the engine varies its playback and processing. The
-presets combine bounded rate and gain changes with subtle filtering and stereo
-position changes rather than copying recordings under new names.
+Shots are synthesized at playback from layered filtered noise and a short
+low-frequency oscillator body; the in-game shot no longer uses the old shot
+MP3. Collision audio uses its existing recording, while timer tones are
+procedural. Soldier-arrival and country-specific elimination and winner
+recordings remain unchanged. The presets combine bounded rate and gain changes
+with subtle filtering and stereo position changes rather than copying
+recordings under new names.
 
 | Category | Processing presets | Random gain relative to category base | Playback-rate range |
 | --- | ---: | ---: | ---: |
@@ -30,11 +31,16 @@ position changes rather than copying recordings under new names.
 
 When anti-repetition is enabled, each category uses a session-long shuffle bag
 and avoids its three most recently used presets where possible. Shot and
-collision recordings are decoded and reused through a shared Web Audio
-context; voice MP3s continue through reusable HTML audio elements. Collision
-mixing uses Rapier's contact-force events only to estimate sound intensity; it
-does not change physics parameters or collision outcomes. Collision playback
-has a cooldown and voice limit.
+collision audio use a shared Web Audio context; voice MP3s continue through
+reusable HTML audio elements. The `BALL COLLISION SOUND` setting independently
+turns collision playback on or off and is saved locally. Collision mixing uses
+Rapier's contact-force events only to estimate sound intensity; it does not
+change physics parameters or collision outcomes. Collision playback has a
+cooldown and voice limit. The starting volume defaults are 65% for
+announcements, timer, and effects; 50% for generated shots; and 35% for
+background music. The six category buses and master start at 100%; the
+collision recording remains naturally soft through its intensity response and
+bounded random gain.
 
 Deep dips affect only the collision bus, never shots, at randomized intervals
 of 18–60 seconds. Each dip independently chooses a 6–12 dB reduction, a 2–8
@@ -42,8 +48,9 @@ second hold, a 0.2–1.2 second attack, and a 0.5–2.5 second recovery. The
 collision bus ramps smoothly into and out of the reduction; the master output
 is never dipped. A shared output compressor provides peak protection. Turning
 Dynamic Audio off bypasses the dynamic category mix while keeping legacy media
-routed to the final output monitor at its legacy level. Audio settings are
-saved in the browser's local storage.
+routed to the final output monitor at its legacy level. Audio settings,
+including the independent ball-collision sound switch, are saved in the
+browser's local storage.
 
 The final-output loudness monitor uses a lightweight AudioWorklet after the
 compressor, outside the rendering and physics loops. It measures the complete
@@ -55,21 +62,18 @@ silence time, compressor gain reduction, and a short live RMS history. Windows
 at or below `-60 dBFS` count as silence and do not lower the active minimum.
 Statistics can be reset independently of game progress.
 
-Five saved, independently editable values are references only: minimum active
-RMS `-40.30 dBFS`, maximum typical RMS `-31.77 dBFS`, target average RMS
-`-34.85 dBFS`, dynamic range `8.53 dB`, and true-peak ceiling `-1.70 dBTP`.
-They do not automatically change master/category volume or normalize playback.
-True-peak and integrated-LUFS analysis are not implemented and are clearly
-marked unavailable in the interface; only sample peak is measured. Audio
-randomness uses a fresh cryptographic seed per browser audio-engine session,
-with independent category streams and shuffle history retained across game
-rounds.
+No loudness target values are configured and the monitor never changes
+master/category volume or normalizes playback. True-peak and integrated-LUFS
+analysis are not implemented and are clearly marked unavailable in the
+interface; only sample peak is measured. Audio randomness uses a fresh
+cryptographic seed per browser audio-engine session, with independent category
+streams and shuffle history retained across game rounds.
 
 ## Randoming OFF
 
-OFF keeps the recorded shot, announcement, and background music assets. The
-recorded shot stays recognizable with subtle pitch variation; recorded voices
-and the default soundtrack also use small playback-rate variation:
+OFF leaves recorded announcement and background music assets unchanged. The
+generated shot uses a subtle bounded pitch variation; recorded voices and the
+default soundtrack also use small playback-rate variation:
 
 - A rate below `1` plays more slowly and sounds lower.
 - A rate above `1` plays faster and sounds higher.
@@ -77,7 +81,7 @@ and the default soundtrack also use small playback-rate variation:
 
 | Audio | Playback-rate range | When a new rate is chosen |
 | --- | --- | --- |
-| Shot MP3 | `0.9`–`1.1` | Every shot |
+| Synthesized shot | `0.9`–`1.1` | Every shot |
 | Elimination voice MP3s | `0.9`–`0.96` | At the start of playback; also when an elimination voice resumes after being paused |
 | Winner and soldier voice MP3s | `0.9`–`1.1` | At the start of playback |
 | Procedural tones and elimination alert noise | `0.85`–`1.15` | For each generated tone or alert tap |
@@ -91,10 +95,9 @@ is saved in local storage, and the most recent 512 IDs are kept to avoid
 reusing a profile across recent live sessions. The profile seeds procedural
 sound sequences, music scale, and tone character.
 
-- Gunshots always use the familiar recorded MP3 with per-shot pitch and
-  noticeable volume variation, rather than a synthesized replacement sound.
-  Shot volume variation remains active even when `RANDOMING` is off and
-  respects the configured `SHOT VOLUME` level.
+- Gunshots are synthesized for every shot from filtered-noise and oscillator
+  layers; the old shot MP3 is not played. Each shot gets a fresh texture,
+  bounded pitch, and volume variation while respecting `SHOT VOLUME`.
 - Default background music is generated as a changing sequence of notes and
   harmonies instead of reusing the same music file. Consecutive notes do not
   repeat the same pitch, and their tone color changes as the game runs.
@@ -127,7 +130,7 @@ sound sequences, music scale, and tone character.
   sound effects, shots, and background music. Older saved settings migrate the
   former shared effects/voice level to the new announcement, timer, and effects
   controls.
-- Randoming OFF keeps the recorded shot and default soundtrack.
+- Randoming OFF keeps the synthesized shot and default soundtrack.
 
 This makes recent generated sound profiles and event sequences different in
 the app. It cannot guarantee that YouTube will classify or recommend a live
@@ -272,7 +275,7 @@ returns to the normal setting when the shot or winner announcement ends.
 
 When the Web Audio gain node is available, the change is smoothed: ducking
 uses a short time constant (`0.015` seconds) and restoring music uses
-`0.22` seconds. The MP3 shot itself continues to use the shot-volume setting;
+`0.22` seconds. The generated shot continues to use the shot-volume setting;
 ducking only adjusts background music.
 
 For another app, implement ducking by multiplying the music's current

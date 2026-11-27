@@ -108,7 +108,7 @@ let maximumCompressorGainReductionDb = 0;
 let liveSoundscape = null;
 let activeToneCount = 0;
 let backgroundMusicStopTimer = null;
-let baseSoundsPreloaded = false;
+let collisionSoundPreloaded = false;
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   dynamicAudioEngine?.dispose();
@@ -117,14 +117,6 @@ window.addEventListener('pagehide', (event) => {
   if (audioContext && audioContext.state !== 'closed') audioContext.close();
 }, { once: true });
 
-function createGunshotAudioPlayer() {
-  const player = new Audio('/audio/shot-sound.mp3');
-  player.preload = 'auto';
-  player.addEventListener('ended', updateBackgroundMusic);
-  return player;
-}
-const gunshotAudioPlayers = Array.from({ length: 6 }, createGunshotAudioPlayer);
-let gunshotPlaybackWarningShown = false;
 let backgroundMusicSource = null;
 let backgroundMusicGain = null;
 const defaultBackgroundMusicUrl = '/audio/final-girl-jeremy-blake.mp3';
@@ -882,17 +874,14 @@ function updateAudioVolumes() {
   }
   setGainLevel(effectsGainNode, soundEnabled ? settings.effectsVolume * legacyMasterVolume : 0);
   setGainLevel(timerGainNode, soundEnabled ? settings.timerVolume * legacyMasterVolume : 0);
-  for (const player of gunshotAudioPlayers) {
-    player.volume = soundEnabled ? settings.shotVolume * legacyMasterVolume : 0;
-  }
   if (dynamicAudioEngine) {
     dynamicAudioEngine.applySettings();
     setGainLevel(masterGainNode, 0.85);
-    if (settings.dynamicAudio && !baseSoundsPreloaded) {
-      baseSoundsPreloaded = true;
-      dynamicAudioEngine.preload(['/audio/shot-sound.mp3', '/audio/plastic-ball-collision.mp3'])
+    if (settings.collisionSounds && !collisionSoundPreloaded) {
+      collisionSoundPreloaded = true;
+      dynamicAudioEngine.preload(['/audio/plastic-ball-collision.mp3'])
         .catch((error) => {
-          baseSoundsPreloaded = false;
+          collisionSoundPreloaded = false;
           console.warn('Base game sound assets could not be preloaded.', error);
         });
     }
@@ -1055,8 +1044,13 @@ function ensureAudioContext() {
       console.warn('Game audio could not be unlocked.', error);
     });
   }
-  if (isRandomingEnabled() && !liveSoundscape) {
-    liveSoundscape = createLiveSoundscape(audioContext, masterGainNode, updateBackgroundMusic);
+  if (!liveSoundscape) {
+    liveSoundscape = createLiveSoundscape(
+      audioContext,
+      masterGainNode,
+      updateBackgroundMusic,
+      dynamicAudioEngine.getBus('shot')
+    );
   }
   return true;
 }
@@ -1451,36 +1445,16 @@ function playGunshot() {
   if (!soundEnabled) return;
   const settings = ui.getSettings();
   if (settings.shotVolume <= 0) return;
-  if (settings.dynamicAudio && ensureAudioContext() && dynamicAudioEngine) {
-    dynamicAudioEngine.playSample('shot', '/audio/shot-sound.mp3', { baseVolume: settings.shotVolume });
-    updateBackgroundMusic();
-    return;
-  }
-  let player = gunshotAudioPlayers.find((candidate) => candidate.paused || candidate.ended);
-  if (!player) {
-    player = createGunshotAudioPlayer();
-    gunshotAudioPlayers.push(player);
-  }
-
-  if (dynamicAudioEngine && prepareDynamicAudioElement(player, 'shot')) {
-    player.volume = settings.shotVolume;
-  } else {
-    randomizeAudioVolume(player, settings.shotVolume, 0.7, 1.3, true);
-    randomizeAudioPitch(player, 0.9, 1.1);
-  }
-  player.currentTime = 0;
-  const playback = player.play();
+  if (!ensureAudioContext() || !liveSoundscape) return;
+  const legacyMasterVolume = settings.dynamicAudio ? 1 : settings.masterVolume;
+  const variation = settings.dynamicAudio ? dynamicAudioEngine?.getVariation('shot') : null;
+  liveSoundscape.playShot(settings.shotVolume * legacyMasterVolume, variation);
   updateBackgroundMusic();
-  playback?.catch((error) => {
-    reportGunshotPlaybackError(error);
-    updateBackgroundMusic();
-  });
 }
 
 function isGunshotPlaying() {
   return Boolean(dynamicAudioEngine?.getActiveVoices('shot'))
-    || Boolean(liveSoundscape?.isShotPlaying())
-    || gunshotAudioPlayers.some((player) => !player.paused && !player.ended);
+    || Boolean(liveSoundscape?.isShotPlaying());
 }
 
 function shuffleCountries(countryList) {
@@ -1490,13 +1464,6 @@ function shuffleCountries(countryList) {
     [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
   }
   return shuffled;
-}
-
-function reportGunshotPlaybackError(error) {
-  if (gunshotPlaybackWarningShown) return;
-  gunshotPlaybackWarningShown = true;
-  console.warn('Shot audio could not be played.', error);
-  ui.showToast('Shot audio is unavailable. Check the browser audio settings.');
 }
 
 function startBattle() {
@@ -1996,9 +1963,9 @@ function animate(now) {
     for (const ball of balls) if (ball.active && !ball.eliminating) ball.nudge(ball.physics.body, elapsed, simulationDelta);
     physics.step(simulationDelta, balls, (intensity) => {
       const settings = ui.getSettings();
-      if (settings.dynamicAudio && dynamicAudioEngine) {
+      if (settings.collisionSounds && dynamicAudioEngine) {
         dynamicAudioEngine.playSample('collision', '/audio/plastic-ball-collision.mp3', {
-          baseVolume: settings.effectsVolume,
+          baseVolume: settings.effectsVolume * (settings.dynamicAudio ? 1 : settings.masterVolume),
           intensity
         });
       }

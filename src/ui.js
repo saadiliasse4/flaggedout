@@ -6,17 +6,11 @@ export function createUI(onAction) {
   const settingsStorageKey = 'flaggedout.settings.v1';
   const lastWinnerStorageKey = 'flaggedout.lastWinner.v1';
   const musicDatabaseName = 'flaggedout.audio.v1';
-  const defaultLoudnessReferences = {
-    minimumActiveRmsTargetDbfs: -40.3,
-    maximumTypicalRmsTargetDbfs: -31.77,
-    targetAverageRmsDbfs: -34.85,
-    referenceDynamicRangeDb: 8.53,
-    referenceTruePeakDbtp: -1.7
-  };
   const renderEngineOptions = [...document.querySelectorAll('[data-render-engine]')];
   let launchCountdownTimer;
   let settingsVisible = false;
   let settingsTrigger = null;
+  let persistAudioDefaultMigration = false;
   const ui = {
     app: byId('app'),
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
@@ -48,13 +42,7 @@ export function createUI(onAction) {
     deepVolumeDips: byId('deep-volume-dips-input'),
     antiRepetition: byId('anti-repetition-input'),
     masterVolume: byId('master-volume-input'),
-    loudnessTargets: {
-      minimumActiveRmsTargetDbfs: byId('minimum-active-rms-target'),
-      maximumTypicalRmsTargetDbfs: byId('maximum-typical-rms-target'),
-      targetAverageRmsDbfs: byId('target-average-rms'),
-      referenceDynamicRangeDb: byId('reference-dynamic-range'),
-      referenceTruePeakDbtp: byId('reference-true-peak')
-    },
+    collisionSounds: byId('collision-sounds-input'),
     audioMonitorStatus: byId('audio-monitor-status'),
     audioLoudnessHistory: byId('audio-loudness-history'),
     audioStatistics: {
@@ -155,6 +143,10 @@ export function createUI(onAction) {
             input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
           }
         }
+        if (savedSettings.audioProfile < 5 && savedSettings.musicVolume === 50) {
+          ui.musicVolume.value = '35';
+          persistAudioDefaultMigration = true;
+        }
         const legacyVolume = savedSettings.volume;
         const announcementVolume = savedSettings.announcementVolume ?? legacyVolume;
         if (typeof announcementVolume === 'number' && Number.isFinite(announcementVolume)) {
@@ -177,7 +169,8 @@ export function createUI(onAction) {
         randomVolume: ui.randomVolume,
         randomPitch: ui.randomPitch,
         deepVolumeDips: ui.deepVolumeDips,
-        antiRepetition: ui.antiRepetition
+        antiRepetition: ui.antiRepetition,
+        collisionSounds: ui.collisionSounds
       })) {
         if (typeof savedSettings[key] === 'boolean') input.checked = savedSettings[key];
       }
@@ -189,12 +182,6 @@ export function createUI(onAction) {
       }
       if (typeof savedSettings.masterVolume === 'number' && Number.isFinite(savedSettings.masterVolume)) {
         ui.masterVolume.value = String(Math.min(100, Math.max(0, savedSettings.masterVolume)));
-      }
-      for (const [key, input] of Object.entries(ui.loudnessTargets)) {
-        const value = savedSettings[key];
-        if (typeof value === 'number' && Number.isFinite(value)) {
-          input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
-        }
       }
       if (typeof savedSettings.eliminationAnnouncementGap === 'boolean') {
         ui.eliminationAnnouncementGap.checked = savedSettings.eliminationAnnouncementGap;
@@ -235,8 +222,7 @@ export function createUI(onAction) {
         deepVolumeDips: ui.deepVolumeDips.checked,
         antiRepetition: ui.antiRepetition.checked,
         masterVolume: Number(ui.masterVolume.value),
-        ...Object.fromEntries(Object.entries(ui.loudnessTargets)
-          .map(([key, input]) => [key, Number(input.value)])),
+        collisionSounds: ui.collisionSounds.checked,
         ...Object.fromEntries(Object.entries(ui.categoryVolumes)
           .map(([category, input]) => [`${category}CategoryVolume`, Number(input.value)])),
         eliminationAnnouncementGap: ui.eliminationAnnouncementGap.checked,
@@ -253,7 +239,7 @@ export function createUI(onAction) {
         gameViewPosition: Number(ui.gameViewPosition.value),
         arenaViewZoom: Number(ui.arenaViewZoom.value),
         arenaViewPosition: Number(ui.arenaViewPosition.value),
-        audioProfile: 4,
+        audioProfile: 5,
         soundEnabled,
         renderingEngine: renderingEnginePreference
       }));
@@ -262,6 +248,8 @@ export function createUI(onAction) {
       showToast('Settings could not be saved in this browser.');
     }
   }
+
+  if (persistAudioDefaultMigration) saveSettings();
 
   function openMusicDatabase() {
     return new Promise((resolve, reject) => {
@@ -417,7 +405,7 @@ export function createUI(onAction) {
   });
   for (const input of [
     ui.dynamicAudio, ui.randomSoundVariations, ui.randomVolume, ui.randomPitch,
-    ui.deepVolumeDips, ui.antiRepetition
+    ui.deepVolumeDips, ui.antiRepetition, ui.collisionSounds
   ]) {
     input.addEventListener('change', () => {
       updateSettingLabels();
@@ -432,9 +420,6 @@ export function createUI(onAction) {
       onAction('settings-change');
     });
   }
-  for (const input of Object.values(ui.loudnessTargets)) {
-    input.addEventListener('change', saveSettings);
-  }
   byId('reset-advanced-audio').addEventListener('click', () => {
     ui.dynamicAudio.checked = true;
     ui.randomSoundVariations.checked = true;
@@ -442,10 +427,8 @@ export function createUI(onAction) {
     ui.randomPitch.checked = true;
     ui.deepVolumeDips.checked = true;
     ui.antiRepetition.checked = true;
+    ui.collisionSounds.checked = true;
     ui.masterVolume.value = '100';
-    for (const [key, input] of Object.entries(ui.loudnessTargets)) {
-      input.value = String(defaultLoudnessReferences[key]);
-    }
     for (const input of Object.values(ui.categoryVolumes)) input.value = '100';
     updateSettingLabels();
     saveSettings();
@@ -557,6 +540,7 @@ export function createUI(onAction) {
       ['deep-volume-dips-value', ui.deepVolumeDips],
       ['anti-repetition-value', ui.antiRepetition]
     ]) byId(id).textContent = input.checked ? 'ON' : 'OFF';
+    byId('collision-sounds-value').textContent = ui.collisionSounds.checked ? 'ON' : 'OFF';
     byId('master-volume-value').textContent = `${ui.masterVolume.value}%`;
     for (const [category, input] of Object.entries(ui.categoryVolumes)) {
       byId(`${category}-category-volume-value`).textContent = `${input.value}%`;
@@ -951,24 +935,6 @@ export function createUI(onAction) {
       context.lineTo(width, y);
       context.stroke();
     }
-    const references = [
-      ['minimumActiveRmsTargetDbfs', 'rgba(88, 190, 255, .48)'],
-      ['targetAverageRmsDbfs', 'rgba(100, 235, 190, .55)'],
-      ['maximumTypicalRmsTargetDbfs', 'rgba(255, 190, 105, .52)']
-    ];
-    for (const [key, color] of references) {
-      const value = Number(ui.loudnessTargets[key].value);
-      if (!Number.isFinite(value)) continue;
-      const y = yForDb(value);
-      context.beginPath();
-      context.setLineDash([3, 4]);
-      context.strokeStyle = color;
-      context.lineWidth = 1;
-      context.moveTo(0, y);
-      context.lineTo(width, y);
-      context.stroke();
-    }
-    context.setLineDash([]);
     if (rmsHistory.length < 2) return;
     context.beginPath();
     context.strokeStyle = '#83e7d0';
@@ -1052,9 +1018,8 @@ export function createUI(onAction) {
         randomPitch: ui.randomPitch.checked,
         deepVolumeDips: ui.deepVolumeDips.checked,
         antiRepetition: ui.antiRepetition.checked,
+        collisionSounds: ui.collisionSounds.checked,
         masterVolume: Number(ui.masterVolume.value) / 100,
-        ...Object.fromEntries(Object.entries(ui.loudnessTargets)
-          .map(([key, input]) => [key, Number(input.value)])),
         ...Object.fromEntries(Object.entries(ui.categoryVolumes)
           .map(([category, input]) => [`${category}CategoryVolume`, Number(input.value) / 100])),
         backgroundMusic: ui.musicEnabled.checked,
@@ -1105,8 +1070,6 @@ export function createUI(onAction) {
       drawAudioHistory();
     },
     resetAudioStatisticsDisplay,
-    toggleSound(enabled) {
-    },
     toggleSound(enabled) {
       soundEnabled = enabled;
       ui.sound.setAttribute('aria-pressed', String(enabled));
