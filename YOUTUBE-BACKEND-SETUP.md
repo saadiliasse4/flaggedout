@@ -2,9 +2,11 @@
 
 The Vercel app can use a Railway service to keep the Google account authorized
 when the game runs in Prism's embedded browser. Google authorization happens
-once from desktop Chrome. The refresh token and active public video ID are
-encrypted and stored on Railway so the stream can resume after a service
-restart. The video ID is cleared when you stop chat or the broadcast ends.
+once from desktop Chrome. The refresh token, saved public video ID, and explicit
+streaming state are encrypted and stored on Railway. A Railway restart never
+connects to YouTube just because a video ID is saved: it waits until live chat
+is enabled in the manager and at least one active game session has live voting
+enabled.
 
 ## 1. Create the Railway service
 
@@ -37,9 +39,10 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 The Railway domain and volume must be ready before authorizing. The volume is
 required so an encrypted refresh token survives service restarts.
-Run a single service replica because the OAuth state and live message cursor are
-held in the running process. The API statistics file is stored beside the
-encrypted token file on the same persistent volume.
+Run a single service replica. The OAuth state, active game sessions, live
+message cursor, and single shared gRPC worker are process-local; multiple
+replicas can each open an upstream stream. The API statistics file is stored
+beside the encrypted token file on the same persistent volume.
 
 ## 2. Configure Google OAuth
 
@@ -70,8 +73,12 @@ Add this Vercel environment variable:
 VITE_YOUTUBE_CHAT_BACKEND_URL=https://your-service.up.railway.app
 ```
 
-Redeploy Vercel. The game then checks Railway for authorization and new chat
-messages automatically. In the game's settings, use **CONNECT GOOGLE** to open
+Redeploy Vercel. The game registers a unique browser session and sends a
+Railway-only heartbeat every 10 seconds. Sessions expire after 30 seconds
+without a heartbeat; closing the last active game session stops the upstream
+stream. The admin dashboard does not register as a game session. The game
+checks Railway for authorization and new chat messages automatically. In the
+game's settings, use **CONNECT GOOGLE** to open
 the Railway manager in desktop Chrome. After authorization, the settings show
 Google as authorized; use **CHANGE LIVE CHAT** to open the manager and set or
 change the live URL there. Enter the `ADMIN_SECRET` in the manager and choose
@@ -79,23 +86,28 @@ change the live URL there. Enter the `ADMIN_SECRET` in the manager and choose
 
 Settings show saved Google authorization separately from live-chat status, so a
 YouTube API quota error does not mean you need to authorize Google again. The
-backend opens one `liveChatMessages.streamList` gRPC connection and receives
-messages on that stream; it does not repeatedly call `liveChatMessages.list`.
-The initial `liveBroadcasts.list` lookup costs 1 quota unit, and each stream
+backend opens at most one `liveChatMessages.streamList` gRPC connection per
+single Railway process and receives messages on that stream; it never falls
+back to repeatedly calling `liveChatMessages.list`. The initial `videos.list`
+lookup costs 1 quota unit, and each stream
 connection costs 5 units. Reconnections cost another 5 units each. Browser
 clients check Railway for messages every two seconds; those checks do not call
 the YouTube API.
 
-The game's **YouTube API Statistics** panel shows the connection state, request
-count, estimated daily quota use and remaining quota, reconnect count, messages,
-and uptime. Use **STOP LIVE CHAT** in the Railway manager to stop API activity
-without disconnecting Google authorization. Quota exhaustion blocks automatic
-retries for the rest of the Pacific-time quota day.
+The game's **YouTube API Statistics** panel shows active browser and voting
+sessions, workers, gRPC connections, retry timers, requests per minute and by
+endpoint, successful and failed requests, estimated daily quota, the last
+request and its reason, connection state, and last disconnection reason. Use
+**STOP LIVE CHAT** in the Railway manager to stop API activity while preserving
+Google authorization and the saved live URL. A stopped stream remains disabled
+across Railway restarts until **START / CHANGE LIVE CHAT** is explicitly used.
+Inactive broadcast discovery is limited to three attempts; transient stream
+retries are bounded. Quota exhaustion blocks retries for the rest of the
+Pacific-time quota day.
 
-No new Railway environment variables are required. The production frontend
-does not fall back to direct browser polling if this Railway URL is missing or
-unavailable; configure the URL and redeploy instead. Direct browser OAuth is
-available only in development builds.
+No new Railway environment variables are required. The frontend never falls
+back to direct browser polling if this Railway URL is missing or unavailable;
+configure the URL and redeploy instead.
 The YouTube OAuth consent screen must be in production for long-lived refresh
 tokens; Google can expire refresh tokens issued while an external app is in
 Testing after seven days.

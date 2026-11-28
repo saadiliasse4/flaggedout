@@ -297,12 +297,55 @@ export class RemoteYouTubeLiveChat {
     this.pollTimer = null;
     this.cursor = null;
     this.pollDelay = REMOTE_POLL_INTERVAL_MS;
+    this.sessionId = this.createSessionId();
+    this.votingEnabled = false;
+    this.heartbeatTimer = null;
+    this.visibilityHandler = null;
+    this.pageShowHandler = null;
+  }
+
+  createSessionId() {
+    return globalThis.crypto?.randomUUID?.()
+      || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  async updateSession(votingEnabled) {
+    if (!this.baseUrl) return;
+    this.votingEnabled = Boolean(votingEnabled);
+    try {
+      const response = await fetch(`${this.baseUrl}/api/sessions/heartbeat`, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({
+          sessionId: this.sessionId,
+          votingEnabled: this.votingEnabled
+        }),
+        cache: 'no-store',
+        keepalive: true
+      });
+      if (!response.ok) throw new Error(`Railway rejected the game-session heartbeat (HTTP ${response.status}).`);
+    } catch {
+      console.warn('Railway game-session heartbeat failed; it will retry on the next interval.');
+    }
+  }
+
+  scheduleHeartbeat() {
+    clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+    if (!this.baseUrl) return;
+    this.heartbeatTimer = setInterval(() => {
+      void this.updateSession(this.votingEnabled);
+    }, 10_000);
+  }
+
+  setVotingEnabled(enabled) {
+    this.votingEnabled = Boolean(enabled);
+    void this.updateSession(this.votingEnabled);
   }
 
   async connect() {
     if (this.connecting) return;
     this.connecting = true;
-    this.pollingEnabled = true;
     this.onStatus('connecting', 'Checking the persistent YouTube connection…', 'checking');
     if (!this.baseUrl) {
       this.connecting = false;
@@ -313,6 +356,18 @@ export class RemoteYouTubeLiveChat {
       );
       return;
     }
+    this.pollingEnabled = true;
+    void this.updateSession(false);
+    this.scheduleHeartbeat();
+    this.visibilityHandler = () => {
+      if (!globalThis.document?.hidden) void this.updateSession(this.votingEnabled);
+    };
+    this.pageShowHandler = () => {
+      this.scheduleHeartbeat();
+      void this.updateSession(this.votingEnabled);
+    };
+    globalThis.document?.addEventListener('visibilitychange', this.visibilityHandler);
+    globalThis.window?.addEventListener('pageshow', this.pageShowHandler);
     await this.poll();
   }
 
@@ -391,13 +446,37 @@ export class RemoteYouTubeLiveChat {
   }
 
   resume() {
-    if (this.pollingEnabled) return;
+    if (this.pollingEnabled || !this.baseUrl) return;
     this.pollingEnabled = true;
     this.schedulePoll(0);
   }
 
-  disconnect() {
+  closeSession() {
+    clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+    this.votingEnabled = false;
+    if (this.visibilityHandler) {
+      globalThis.document?.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+    if (this.pageShowHandler) {
+      globalThis.window?.removeEventListener('pageshow', this.pageShowHandler);
+      this.pageShowHandler = null;
+    }
     this.pause();
+    if (!this.baseUrl) return;
+    const payload = JSON.stringify({ sessionId: this.sessionId });
+    if (globalThis.navigator?.sendBeacon?.(`${this.baseUrl}/api/sessions/unregister`, payload)) return;
+    void fetch(`${this.baseUrl}/api/sessions/unregister`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
+      body: payload,
+      keepalive: true
+    }).catch((error) => console.warn('Could not unregister the game session before closing.', error));
+  }
+
+  disconnect() {
+    this.closeSession();
     this.connected = false;
     this.onStatus('disconnected', 'Manage the persistent YouTube connection in Chrome.');
   }
@@ -405,9 +484,7 @@ export class RemoteYouTubeLiveChat {
 
 export function createYouTubeLiveChat(
   options,
-  backendUrl = YOUTUBE_CHAT_BACKEND_URL,
-  production = Boolean(import.meta.env?.PROD)
+  backendUrl = YOUTUBE_CHAT_BACKEND_URL
 ) {
-  if (backendUrl || production) return new RemoteYouTubeLiveChat(options, backendUrl);
-  return new YouTubeLiveChat(options);
+  return new RemoteYouTubeLiveChat(options, backendUrl);
 }

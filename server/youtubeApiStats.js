@@ -22,6 +22,11 @@ function initialState(dateKey) {
     dailyRequests: 0,
     dailyQuotaUnits: 0,
     requestsByMethod: {},
+    successfulRequests: 0,
+    failedRequests: 0,
+    requestResultsByMethod: {},
+    lastRequestAt: null,
+    lastRequestReason: null,
     reconnections: 0,
     messagesReceived: 0,
     quotaBlockedDate: null
@@ -35,6 +40,9 @@ export class YouTubeApiStats {
     this.state = initialState(getPacificDateKey(now()));
     this.writeQueue = Promise.resolve();
     this.pendingWrite = null;
+    this.requestEvents = [];
+    this.requestEventId = 0;
+    this.pendingRequests = new Map();
   }
 
   async load() {
@@ -56,10 +64,20 @@ export class YouTubeApiStats {
       || !Number.isSafeInteger(saved.messagesReceived)
       || !saved.requestsByMethod
       || typeof saved.requestsByMethod !== 'object'
+      || (saved.successfulRequests !== undefined && !Number.isSafeInteger(saved.successfulRequests))
+      || (saved.failedRequests !== undefined && !Number.isSafeInteger(saved.failedRequests))
+      || (saved.requestResultsByMethod !== undefined
+        && (!saved.requestResultsByMethod || typeof saved.requestResultsByMethod !== 'object'))
     ) {
       throw new Error('Saved YouTube API statistics have an invalid format.');
     }
-    this.state = { ...initialState(saved.dateKey), ...saved };
+    this.state = {
+      ...initialState(saved.dateKey),
+      ...saved,
+      successfulRequests: saved.successfulRequests || 0,
+      failedRequests: saved.failedRequests || 0,
+      requestResultsByMethod: saved.requestResultsByMethod || {}
+    };
     this.rollDay();
   }
 
@@ -82,13 +100,46 @@ export class YouTubeApiStats {
       && this.state.dailyQuotaUnits + units <= DAILY_QUOTA_LIMIT;
   }
 
-  recordRequest(method, units) {
+  recordRequest(method, units, { reason = 'unspecified' } = {}) {
     this.rollDay();
+    const now = this.now();
+    const id = ++this.requestEventId;
     this.state.totalRequests += 1;
     this.state.dailyRequests += 1;
     this.state.dailyQuotaUnits += units;
     this.state.requestsByMethod[method] = (this.state.requestsByMethod[method] || 0) + 1;
+    this.state.lastRequestAt = now;
+    this.state.lastRequestReason = reason;
+    const event = { id, at: now, method, result: null };
+    this.requestEvents.push(event);
+    this.pendingRequests.set(id, event);
+    this.pruneRequestEvents(now);
     this.scheduleWrite();
+    return id;
+  }
+
+  recordRequestResult(id, succeeded) {
+    const event = this.pendingRequests.get(id);
+    if (!event) return;
+    this.pendingRequests.delete(id);
+    event.result = succeeded ? 'success' : 'failure';
+    const methodResults = this.state.requestResultsByMethod[event.method] || { succeeded: 0, failed: 0 };
+    if (succeeded) {
+      this.state.successfulRequests += 1;
+      methodResults.succeeded += 1;
+    } else {
+      this.state.failedRequests += 1;
+      methodResults.failed += 1;
+    }
+    this.state.requestResultsByMethod[event.method] = methodResults;
+    this.scheduleWrite();
+  }
+
+  pruneRequestEvents(now = this.now()) {
+    const cutoff = now - 60_000;
+    while (this.requestEvents.length && this.requestEvents[0].at < cutoff) {
+      this.requestEvents.shift();
+    }
   }
 
   recordReconnection() {
@@ -126,6 +177,14 @@ export class YouTubeApiStats {
       dailyQuotaLimit: DAILY_QUOTA_LIMIT,
       remainingEstimatedQuota: Math.max(0, DAILY_QUOTA_LIMIT - this.state.dailyQuotaUnits),
       requestsByMethod: { ...this.state.requestsByMethod },
+      requestsPerMinute: (this.pruneRequestEvents(), this.requestEvents.length),
+      successfulRequests: this.state.successfulRequests,
+      failedRequests: this.state.failedRequests,
+      requestResultsByMethod: Object.fromEntries(
+        Object.entries(this.state.requestResultsByMethod).map(([method, result]) => [method, { ...result }])
+      ),
+      lastRequestAt: this.state.lastRequestAt,
+      lastRequestReason: this.state.lastRequestReason,
       reconnections: this.state.reconnections,
       messagesReceived: this.state.messagesReceived,
       connectionUptimeSeconds,

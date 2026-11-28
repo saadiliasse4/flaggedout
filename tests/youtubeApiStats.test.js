@@ -51,3 +51,28 @@ test('blocks requests at the quota limit and resets daily usage at Pacific midni
   assert.equal(nextDay.totalRequests, 2);
   await stats.flush();
 });
+
+test('reports request outcomes, recent rate, endpoint totals, and the last request reason', () => {
+  let timestamp = Date.parse('2025-01-01T12:00:00Z');
+  const stats = new YouTubeApiStats({ filePath: 'unused', now: () => timestamp });
+  const successful = stats.recordRequest('youtube.videos.list', 1, {
+    reason: 'Resolve live chat for video'
+  });
+  stats.recordRequestResult(successful, true);
+  timestamp += 1_000;
+  const failed = stats.recordRequest('liveChatMessages.streamList', 5, {
+    reason: 'Reconnect gRPC stream'
+  });
+  stats.recordRequestResult(failed, false);
+
+  const snapshot = stats.snapshot();
+  assert.equal(snapshot.requestsPerMinute, 2);
+  assert.equal(snapshot.successfulRequests, 1);
+  assert.equal(snapshot.failedRequests, 1);
+  assert.deepEqual(snapshot.requestsByMethod, {
+    'youtube.videos.list': 1,
+    'liveChatMessages.streamList': 1
+  });
+  assert.equal(snapshot.lastRequestAt, timestamp);
+  assert.equal(snapshot.lastRequestReason, 'Reconnect gRPC stream');
+});

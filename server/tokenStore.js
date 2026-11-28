@@ -21,6 +21,18 @@ export function encryptTokenData(data, keyValue) {
     }
     savedData.videoId = data.videoId;
   }
+  if (data.streamingEnabled !== undefined) {
+    if (typeof data.streamingEnabled !== 'boolean') {
+      throw new Error('The saved YouTube streaming state must be a boolean.');
+    }
+    savedData.streamingEnabled = data.streamingEnabled;
+  }
+  if (data.manualRestartRequired !== undefined) {
+    if (typeof data.manualRestartRequired !== 'boolean') {
+      throw new Error('The saved YouTube restart state must be a boolean.');
+    }
+    savedData.manualRestartRequired = data.manualRestartRequired;
+  }
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', readEncryptionKey(keyValue), iv);
   const encrypted = Buffer.concat([
@@ -57,9 +69,17 @@ export function decryptTokenData(value, keyValue) {
   if (data.videoId !== undefined && (typeof data.videoId !== 'string' || !data.videoId)) {
     throw new Error('The saved YouTube video ID is invalid.');
   }
+  if (data.streamingEnabled !== undefined && typeof data.streamingEnabled !== 'boolean') {
+    throw new Error('The saved YouTube streaming state is invalid.');
+  }
+  if (data.manualRestartRequired !== undefined && typeof data.manualRestartRequired !== 'boolean') {
+    throw new Error('The saved YouTube restart state is invalid.');
+  }
   return {
     refreshToken: data.refreshToken,
-    ...(data.videoId ? { videoId: data.videoId } : {})
+    ...(data.videoId ? { videoId: data.videoId } : {}),
+    ...(data.streamingEnabled !== undefined ? { streamingEnabled: data.streamingEnabled } : {}),
+    ...(data.manualRestartRequired !== undefined ? { manualRestartRequired: data.manualRestartRequired } : {})
   };
 }
 

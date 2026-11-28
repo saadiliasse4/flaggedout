@@ -7,6 +7,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { deleteTokenData, loadTokenData, saveTokenData } from './tokenStore.js';
 import { parseVideoId, YouTubeChatService } from './youtubeChatService.js';
 import { YouTubeApiStats } from './youtubeApiStats.js';
+import { YouTubeSessionManager } from './youtubeSessionManager.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -25,6 +26,7 @@ const oauthRedirectUri = `${publicBaseUrl}/oauth/callback`;
 const validOrigins = new Set([allowedOrigin, publicBaseUrl]);
 const pendingAuthorizations = new Map();
 let streamOperation = Promise.resolve();
+let streamAdminGeneration = 0;
 const adminPage = await readFile(join(directory, 'admin.html'), 'utf8');
 const oauthClient = new OAuth2Client({ clientId, clientSecret, redirectUri: oauthRedirectUri });
 
@@ -34,18 +36,50 @@ if (adminSecret.length < 32) {
 
 const chat = new YouTubeChatService({
   stats: apiStats,
+  onStatus: (status) => {
+    if (!tokenData || !tokenData.videoId) return;
+    const requiresManualRestart = status.state === 'error'
+      || status.state === 'quota_exceeded'
+      || (status.state === 'offline' && /Manual restart|required/i.test(status.message));
+    if (!requiresManualRestart) return;
+    const generation = streamAdminGeneration;
+    const updatedTokenData = {
+      refreshToken: tokenData.refreshToken,
+      videoId: tokenData.videoId,
+      streamingEnabled: false,
+      manualRestartRequired: status.state === 'offline' || status.state === 'error'
+    };
+    void runStreamOperation(async () => {
+      if (generation !== streamAdminGeneration || !tokenData?.videoId) return;
+      await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
+      if (generation !== streamAdminGeneration) return;
+      tokenData = updatedTokenData;
+    }).catch((error) => {
+      console.error('Could not persist YouTube stopped state.', error);
+    });
+  },
   onBroadcastEnded: (videoId) => {
     void runStreamOperation(() => clearActiveVideoId(videoId)).catch((error) => {
       console.error('Could not clear the ended YouTube video from persistent storage.', error);
     });
   },
-  accessTokenProvider: async (refreshToken, forceRefresh) => {
+  accessTokenProvider: async (refreshToken, forceRefresh, signal) => {
+    if (signal?.aborted) {
+      const error = new Error('YouTube token refresh was cancelled.');
+      error.name = 'AbortError';
+      throw error;
+    }
     if (oauthClient.credentials.refresh_token !== refreshToken) {
       oauthClient.setCredentials({ refresh_token: refreshToken });
     }
     try {
       if (forceRefresh) {
         const { credentials } = await oauthClient.refreshAccessToken();
+        if (signal?.aborted) {
+          const error = new Error('YouTube token refresh was cancelled.');
+          error.name = 'AbortError';
+          throw error;
+        }
         oauthClient.setCredentials(credentials);
         return {
           token: credentials.access_token,
@@ -53,6 +87,11 @@ const chat = new YouTubeChatService({
         };
       }
       const { token } = await oauthClient.getAccessToken();
+      if (signal?.aborted) {
+        const error = new Error('YouTube token refresh was cancelled.');
+        error.name = 'AbortError';
+        throw error;
+      }
       return { token, expiresAt: oauthClient.credentials.expiry_date };
     } catch (error) {
       if (error.response?.data?.error === 'invalid_grant') error.oauthError = 'invalid_grant';
@@ -64,10 +103,12 @@ let tokenData = await loadTokenData(tokenStorePath, encryptionKey);
 if (tokenData) {
   oauthClient.setCredentials({ refresh_token: tokenData.refreshToken });
   chat.setAuthorization(tokenData.refreshToken);
-  if (tokenData.videoId) {
-    await chat.start({ refreshToken: tokenData.refreshToken, videoId: tokenData.videoId });
-  }
 }
+
+const sessions = new YouTubeSessionManager({
+  chat,
+  getStreamConfiguration: () => tokenData
+});
 
 function requireEnv(name) {
   const value = String(process.env[name] || '').trim();
@@ -157,7 +198,12 @@ function runStreamOperation(operation) {
 
 async function clearActiveVideoId(expectedVideoId) {
   if (!tokenData?.videoId || (expectedVideoId && tokenData.videoId !== expectedVideoId)) return;
-  const updatedTokenData = { refreshToken: tokenData.refreshToken };
+  const updatedTokenData = {
+    refreshToken: tokenData.refreshToken,
+    videoId: tokenData.videoId,
+    streamingEnabled: false,
+    manualRestartRequired: true
+  };
   await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
   tokenData = updatedTokenData;
 }
@@ -198,7 +244,12 @@ async function handleOAuthCallback(url, response) {
     }
     oauthClient.setCredentials(tokens);
     await runStreamOperation(async () => {
-      const authorizedData = { refreshToken };
+      const authorizedData = {
+        refreshToken,
+        ...(tokenData?.videoId ? { videoId: tokenData.videoId } : {}),
+        streamingEnabled: false,
+        manualRestartRequired: false
+      };
       await saveTokenData(tokenStorePath, encryptionKey, authorizedData);
       tokenData = authorizedData;
       chat.setAuthorization(refreshToken);
@@ -239,7 +290,57 @@ async function handleRequest(request, response) {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/status') {
-    sendJson(response, 200, chat.statusPayload());
+    const status = chat.statusPayload();
+    const sessionSnapshot = sessions.snapshot();
+    sendJson(response, 200, {
+      ...status,
+      ...sessionSnapshot,
+      statistics: {
+        ...status.statistics,
+        activeBrowserSessions: sessionSnapshot.activeBrowserSessions,
+        activeVotingSessions: sessionSnapshot.activeVotingSessions,
+        activeYouTubeWorkers: status.activeYouTubeWorkers,
+        activeGrpcConnections: status.activeGrpcConnections,
+        pendingRetryTimers: status.pendingRetryTimers,
+        lastDisconnectionReason: status.lastDisconnectionReason
+      }
+    });
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/sessions/heartbeat') {
+    if (request.headers.origin !== allowedOrigin) {
+      sendJson(response, 403, { error: 'Game session heartbeats must come from the configured game origin.' });
+      return;
+    }
+    const body = await readRequestBody(request);
+    const sessionId = String(body.sessionId || '').trim();
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(sessionId)) {
+      sendJson(response, 400, { error: 'A valid session ID is required.' });
+      return;
+    }
+    const snapshot = sessions.updateSession(sessionId, {
+      active: true,
+      votingEnabled: body.votingEnabled === true
+    });
+    sendJson(response, 200, snapshot);
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/sessions/unregister') {
+    if (request.headers.origin !== allowedOrigin) {
+      sendJson(response, 403, { error: 'Game sessions must be unregistered from the configured game origin.' });
+      return;
+    }
+    const body = await readRequestBody(request);
+    const sessionId = String(body.sessionId || '').trim();
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(sessionId)) {
+      sendJson(response, 400, { error: 'A valid session ID is required.' });
+      return;
+    }
+    const snapshot = sessions.updateSession(sessionId, {
+      active: false,
+      votingEnabled: false
+    });
+    sendJson(response, 200, snapshot);
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/messages') {
@@ -270,18 +371,30 @@ async function handleRequest(request, response) {
       sendJson(response, 400, { error: 'Enter a valid YouTube Live URL or 11-character video ID.' });
       return;
     }
+    const generation = ++streamAdminGeneration;
     await runStreamOperation(async () => {
       if (!tokenData) {
         const error = new Error('Authorize the Google account from Chrome first.');
         error.status = 409;
         throw error;
       }
-      const updatedTokenData = { refreshToken: tokenData.refreshToken, videoId };
+      const updatedTokenData = {
+        refreshToken: tokenData.refreshToken,
+        videoId,
+        streamingEnabled: true,
+        manualRestartRequired: false
+      };
+      if (generation !== streamAdminGeneration) return;
       await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
+      if (generation !== streamAdminGeneration) return;
       tokenData = updatedTokenData;
-      await chat.start({ refreshToken: tokenData.refreshToken, videoId });
+      sessions.reconcile();
     });
-    sendJson(response, 200, { ok: true });
+    sendJson(response, 200, {
+      ok: true,
+      streamingEnabled: true,
+      waitingForActiveVotingSession: sessions.snapshot().activeVotingSessions === 0
+    });
     return;
   }
   if (request.method === 'POST' && url.pathname === '/api/admin/stream/stop') {
@@ -289,9 +402,23 @@ async function handleRequest(request, response) {
       sendJson(response, 401, { error: 'Invalid connection manager key.' });
       return;
     }
+    const generation = ++streamAdminGeneration;
+    chat.stopLiveChat('Live chat stopped by administrator. Google authorization and live URL remain saved.');
+    const updatedTokenData = tokenData
+      ? {
+        refreshToken: tokenData.refreshToken,
+        ...(tokenData.videoId ? { videoId: tokenData.videoId } : {}),
+        streamingEnabled: false,
+        manualRestartRequired: false
+      }
+      : null;
+    if (updatedTokenData) tokenData = updatedTokenData;
     await runStreamOperation(async () => {
-      chat.stopLiveChat();
-      await clearActiveVideoId();
+      chat.stopLiveChat('Live chat stopped by administrator. Google authorization and live URL remain saved.');
+      if (generation === streamAdminGeneration && updatedTokenData) {
+        await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
+        tokenData = updatedTokenData;
+      }
     });
     sendJson(response, 200, { ok: true });
     return;
@@ -303,8 +430,11 @@ async function handleRequest(request, response) {
     }
     let refreshToken;
     let revocationFailed = false;
+    const generation = ++streamAdminGeneration;
+    chat.stop('YouTube authorization revoked and disconnected.');
     await runStreamOperation(async () => {
       refreshToken = tokenData?.refreshToken;
+      if (generation !== streamAdminGeneration) return;
       chat.stop();
       await deleteTokenData(tokenStorePath);
       tokenData = null;

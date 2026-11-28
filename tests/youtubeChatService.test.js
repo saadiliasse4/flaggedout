@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { parseVideoId, YouTubeChatService } from '../server/youtubeChatService.js';
+import {
+  classifyYouTubeError,
+  parseVideoId,
+  YouTubeChatService
+} from '../server/youtubeChatService.js';
 import {
   decryptTokenData,
   encryptTokenData,
@@ -67,7 +71,10 @@ function makeChat({
     fetcher: fetcher || (async (url) => {
       requests.push(String(url));
       return new Response(JSON.stringify({
-        items: [{ snippet: { liveChatId: 'active-chat' } }]
+        items: [{
+          snippet: { liveBroadcastContent: 'live', liveChatId: 'active-chat' },
+          liveStreamingDetails: { activeLiveChatId: 'active-chat' }
+        }]
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }),
     streamClient,
@@ -85,15 +92,34 @@ test('parses YouTube video IDs from supported URL formats', () => {
   assert.equal(parseVideoId('https://example.com/watch?v=abcdefghijk'), null);
 });
 
-test('encrypts OAuth data and an optional active video ID, rejecting tampering or the wrong key', () => {
+test('encrypts OAuth data, saved URLs, and the explicit stopped state', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
-  const data = { refreshToken: 'refresh-token', videoId: 'abcdefghijk' };
+  const data = {
+    refreshToken: 'refresh-token',
+    videoId: 'abcdefghijk',
+    streamingEnabled: false,
+    manualRestartRequired: true
+  };
   const encrypted = encryptTokenData(data, key);
 
   assert.deepEqual(decryptTokenData(encrypted, key), data);
   assert.deepEqual(
     decryptTokenData(encryptTokenData({ refreshToken: data.refreshToken }, key), key),
     { refreshToken: data.refreshToken }
+  );
+  assert.deepEqual(
+    decryptTokenData(encryptTokenData({
+      refreshToken: data.refreshToken,
+      videoId: data.videoId,
+      streamingEnabled: false,
+      manualRestartRequired: false
+    }, key), key),
+    {
+      refreshToken: data.refreshToken,
+      videoId: data.videoId,
+      streamingEnabled: false,
+      manualRestartRequired: false
+    }
   );
   assert.throws(() => decryptTokenData(encrypted, Buffer.alloc(32, 8).toString('base64')));
   assert.throws(() => decryptTokenData(`${encrypted.slice(0, -2)}aa`, key));
@@ -121,8 +147,10 @@ test('opens one gRPC stream and delivers each live chat message once', async (t)
   assert.equal(streamClient.calls[0].request.pageToken, undefined);
   assert.deepEqual(streamClient.calls[0].request.part, ['id', 'snippet', 'authorDetails']);
   assert.equal(streamClient.calls[0].metadata.get('authorization')[0], 'Bearer short-lived-token');
+  assert.match(requests[0], /\/videos\?/);
+  assert.match(requests[0], /part=snippet%2CliveStreamingDetails/);
   assert.deepEqual(stats.requests, [
-    { method: 'liveBroadcasts.list', units: 1 },
+    { method: 'youtube.videos.list', units: 1 },
     { method: 'liveChatMessages.streamList', units: 5 }
   ]);
   assert.equal(requests.filter((url) => url.includes('liveChatMessages')).length, 0);
@@ -136,6 +164,7 @@ test('opens one gRPC stream and delivers each live chat message once', async (t)
       authorDetails: { channelId: 'viewer-1', displayName: 'Viewer' }
     }]
   });
+
   call.emit('data', {
     nextPageToken: 'page-2',
     items: [{
@@ -148,6 +177,141 @@ test('opens one gRPC stream and delivers each live chat message once', async (t)
   assert.equal(chat.status.state, 'connected');
   assert.equal(chat.readMessages(`${chat.epoch}:0`).messages.length, 1);
   assert.equal(stats.messages, 1);
+});
+
+test('stops without retrying permanent REST errors', async (t) => {
+  const fetcher = async () => new Response(JSON.stringify({
+    error: { message: 'The caller does not have permission', errors: [{ reason: 'forbidden' }] }
+  }), { status: 403, headers: { 'content-type': 'application/json' } });
+  const { chat } = makeChat({ fetcher });
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+
+  assert.equal(chat.status.state, 'error');
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+});
+
+test('stops without reconnecting after permanent gRPC permission errors', async (t) => {
+  const { chat, streamClient } = makeChat();
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  streamClient.calls[0].call.emit('error', Object.assign(
+    new Error('You do not have permission to access this live chat.'),
+    { code: 7 }
+  ));
+
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+  assert.equal(chat.status.state, 'error');
+  assert.match(chat.lastDisconnectionReason, /fatal/);
+});
+
+test('cancels a pending video lookup when STOP LIVE CHAT is pressed', async (t) => {
+  let requestSignal;
+  const fetcher = (_url, { signal }) => new Promise((_resolve, reject) => {
+    requestSignal = signal;
+    signal.addEventListener('abort', () => {
+      reject(Object.assign(new Error('Request aborted.'), { name: 'AbortError' }));
+    }, { once: true });
+  });
+  const { chat, streamClient } = makeChat({ fetcher });
+  t.after(() => chat.stop());
+
+  const starting = chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  await new Promise((resolve) => setImmediate(resolve));
+  chat.stopLiveChat();
+  await starting;
+
+  assert.equal(requestSignal.aborted, true);
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+  assert.equal(streamClient.calls.length, 0);
+});
+
+test('stops after the bounded number of transient gRPC retries', async (t) => {
+  const { chat } = makeChat();
+  t.after(() => chat.stop());
+  chat.running = true;
+  chat.retryAttempt = 8;
+
+  chat.scheduleRetry(chat.attempt, new Error('Temporary outage.'), false);
+
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+  assert.match(chat.status.message, /bounded temporary retries/);
+});
+
+test('STOP LIVE CHAT clears a scheduled reconnect before it can open another stream', async (t) => {
+  const { chat, streamClient } = makeChat();
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  streamClient.calls[0].call.emit('error', new Error('Temporary stream interruption.'));
+  assert.ok(chat.retryTimer);
+
+  chat.stopLiveChat();
+
+  assert.equal(chat.retryTimer, null);
+  assert.equal(chat.running, false);
+  assert.equal(streamClient.calls.length, 1);
+});
+
+test('caps inactive broadcast discovery at three API calls', async (t) => {
+  let requests = 0;
+  const fetcher = async () => {
+    requests += 1;
+    return new Response(JSON.stringify({
+      items: [{ snippet: { liveBroadcastContent: 'none' } }]
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const { chat } = makeChat({ fetcher });
+  t.after(() => chat.stop());
+  const scheduleRetry = chat.scheduleRetry.bind(chat);
+  let scheduledDiscoveries = 0;
+  chat.scheduleRetry = (...args) => {
+    scheduledDiscoveries += 1;
+    if (scheduledDiscoveries === 3) scheduleRetry(...args);
+  };
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  await chat.openStream(chat.attempt, false);
+  await chat.openStream(chat.attempt, false);
+
+  assert.equal(requests, 3);
+  assert.equal(chat.running, false);
+  assert.equal(chat.status.state, 'offline');
+  assert.match(chat.lastDisconnectionReason, /three attempts/);
+});
+
+test('discards a token refresh result that finishes after STOP LIVE CHAT', async (t) => {
+  let resolveToken;
+  const streamClient = makeStreamClient();
+  const chat = new YouTubeChatService({
+    accessTokenProvider: () => new Promise((resolve) => { resolveToken = resolve; }),
+    fetcher: async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
+    streamClient,
+    stats: makeStats()
+  });
+  t.after(() => chat.stop());
+
+  const starting = chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  chat.stopLiveChat();
+  resolveToken({ token: 'stale-token', expiresAt: Date.now() + 60_000 });
+  await starting;
+
+  assert.equal(chat.accessToken, null);
+  assert.equal(chat.running, false);
+  assert.equal(streamClient.calls.length, 0);
+});
+
+test('classifies invalid credentials, disabled chat, and inactive live streaming as non-retryable states', () => {
+  assert.equal(classifyYouTubeError(Object.assign(new Error('invalid credentials'), { code: 16 })), 'authorization-expired');
+  assert.equal(classifyYouTubeError(new Error('liveChatDisabled')), 'broadcast-ended');
+  assert.equal(classifyYouTubeError(new Error('liveStreamingNotEnabled')), 'inactive-broadcast');
+  assert.equal(classifyYouTubeError(Object.assign(new Error('permission denied'), { code: 7 })), 'fatal');
 });
 
 test('does not open a duplicate upstream stream for the active video', async (t) => {

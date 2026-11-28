@@ -23,6 +23,93 @@ test('holds the selected balls at their spawn points until their entry flags lan
   assert.equal(arena.elapsed, 0.1);
 });
 
+test('draws the configured battle label inside the arena', () => {
+  const drawnTexts = [];
+  const context = new Proxy({
+    measureText: (text) => ({ width: text.length * 10 }),
+    fillText: (...args) => drawnTexts.push(args)
+  }, {
+    get(target, property) {
+      return property in target ? target[property] : () => {};
+    }
+  });
+  const arena = new StringArena({
+    width: 600,
+    height: 600,
+    getContext: () => context
+  }, { countries: getCountries().slice(0, 5) });
+  arena.balls = [];
+  arena.introActive = true;
+  arena.setBattleLabel('GRAND FINAL');
+
+  arena.draw();
+
+  assert.deepEqual(drawnTexts, [['GRAND FINAL', arena.C, arena.C]]);
+});
+
+test('steers balls out of the arena center toward the wall', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena({ getContext: () => ({}) }, { countries });
+  const [ball, ...otherBalls] = arena.balls;
+  for (const other of otherBalls) other.dead = true;
+  ball.x = arena.C + 40;
+  ball.y = arena.C;
+  ball.vx = 0;
+  ball.vy = ball.baseSpeed;
+  ball.think = 0;
+  arena.elapsed = 4.5;
+  arena.rand = (minimum) => minimum;
+
+  arena.steer(ball, 0.1);
+
+  assert.equal(ball.target.type, 'wall');
+  assert.ok(ball.vx * (ball.x - arena.C) + ball.vy * (ball.y - arena.C) > 0);
+});
+
+test('periodically steers toward the farthest opponent to encourage head-on encounters', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena({ getContext: () => ({}) }, { countries });
+  const [ball, nearbyOpponent, farOpponent, ...otherBalls] = arena.balls;
+  for (const other of otherBalls) other.dead = true;
+  ball.x = arena.C;
+  ball.y = arena.C + 40;
+  ball.vx = ball.baseSpeed;
+  ball.vy = 0;
+  nearbyOpponent.x = arena.C + 60;
+  nearbyOpponent.y = arena.C + 40;
+  farOpponent.x = arena.C - 180;
+  farOpponent.y = arena.C + 40;
+  ball.think = 0;
+  arena.elapsed = 4.5;
+  arena.rand = (minimum, maximum) => minimum + (maximum - minimum) * 0.8;
+
+  arena.steer(ball, 0.1);
+
+  assert.equal(ball.target.type, 'ball');
+  assert.equal(ball.target.owner, farOpponent);
+  assert.ok(ball.vy > 0);
+});
+
+test('reflects a wall-bound ball and releases its wall target on impact', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena({ getContext: () => ({}) }, { countries, speed: 1 });
+  const [ball, ...otherBalls] = arena.balls;
+  for (const other of otherBalls) other.dead = true;
+  ball.x = arena.C + arena.R - arena.BR - 1;
+  ball.y = arena.C;
+  ball.vx = ball.baseSpeed;
+  ball.vy = 0;
+  ball.target = { type: 'wall', x: arena.C + arena.R, y: arena.C };
+  ball.think = 1;
+  arena.elapsed = 4.5;
+  arena.rand = (minimum) => minimum;
+
+  arena.step(0.1);
+
+  assert.ok(ball.vx < 0);
+  assert.equal(ball.target, null);
+});
+
 test('adds ten percent of base speed and starts a visible boost trail', () => {
   const countries = getCountries().slice(0, 5);
   const arena = new StringArena({ getContext: () => ({}) }, { countries });

@@ -122,6 +122,7 @@ let shotSoundPreloaded = false;
 let announcementEffectsPreloaded = false;
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
+  tournamentController?.closeYouTubeSession();
   dynamicAudioEngine?.dispose();
   loudnessMonitor?.dispose();
   physics?.dispose();
@@ -2405,7 +2406,8 @@ async function init() {
     });
     tournamentController = createTournamentController({
       countries: getCountries(),
-      startBattle: async (participants, { skipIntro = false } = {}) => {
+      startBattle: async (participants, { skipIntro = false, type = 'regular' } = {}) => {
+        stringArena.setBattleLabel(type === 'grand-final' ? 'GRAND FINAL' : '');
         if (skipIntro) {
           cancelCountryEntryAnimations();
           stringArena.countries = participants;

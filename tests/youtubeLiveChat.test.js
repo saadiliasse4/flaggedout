@@ -144,7 +144,42 @@ test('reads persistent chat status and forwards new backend messages', async (t)
   assert.equal(received[0].id, 'remote-message');
   assert.equal(received[0].voterId, 'viewer-channel');
   assert.equal(messagesCursor, 'backend-epoch:0');
-  chat.pause();
+  chat.closeSession();
+});
+
+test('registers sessions and updates voting status using Railway-only heartbeats', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    if (String(url).includes('/api/status')) {
+      return new Response(JSON.stringify({
+        state: 'authorized',
+        message: 'Authorized.',
+        cursor: 'backend-epoch:0'
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ cursor: 'backend-epoch:0', messages: [] }), { status: 200 });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const chat = new RemoteYouTubeLiveChat({ onMessage: () => {}, onStatus: () => {} }, 'https://railway.example');
+  chat.schedulePoll = () => {};
+  await chat.connect();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(chat.heartbeatTimer._idleTimeout, 10_000);
+
+  chat.setVotingEnabled(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const heartbeat = requests.filter(({ url }) => url.includes('/api/sessions/heartbeat')).at(-1);
+  assert.ok(heartbeat);
+  assert.equal(heartbeat.options.headers['content-type'], 'text/plain;charset=UTF-8');
+  assert.equal(JSON.parse(heartbeat.options.body).votingEnabled, true);
+  assert.ok(requests.every(({ url }) => url.startsWith('https://railway.example/')));
+  chat.closeSession();
+  assert.equal(chat.heartbeatTimer, null);
 });
 
 test('reports saved Google authorization separately from a live-chat API error', async (t) => {
@@ -184,10 +219,10 @@ test('reports saved Google authorization separately from a live-chat API error',
     authorizationState: 'authorized',
     statistics: null
   });
-  chat.pause();
+  chat.closeSession();
 });
 
-test('production never falls back to direct browser polling without Railway configured', async () => {
+test('all builds avoid direct YouTube polling when Railway is not configured', async () => {
   const statuses = [];
   const chat = createYouTubeLiveChat({
     onMessage: () => {},
@@ -200,11 +235,15 @@ test('production never falls back to direct browser polling without Railway conf
   assert.match(statuses.at(-1).message, /Direct browser polling is disabled/);
   chat.pause();
 
+  const developmentStatuses = [];
   const developmentChat = createYouTubeLiveChat({
     onMessage: () => {},
-    onStatus: () => {}
+    onStatus: (state, message) => developmentStatuses.push({ state, message })
   }, '', false);
-  assert.ok(developmentChat instanceof YouTubeLiveChat);
+  assert.ok(developmentChat instanceof RemoteYouTubeLiveChat);
+  await developmentChat.connect();
+  assert.equal(developmentStatuses.at(-1).state, 'error');
+  assert.match(developmentStatuses.at(-1).message, /Direct browser polling is disabled/);
 });
 
 test('recovers messages if Railway restarts between status and message reads', async (t) => {
@@ -219,6 +258,9 @@ test('recovers messages if Railway restarts between status and message reads', a
         cursor: 'old-epoch:5',
         statistics: {}
       }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (String(url).includes('/api/sessions/')) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
 
     const cursor = new URL(String(url)).searchParams.get('cursor');
@@ -248,5 +290,5 @@ test('recovers messages if Railway restarts between status and message reads', a
 
   assert.deepEqual(messageCursors, ['old-epoch:4', 'new-epoch:0']);
   assert.equal(received[0].id, 'after-restart');
-  chat.pause();
+  chat.closeSession();
 });

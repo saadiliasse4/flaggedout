@@ -217,6 +217,7 @@ export class StringArena {
       onCollision,
       onEliminate,
       onWinner,
+      battleLabel: '',
       C: 300,
       R: 280,
       BR: 28,
@@ -310,6 +311,10 @@ export class StringArena {
   finishIntro() {
     this.introActive = false;
     this.introVisibleCodes.clear();
+  }
+
+  setBattleLabel(label) {
+    this.battleLabel = label;
   }
 
   applySpeedBoost(countryCode, boostPercent = 10) {
@@ -442,55 +447,109 @@ export class StringArena {
     if (this.elapsed < 4.5) return;
 
     ball.think -= delta;
-    if (ball.think <= 0) {
-      ball.think = this.rand(0.55, 1.2);
+    if (ball.think <= 0 || !ball.target) {
+      ball.think = this.rand(1.5, 2.4);
       ball.target = null;
-      let best = Infinity;
+      const centerX = ball.x - this.C;
+      const centerY = ball.y - this.C;
+      const centerDistance = Math.hypot(centerX, centerY);
+      const wallSeekChance = centerDistance < (this.R - this.BR) * 0.65 ? 0.65 : 0;
+      const targetChoice = this.rand(0, 1);
 
-      for (const opponent of this.balls) {
-        if (opponent === ball || opponent.dead) continue;
-        const stride = Math.max(1, Math.floor(opponent.s.length / 16));
-        for (let index = 0; index < opponent.s.length; index += stride) {
-          const string = opponent.s[index];
-          const progress = this.rand(0.22, 0.72);
-          const x = string.x + (opponent.x - string.x) * progress;
-          const y = string.y + (opponent.y - string.y) * progress;
-          const dx = x - ball.x;
-          const dy = y - ball.y;
-          const distance = Math.hypot(dx, dy);
-          if (distance < 35 || Math.hypot(x - opponent.x, y - opponent.y) < 42) continue;
+      if (targetChoice < wallSeekChance) {
+        const radialAngle = centerDistance > 0.001
+          ? Math.atan2(centerY, centerX)
+          : Math.atan2(ball.vy, ball.vx);
+        const wallAngle = radialAngle + this.rand(-0.38, 0.38);
+        const targetRadius = this.R - this.BR + 12;
+        ball.target = {
+          type: 'wall',
+          x: this.C + Math.cos(wallAngle) * targetRadius,
+          y: this.C + Math.sin(wallAngle) * targetRadius
+        };
+      } else if (targetChoice < wallSeekChance + 0.25) {
+        let farthestOpponent = null;
+        let farthestDistance = -Infinity;
+        for (const opponent of this.balls) {
+          if (opponent === ball || opponent.dead) continue;
+          const distance = Math.hypot(opponent.x - ball.x, opponent.y - ball.y);
+          if (distance > farthestDistance) {
+            farthestDistance = distance;
+            farthestOpponent = opponent;
+          }
+        }
+        if (farthestOpponent) ball.target = { type: 'ball', owner: farthestOpponent };
+      }
 
-          const targetAngle = Math.atan2(dy, dx);
-          const velocityAngle = Math.atan2(ball.vy, ball.vx);
-          const difference = Math.atan2(
-            Math.sin(targetAngle - velocityAngle),
-            Math.cos(targetAngle - velocityAngle)
-          );
-          const score = distance + Math.abs(difference) * 85 + this.rand(0, 60);
-          if (score < best) {
-            best = score;
-            ball.target = { owner: opponent, string, progress };
+      if (!ball.target) {
+        let best = Infinity;
+
+        for (const opponent of this.balls) {
+          if (opponent === ball || opponent.dead) continue;
+          const stride = Math.max(1, Math.floor(opponent.s.length / 16));
+          for (let index = 0; index < opponent.s.length; index += stride) {
+            const string = opponent.s[index];
+            const progress = this.rand(0.22, 0.72);
+            const x = string.x + (opponent.x - string.x) * progress;
+            const y = string.y + (opponent.y - string.y) * progress;
+            const dx = x - ball.x;
+            const dy = y - ball.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 35 || Math.hypot(x - opponent.x, y - opponent.y) < 42) continue;
+
+            const targetAngle = Math.atan2(dy, dx);
+            const velocityAngle = Math.atan2(ball.vy, ball.vx);
+            const difference = Math.atan2(
+              Math.sin(targetAngle - velocityAngle),
+              Math.cos(targetAngle - velocityAngle)
+            );
+            const score = distance + Math.abs(difference) * 85 + this.rand(0, 60);
+            if (score < best) {
+              best = score;
+              ball.target = { type: 'string', owner: opponent, string, progress };
+            }
           }
         }
       }
     }
 
     if (!ball.target) return;
-    const { owner, string, progress } = ball.target;
-    if (owner.dead || !owner.s.includes(string)) {
-      ball.target = null;
-      return;
+    let targetX;
+    let targetY;
+    if (ball.target.type === 'wall') {
+      const wallDistance = Math.hypot(ball.x - this.C, ball.y - this.C);
+      if (wallDistance >= this.R - this.BR) {
+        ball.target = null;
+        return;
+      }
+      targetX = ball.target.x;
+      targetY = ball.target.y;
+    } else if (ball.target.type === 'ball') {
+      if (ball.target.owner.dead) {
+        ball.target = null;
+        ball.think = 0;
+        return;
+      }
+      targetX = ball.target.owner.x;
+      targetY = ball.target.owner.y;
+    } else {
+      const { owner, string, progress } = ball.target;
+      if (owner.dead || !owner.s.includes(string)) {
+        ball.target = null;
+        ball.think = 0;
+        return;
+      }
+      targetX = string.x + (owner.x - string.x) * progress;
+      targetY = string.y + (owner.y - string.y) * progress;
     }
 
-    const x = string.x + (owner.x - string.x) * progress;
-    const y = string.y + (owner.y - string.y) * progress;
-    const targetAngle = Math.atan2(y - ball.y, x - ball.x);
+    const targetAngle = Math.atan2(targetY - ball.y, targetX - ball.x);
     const velocityAngle = Math.atan2(ball.vy, ball.vx);
     const difference = Math.atan2(
       Math.sin(targetAngle - velocityAngle),
       Math.cos(targetAngle - velocityAngle)
     );
-    const turn = Math.max(-0.55 * delta, Math.min(0.55 * delta, difference * 0.65 * delta));
+    const turn = Math.max(-0.9 * delta, Math.min(0.9 * delta, difference * 0.85 * delta));
     const speed = Math.hypot(ball.vx, ball.vy);
     ball.vx = Math.cos(velocityAngle + turn) * speed;
     ball.vy = Math.sin(velocityAngle + turn) * speed;
@@ -519,6 +578,7 @@ export class StringArena {
         if (dot > 0) {
           ball.vx -= 2 * dot * nx;
           ball.vy -= 2 * dot * ny;
+          if (ball.target?.type === 'wall') ball.target = null;
           const angle = this.rand(-0.07, 0.07);
           const vx = ball.vx;
           ball.vx = vx * Math.cos(angle) - ball.vy * Math.sin(angle);
@@ -722,6 +782,27 @@ export class StringArena {
     context.restore();
   }
 
+  drawBattleLabel(context) {
+    if (!this.battleLabel) return;
+
+    context.save();
+    context.font = '800 20px Manrope, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    const width = context.measureText(this.battleLabel).width + 28;
+    const top = this.C - 16;
+    context.fillStyle = 'rgba(8, 13, 24, 0.9)';
+    context.strokeStyle = 'rgba(255, 216, 93, 0.9)';
+    context.lineWidth = 1.5;
+    context.fillRect(this.C - width / 2, top, width, 32);
+    context.strokeRect(this.C - width / 2, top, width, 32);
+    context.fillStyle = '#ffe27a';
+    context.shadowColor = '#ffcf54';
+    context.shadowBlur = 10;
+    context.fillText(this.battleLabel, this.C, top + 16);
+    context.restore();
+  }
+
   draw() {
     const context = this.g;
     const { width, height } = this.canvas;
@@ -739,6 +820,7 @@ export class StringArena {
     context.stroke();
 
     if (this.introActive) {
+      this.drawBattleLabel(context);
       for (const ball of this.balls) {
         if (!ball.dead && this.introVisibleCodes.has(ball.code)) {
           drawFlagBall(context, ball, this.BR);
@@ -766,6 +848,7 @@ export class StringArena {
 
     context.globalAlpha = 1;
     for (const effect of this.fx) this.effect(effect);
+    this.drawBattleLabel(context);
     for (const ball of this.balls) {
       if (!ball.dead && ball.speedBoostActive) this.drawSpeedTrail(ball);
     }

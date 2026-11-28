@@ -1796,7 +1796,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 @media (max-width: 480px) {
   #app[data-game-mode="game2"] .settings-gear { right: max(8px, env(safe-area-inset-right)); }
   #app[data-game-mode="game2"] .tournament-dashboard { inset: 0 0 10px; border-radius: 12px; }
-  #app[data-game-mode="game2"] .game2-arena-canvas { top: 54.3%; width: min(100vw, 51vh, 900px); }
+  #app[data-game-mode="game2"] .game2-arena-canvas { top: 55.5%; width: min(100vw, 51vh, 900px); }
   #app[data-game-mode="game1"]:not(.started) .settings-gear {
     top: calc(8px + env(safe-area-inset-top));
     right: max(8px, env(safe-area-inset-right));

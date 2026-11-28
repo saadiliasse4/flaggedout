@@ -19,7 +19,7 @@ const MAX_SEEN_MESSAGE_IDS = 20000;
 const MAX_TOP_VOTERS = 7;
 const TOP_VOTER_WINDOW_MS = 10 * 60_000;
 const SPEED_BOOST_PERCENT = 10;
-const SPEED_BOOST_PROMPT = 'TYPE SPEED = 10% BOOST';
+const SPEED_BOOST_PROMPT = 'TYPE SPEED = 10% BOOST TO YOUR COUNTRY';
 const SPEED_BOOST_ANNOUNCEMENT_INTERVAL_MS = 3000;
 const TOP_VOTER_REVEAL_INTERVAL_MS = 500;
 const TOP_VOTER_REVEAL_DURATION_MS = 900;
@@ -225,6 +225,11 @@ export class TournamentController {
       'youtube-api-method', 'youtube-api-state', 'youtube-api-total-requests',
       'youtube-api-quota-used', 'youtube-api-quota-remaining', 'youtube-api-reconnections',
       'youtube-api-messages', 'youtube-api-uptime',
+      'youtube-api-browser-sessions', 'youtube-api-voting-sessions',
+      'youtube-api-workers', 'youtube-api-grpc-connections',
+      'youtube-api-pending-retries', 'youtube-api-requests-per-minute',
+      'youtube-api-requests-by-endpoint', 'youtube-api-request-results',
+      'youtube-api-last-request', 'youtube-api-last-disconnection',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -399,6 +404,30 @@ export class TournamentController {
     this.elements.youtubeApiMessages.textContent = value(statistics?.messagesReceived);
     this.elements.youtubeApiUptime.textContent =
       `${hours}h ${minutes}m ${seconds}s`;
+    this.elements.youtubeApiBrowserSessions.textContent =
+      value(statistics?.activeBrowserSessions);
+    this.elements.youtubeApiVotingSessions.textContent =
+      value(statistics?.activeVotingSessions);
+    this.elements.youtubeApiWorkers.textContent =
+      value(statistics?.activeYouTubeWorkers);
+    this.elements.youtubeApiGrpcConnections.textContent =
+      value(statistics?.activeGrpcConnections);
+    this.elements.youtubeApiPendingRetries.textContent =
+      value(statistics?.pendingRetryTimers);
+    this.elements.youtubeApiRequestsPerMinute.textContent =
+      value(statistics?.requestsPerMinute);
+    const endpointEntries = Object.entries(statistics?.requestsByMethod || {});
+    this.elements.youtubeApiRequestsByEndpoint.textContent = endpointEntries.length
+      ? endpointEntries.map(([method, count]) => `${method}: ${value(count)}`).join(' · ')
+      : '—';
+    this.elements.youtubeApiRequestResults.textContent =
+      `${value(statistics?.successfulRequests)} / ${value(statistics?.failedRequests)}`;
+    const lastRequestAt = Number(statistics?.lastRequestAt);
+    this.elements.youtubeApiLastRequest.textContent = Number.isFinite(lastRequestAt) && lastRequestAt > 0
+      ? `${new Date(lastRequestAt).toLocaleString()} · ${statistics?.lastRequestReason || 'unspecified'}`
+      : '—';
+    this.elements.youtubeApiLastDisconnection.textContent =
+      statistics?.lastDisconnectionReason || '—';
   }
 
   renderChatMode() {
@@ -459,11 +488,19 @@ export class TournamentController {
   setEnabled(enabled) {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
-    if (enabled) this.youtubeChat.resume();
-    else {
+    if (enabled && this.started) {
+      this.youtubeChat.setVotingEnabled?.(true);
+      this.youtubeChat.resume();
+    } else {
+      this.youtubeChat.setVotingEnabled?.(false);
       this.youtubeChat.pause();
       this.votedCountryByVoter.clear();
     }
+  }
+
+  closeYouTubeSession() {
+    this.youtubeChat.setVotingEnabled?.(false);
+    this.youtubeChat.closeSession?.();
   }
 
   receiveMessage(message) {
@@ -807,6 +844,8 @@ export class TournamentController {
   start() {
     if (this.started || !this.enabled) return;
     this.started = true;
+    this.youtubeChat.setVotingEnabled?.(true);
+    this.youtubeChat.resume();
     this.startTournament(performance.now());
   }
 
@@ -854,7 +893,7 @@ export class TournamentController {
       console.error('Could not animate the selected countries into the arena; starting without the transition.', error);
       let fallback;
       try {
-        fallback = this.startArenaBattle(participants, { skipIntro: true });
+        fallback = this.startArenaBattle(participants, { skipIntro: true, type });
       } catch (fallbackError) {
         console.error('Could not start the arena after the intro animation failed.', fallbackError);
         this.phase = 'intro-error';
@@ -872,7 +911,7 @@ export class TournamentController {
       }
     };
     try {
-      const intro = this.startArenaBattle(participants);
+      const intro = this.startArenaBattle(participants, { type });
       if (intro && typeof intro.then === 'function') {
         Promise.resolve(intro).then(finishBattleStart).catch(skipIntro);
       } else {

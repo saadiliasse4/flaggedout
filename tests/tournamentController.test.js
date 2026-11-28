@@ -34,6 +34,7 @@ class FakeElement {
     }
   }
   append(...children) { this.children.push(...children); }
+  closest() { return this; }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
@@ -87,7 +88,12 @@ test('renders Railway gRPC streaming statistics', () => {
     'youtubeConnectionStatus', 'youtubeBackendAuthStatus', 'youtubeBackendAdminLink',
     'youtubeApiMethod', 'youtubeApiState', 'youtubeApiTotalRequests',
     'youtubeApiQuotaUsed', 'youtubeApiQuotaRemaining', 'youtubeApiReconnections',
-    'youtubeApiMessages', 'youtubeApiUptime'
+    'youtubeApiMessages', 'youtubeApiUptime',
+    'youtubeApiBrowserSessions', 'youtubeApiVotingSessions',
+    'youtubeApiWorkers', 'youtubeApiGrpcConnections',
+    'youtubeApiPendingRetries', 'youtubeApiRequestsPerMinute',
+    'youtubeApiRequestsByEndpoint', 'youtubeApiRequestResults',
+    'youtubeApiLastRequest', 'youtubeApiLastDisconnection'
   ].map((key) => [key, new FakeElement()]));
   const controller = {
     elements,
@@ -139,7 +145,12 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'youtube-backend-auth-status', 'youtube-api-method', 'youtube-api-state',
     'youtube-api-total-requests', 'youtube-api-quota-used',
     'youtube-api-quota-remaining', 'youtube-api-reconnections',
-    'youtube-api-messages', 'youtube-api-uptime'
+    'youtube-api-messages', 'youtube-api-uptime',
+    'youtube-api-browser-sessions', 'youtube-api-voting-sessions',
+    'youtube-api-workers', 'youtube-api-grpc-connections',
+    'youtube-api-pending-retries', 'youtube-api-requests-per-minute',
+    'youtube-api-requests-by-endpoint', 'youtube-api-request-results',
+    'youtube-api-last-request', 'youtube-api-last-disconnection'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();
@@ -165,7 +176,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   let voterRevealSounds = 0;
   const controller = new TournamentController({
     countries: getCountries(),
-    startBattle: (participants) => battles.push(participants),
+    startBattle: (participants, options) => battles.push({ participants, options }),
     onAnnouncementStage: (stage, country) => {
       announcementStages.push({ stage, countryCode: country.code });
     },
@@ -192,7 +203,8 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   elements.get('arena-speed-input').dispatchEvent({ type: 'input' });
   controller.start();
 
-  assert.equal(battles[0].length, 5);
+  assert.equal(battles[0].participants.length, 5);
+  assert.equal(battles[0].options.type, 'regular');
   controller.setEnabled(false);
   assert.equal(controller.receiveMessage({ id: 'inactive-vote', text: 'Morocco', username: 'Inactive' }), false);
   assert.equal(controller.receiveMessage({ id: 'inactive-speed', text: 'speed', username: 'Inactive' }), false);
@@ -262,7 +274,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.updateSpeedBoostAnnouncement(speedAnnouncementNextToggle);
   assert.equal(
     elements.get('speed-boost-announcement').textContent,
-    'TYPE SPEED = 10% BOOST'
+    'TYPE SPEED = 10% BOOST TO YOUR COUNTRY'
   );
   controller.updateSpeedBoostAnnouncement(speedAnnouncementNextToggle + 3000);
   assert.equal(
@@ -319,6 +331,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.tick(controller.nextActionAt + 1);
   const champion = controller.activeParticipants[0];
   assert.equal(controller.phase, 'grand-final');
+  assert.equal(battles.at(-1).options.type, 'grand-final');
   assert.equal(controller.receiveMessage({
     id: 'grand-final-vote',
     text: champion.name,
@@ -390,7 +403,8 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'regular');
   assert.equal(controller.roundWins.get('MA'), 0);
   assert.equal(controller.champion.code, champion.code);
-  assert.equal(battles.at(-1).length, 5);
+  assert.equal(battles.at(-1).participants.length, 5);
+  assert.equal(battles.at(-1).options.type, 'regular');
 
   assert.equal(controller.receiveMessage({ id: 'spotlight-ma', text: 'Morocco', username: 'Voter1' }), true);
   assert.equal(elements.get('previous-champion-panel').dataset.state, 'spotlight');
