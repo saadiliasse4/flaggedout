@@ -1639,11 +1639,11 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   text-shadow: 0 3px 0 #9c2510, 0 0 24px rgba(255, 196, 38, .4);
 }
 .speed-king-header span { color: #ffe9cb; font: 800 clamp(9px, 2.4vw, 14px)/1.2 'DM Mono', monospace; letter-spacing: .12em; }
-.speed-king-avatar-wrap { position: relative; display: grid; width: clamp(150px, 43vw, 240px); aspect-ratio: 1; place-items: center; isolation: isolate; }
+.speed-king-avatar-wrap { position: relative; display: grid; width: clamp(150px, 43vw, 240px); aspect-ratio: 1; place-items: center; isolation: isolate; margin-bottom: clamp(8px, 1.2vh, 14px); }
 .speed-king-avatar-wrap::before {
   position: absolute;
   z-index: -1;
-  inset: -10%;
+  inset: -5%;
   border-radius: 50%;
   background: repeating-conic-gradient(from 2deg, rgba(255, 191, 43, .95) 0deg 7deg, transparent 7deg 17deg);
   content: '';
