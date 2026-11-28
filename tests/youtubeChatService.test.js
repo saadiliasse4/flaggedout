@@ -131,6 +131,7 @@ test('restores account authorization without persisting or starting a live URL',
   chat.setAuthorization('saved-refresh-token');
 
   assert.equal(chat.status.state, 'authorized');
+  assert.equal(chat.authorizationState, 'authorized');
   assert.equal(chat.videoId, null);
   assert.equal(chat.refreshToken, 'saved-refresh-token');
   assert.equal(chat.pollingEnabled, false);

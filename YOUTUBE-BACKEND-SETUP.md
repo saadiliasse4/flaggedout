@@ -72,6 +72,8 @@ Redeploy Vercel. The game then checks Railway for connection status and new chat
 messages automatically; no Google popup is needed inside Prism. To start or
 change a stream, enter the live URL in the game's settings, enter the
 `ADMIN_SECRET` in the manager-key field, and choose **START / CHANGE LIVE CHAT**.
+Settings show saved Google authorization separately from live-chat status, so a
+YouTube API quota error does not mean you need to authorize Google again.
 The URL is kept only in the active Railway process; the saved OAuth data
 contains only the Google refresh token. After a Railway restart, re-enter the
 live URL and manager key in the game to start polling again.

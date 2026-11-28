@@ -1747,6 +1747,10 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .youtube-backend-mode { display: grid; gap: 8px; }
 .youtube-backend-mode[hidden] { display: none; }
 .youtube-backend-mode p { margin: 0; color: #7e91a6; font: 8px/1.5 'DM Mono', monospace; }
+.youtube-backend-mode .youtube-backend-auth-status[data-state="authorized"] { color: #70ebb0; }
+.youtube-backend-mode .youtube-backend-auth-status[data-state="expired"],
+.youtube-backend-mode .youtube-backend-auth-status[data-state="unauthorized"] { color: #ff9aa8; }
+.youtube-backend-mode .youtube-backend-auth-status[data-state="checking"] { color: #7bdff3; }
 .youtube-backend-mode .secondary-button { justify-content: center; text-decoration: none; }
 .youtube-backend-key-setting { grid-column: 1 / -1; }
 .youtube-backend-stream-button { width: 100%; justify-content: center; }

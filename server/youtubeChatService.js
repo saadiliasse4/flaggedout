@@ -63,6 +63,7 @@ export class YouTubeChatService {
     this.epoch = randomUUID();
     this.messages = [];
     this.seenIds = new Set();
+    this.authorizationState = 'unauthorized';
     this.status = { state: 'disconnected', message: 'YouTube Live chat disconnected.' };
   }
 
@@ -84,6 +85,7 @@ export class YouTubeChatService {
     this.accessToken = null;
     this.accessTokenExpiresAt = 0;
     this.pageToken = null;
+    this.authorizationState = 'authorized';
     this.setStatus('authorized', 'Google account authorized. Set a live URL to start chat.');
   }
 
@@ -96,6 +98,7 @@ export class YouTubeChatService {
     this.latestSequence = 0;
     this.epoch = randomUUID();
     this.refreshToken = refreshToken;
+    this.authorizationState = 'authorized';
     this.videoId = videoId;
     this.liveChatId = null;
     this.pageToken = null;
@@ -116,6 +119,7 @@ export class YouTubeChatService {
     this.attempt += 1;
     this.stopPolling();
     this.refreshToken = null;
+    this.authorizationState = 'unauthorized';
     this.videoId = null;
     this.liveChatId = null;
     this.accessToken = null;
@@ -246,6 +250,7 @@ export class YouTubeChatService {
       if (attempt !== this.attempt) return;
       if (error.oauthError === 'invalid_grant') {
         this.stopPolling();
+        this.authorizationState = 'expired';
         this.setStatus('error', 'Google authorization expired or was revoked. Reconnect from Chrome.');
         return;
       }

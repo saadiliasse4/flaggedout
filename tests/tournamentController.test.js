@@ -48,6 +48,28 @@ function installGlobal(name, value) {
   };
 }
 
+test('shows saved Google authorization independently of the live-chat error', () => {
+  const authStatus = new FakeElement();
+  const controller = {
+    elements: {
+      youtubeConnectionStatus: new FakeElement(),
+      youtubeBackendAuthStatus: authStatus
+    },
+    renderChatMode() {}
+  };
+
+  TournamentController.prototype.setChatStatus.call(
+    controller,
+    'error',
+    'YouTube API quota exceeded.',
+    'authorized'
+  );
+
+  assert.equal(authStatus.dataset.state, 'authorized');
+  assert.match(authStatus.textContent, /GOOGLE AUTHORIZED/);
+  assert.equal(controller.elements.youtubeConnectionStatus.textContent, 'YouTube API quota exceeded.');
+});
+
 test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
     'tournament-number', 'tournament-chat-mode',
@@ -71,7 +93,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'simulated-vote-button', 'simulated-speed-boost-button',
     'youtube-backend-mode', 'youtube-backend-admin-link', 'youtube-setup-note',
     'youtube-backend-key-setting', 'youtube-backend-admin-key-input',
-    'youtube-backend-set-stream-button'
+    'youtube-backend-set-stream-button', 'youtube-backend-auth-status'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();

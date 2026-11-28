@@ -97,6 +97,7 @@ test('reads persistent chat status and forwards new backend messages', async (t)
       return new Response(JSON.stringify({
         state: 'connected',
         message: 'Connected to YouTube Live chat.',
+        authorizationState: 'authorized',
         cursor: 'backend-epoch:0'
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
@@ -116,7 +117,9 @@ test('reads persistent chat status and forwards new backend messages', async (t)
 
   const chat = new RemoteYouTubeLiveChat({
     onMessage: (message) => received.push(message),
-    onStatus: (state, message) => statuses.push({ state, message })
+    onStatus: (state, message, authorizationState) => {
+      statuses.push({ state, message, authorizationState });
+    }
   }, 'https://youtube-backend.example');
   chat.schedulePoll = () => {};
   await chat.connect();
@@ -124,9 +127,49 @@ test('reads persistent chat status and forwards new backend messages', async (t)
   assert.equal(chat.connected, true);
   assert.deepEqual(statuses.at(-1), {
     state: 'connected',
-    message: 'Connected to YouTube Live chat.'
+    message: 'Connected to YouTube Live chat.',
+    authorizationState: 'authorized'
   });
   assert.equal(received[0].id, 'remote-message');
   assert.equal(received[0].voterId, 'viewer-channel');
+  chat.pause();
+});
+
+test('reports saved Google authorization separately from a live-chat API error', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const statuses = [];
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/status')) {
+      return new Response(JSON.stringify({
+        state: 'error',
+        message: 'YouTube API quota exceeded.',
+        authorizationState: 'authorized',
+        cursor: 'backend-epoch:0'
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ cursor: 'backend-epoch:0', messages: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const chat = new RemoteYouTubeLiveChat({
+    onMessage: () => {},
+    onStatus: (state, message, authorizationState) => {
+      statuses.push({ state, message, authorizationState });
+    }
+  }, 'https://youtube-backend.example');
+  chat.schedulePoll = () => {};
+  await chat.connect();
+
+  assert.equal(chat.connected, false);
+  assert.deepEqual(statuses.at(-1), {
+    state: 'error',
+    message: 'YouTube API quota exceeded.',
+    authorizationState: 'authorized'
+  });
   chat.pause();
 });

@@ -209,7 +209,11 @@ async function handleRequest(request, response) {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/status') {
-    sendJson(response, 200, { ...chat.status, cursor: chat.cursor() });
+    sendJson(response, 200, {
+      ...chat.status,
+      authorizationState: chat.authorizationState,
+      cursor: chat.cursor()
+    });
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/messages') {

@@ -196,7 +196,7 @@ export class TournamentController {
       this.elements.youtubeBackendSetStreamButton.hidden = false;
       this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
       this.elements.youtubeSetupNote.textContent =
-        'Authorize once in desktop Chrome. The manager key is used only to change the live URL and is not saved by the game.';
+        'The manager key is used only to change the live URL and is not saved by the game.';
       void this.youtubeChat.connect();
     } else if (this.elements.youtubeClientIdInput.value.trim()) {
       this.preloadOAuth();
@@ -221,6 +221,7 @@ export class TournamentController {
       'youtube-disconnect-button', 'youtube-connection-status', 'youtube-backend-mode',
       'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-key-setting',
       'youtube-backend-admin-key-input', 'youtube-backend-set-stream-button',
+      'youtube-backend-auth-status',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -362,11 +363,24 @@ export class TournamentController {
     }
   }
 
-  setChatStatus(state, message) {
+  setChatStatus(state, message, authorizationState) {
     this.chatState = state;
     this.chatMessage = message;
     this.elements.youtubeConnectionStatus.textContent = message;
     this.elements.youtubeConnectionStatus.dataset.state = state;
+    if (authorizationState) {
+      const authStatus = this.elements.youtubeBackendAuthStatus;
+      const authorizationMessages = {
+        authorized: 'GOOGLE AUTHORIZED. Change the live URL below whenever needed.',
+        unauthorized: 'GOOGLE NOT AUTHORIZED. Open the connection manager to authorize in Chrome.',
+        expired: 'GOOGLE AUTHORIZATION EXPIRED. Re-authorize in Chrome.',
+        checking: 'CHECKING GOOGLE AUTHORIZATION…',
+        unknown: 'COULD NOT VERIFY GOOGLE AUTHORIZATION. Check the backend connection.'
+      };
+      authStatus.dataset.state = authorizationState;
+      authStatus.textContent = authorizationMessages[authorizationState]
+        || authorizationMessages.unknown;
+    }
     this.renderChatMode();
   }
 

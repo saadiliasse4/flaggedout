@@ -303,7 +303,7 @@ export class RemoteYouTubeLiveChat {
     if (this.connecting) return;
     this.connecting = true;
     this.pollingEnabled = true;
-    this.onStatus('connecting', 'Checking the persistent YouTube connection…');
+    this.onStatus('connecting', 'Checking the persistent YouTube connection…', 'checking');
     await this.poll();
   }
 
@@ -326,7 +326,7 @@ export class RemoteYouTubeLiveChat {
       const status = await statusResponse.json();
       if (this.cursor === null) this.cursor = status.cursor;
       this.connected = status.state === 'connected';
-      this.onStatus(status.state, status.message);
+      this.onStatus(status.state, status.message, status.authorizationState || 'unknown');
 
       const query = new URLSearchParams({ cursor: this.cursor || '' });
       const messagesResponse = await fetch(`${this.baseUrl}/api/messages?${query}`, {
@@ -344,7 +344,11 @@ export class RemoteYouTubeLiveChat {
       this.connecting = false;
       this.connected = false;
       this.pollDelay = Math.min(30_000, Math.max(REMOTE_POLL_INTERVAL_MS, this.pollDelay * 2));
-      this.onStatus('error', `Persistent YouTube service unavailable: ${error.message}`);
+      this.onStatus(
+        'error',
+        `Persistent YouTube service unavailable: ${error.message}`,
+        'unknown'
+      );
     } finally {
       this.polling = false;
       this.schedulePoll();

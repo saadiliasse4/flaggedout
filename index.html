@@ -273,7 +273,8 @@
                   <p id="youtube-connection-status" data-state="disconnected" role="status" aria-live="polite">YouTube Live chat disconnected.</p>
                   <p class="youtube-setup-note" id="youtube-setup-note">Enable YouTube Data API v3 and configure this app’s origin in a Google OAuth Web client. Access tokens stay in memory and are not saved.</p>
                   <div class="youtube-backend-mode" id="youtube-backend-mode" hidden>
-                    <p>Authorize once from desktop Chrome. The Railway service keeps the Google account connected; enter a live URL below whenever you change streams.</p>
+                    <p id="youtube-backend-auth-status" class="youtube-backend-auth-status" data-state="checking" role="status" aria-live="polite">Checking Google authorization…</p>
+                    <p>The Railway service keeps Google authorization saved. Use the live URL below whenever you change streams.</p>
                     <a class="secondary-button" id="youtube-backend-admin-link" href="#" target="_blank" rel="noopener noreferrer">OPEN YOUTUBE CONNECTION MANAGER</a>
                   </div>
                   <label class="setting youtube-backend-key-setting" id="youtube-backend-key-setting" hidden><span>RAILWAY CONNECTION MANAGER KEY</span><input id="youtube-backend-admin-key-input" type="password" autocomplete="off" placeholder="Enter your private manager key" /></label>
