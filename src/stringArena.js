@@ -786,20 +786,17 @@ export class StringArena {
     if (!this.battleLabel) return;
 
     context.save();
-    context.font = '800 20px Manrope, sans-serif';
+    context.font = '900 30px Manrope, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const width = context.measureText(this.battleLabel).width + 28;
-    const top = this.C - 16;
-    context.fillStyle = 'rgba(8, 13, 24, 0.9)';
-    context.strokeStyle = 'rgba(255, 216, 93, 0.9)';
-    context.lineWidth = 1.5;
-    context.fillRect(this.C - width / 2, top, width, 32);
-    context.strokeRect(this.C - width / 2, top, width, 32);
+    context.lineWidth = 4;
+    context.lineJoin = 'round';
+    context.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+    context.strokeText(this.battleLabel, this.C, this.C);
     context.fillStyle = '#ffe27a';
     context.shadowColor = '#ffcf54';
-    context.shadowBlur = 10;
-    context.fillText(this.battleLabel, this.C, top + 16);
+    context.shadowBlur = 14;
+    context.fillText(this.battleLabel, this.C, this.C);
     context.restore();
   }
 

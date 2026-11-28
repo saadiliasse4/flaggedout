@@ -25,9 +25,13 @@ test('holds the selected balls at their spawn points until their entry flags lan
 
 test('draws the configured battle label inside the arena', () => {
   const drawnTexts = [];
+  const outlinedTexts = [];
+  const drawnBoxes = [];
   const context = new Proxy({
-    measureText: (text) => ({ width: text.length * 10 }),
-    fillText: (...args) => drawnTexts.push(args)
+    fillText: (...args) => drawnTexts.push(args),
+    strokeText: (...args) => outlinedTexts.push(args),
+    fillRect: (...args) => drawnBoxes.push(args),
+    strokeRect: (...args) => drawnBoxes.push(args)
   }, {
     get(target, property) {
       return property in target ? target[property] : () => {};
@@ -45,6 +49,8 @@ test('draws the configured battle label inside the arena', () => {
   arena.draw();
 
   assert.deepEqual(drawnTexts, [['GRAND FINAL', arena.C, arena.C]]);
+  assert.deepEqual(outlinedTexts, [['GRAND FINAL', arena.C, arena.C]]);
+  assert.deepEqual(drawnBoxes, []);
 });
 
 test('steers balls out of the arena center toward the wall', () => {
