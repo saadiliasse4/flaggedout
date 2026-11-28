@@ -53,7 +53,8 @@ test('shows saved Google authorization independently of the live-chat error', ()
   const controller = {
     elements: {
       youtubeConnectionStatus: new FakeElement(),
-      youtubeBackendAuthStatus: authStatus
+      youtubeBackendAuthStatus: authStatus,
+      youtubeBackendAdminLink: new FakeElement()
     },
     renderChatMode() {}
   };
@@ -67,6 +68,7 @@ test('shows saved Google authorization independently of the live-chat error', ()
 
   assert.equal(authStatus.dataset.state, 'authorized');
   assert.match(authStatus.textContent, /GOOGLE AUTHORIZED/);
+  assert.equal(controller.elements.youtubeBackendAdminLink.textContent, 'CHANGE LIVE CHAT');
   assert.equal(controller.elements.youtubeConnectionStatus.textContent, 'YouTube API quota exceeded.');
 });
 
@@ -92,8 +94,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
     'simulated-vote-button', 'simulated-speed-boost-button',
     'youtube-backend-mode', 'youtube-backend-admin-link', 'youtube-setup-note',
-    'youtube-backend-key-setting', 'youtube-backend-admin-key-input',
-    'youtube-backend-set-stream-button', 'youtube-backend-auth-status'
+    'youtube-backend-auth-status'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();

@@ -68,15 +68,18 @@ Add this Vercel environment variable:
 VITE_YOUTUBE_CHAT_BACKEND_URL=https://your-service.up.railway.app
 ```
 
-Redeploy Vercel. The game then checks Railway for connection status and new chat
-messages automatically; no Google popup is needed inside Prism. To start or
-change a stream, enter the live URL in the game's settings, enter the
-`ADMIN_SECRET` in the manager-key field, and choose **START / CHANGE LIVE CHAT**.
+Redeploy Vercel. The game then checks Railway for authorization and new chat
+messages automatically. In the game's settings, use **CONNECT GOOGLE** to open
+the Railway manager in desktop Chrome. After authorization, the settings show
+Google as authorized; use **CHANGE LIVE CHAT** to open the manager and set or
+change the live URL there. Enter the `ADMIN_SECRET` in the manager and choose
+**START / CHANGE LIVE CHAT**.
+
 Settings show saved Google authorization separately from live-chat status, so a
-YouTube API quota error does not mean you need to authorize Google again.
-The URL is kept only in the active Railway process; the saved OAuth data
-contains only the Google refresh token. After a Railway restart, re-enter the
-live URL and manager key in the game to start polling again.
+YouTube API quota error does not mean you need to authorize Google again. The
+URL is kept only in the active Railway process; the saved OAuth data contains
+only the Google refresh token. After a Railway restart, re-enter the live URL
+in the manager to start polling again.
 
 The direct browser OAuth mode remains available when this variable is unset.
 The YouTube OAuth consent screen must be in production for long-lived refresh

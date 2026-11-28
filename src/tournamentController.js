@@ -185,18 +185,17 @@ export class TournamentController {
     this.onArenaSpeedChange(this.arenaSpeed);
     this.youtubeChat = createYouTubeLiveChat({
       onMessage: (message) => this.receiveMessage(message),
-      onStatus: (state, message) => this.setChatStatus(state, message)
+      onStatus: (state, message, authorizationState) =>
+        this.setChatStatus(state, message, authorizationState)
     });
     if (this.youtubeChat.isRemote) {
       this.elements.youtubeClientIdInput.closest('.setting').hidden = true;
+      this.elements.youtubeVideoIdInput.closest('.setting').hidden = true;
       this.elements.youtubeConnectButton.hidden = true;
       this.elements.youtubeDisconnectButton.hidden = true;
       this.elements.youtubeBackendMode.hidden = false;
-      this.elements.youtubeBackendKeySetting.hidden = false;
-      this.elements.youtubeBackendSetStreamButton.hidden = false;
+      this.elements.youtubeSetupNote.hidden = true;
       this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
-      this.elements.youtubeSetupNote.textContent =
-        'The manager key is used only to change the live URL and is not saved by the game.';
       void this.youtubeChat.connect();
     } else if (this.elements.youtubeClientIdInput.value.trim()) {
       this.preloadOAuth();
@@ -219,9 +218,7 @@ export class TournamentController {
       'tournament-duration-input', 'grand-final-count-input',
       'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
       'youtube-disconnect-button', 'youtube-connection-status', 'youtube-backend-mode',
-      'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-key-setting',
-      'youtube-backend-admin-key-input', 'youtube-backend-set-stream-button',
-      'youtube-backend-auth-status',
+      'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-auth-status',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -293,10 +290,6 @@ export class TournamentController {
       this.connectYouTube();
     });
     this.elements.youtubeDisconnectButton.addEventListener('click', () => this.youtubeChat.disconnect());
-    this.elements.youtubeBackendSetStreamButton.addEventListener(
-      'click',
-      () => this.configureRemoteStream()
-    );
     this.elements.simulatedVotingInput.addEventListener('change', () => this.renderChatMode());
     this.elements.simulatedVoteButton.addEventListener('click', () => this.castSimulatedVote());
     this.elements.simulatedSpeedBoostButton.addEventListener('click', () => this.simulateSpeedBoost());
@@ -341,28 +334,6 @@ export class TournamentController {
     }
   }
 
-  async configureRemoteStream() {
-    this.elements.youtubeBackendSetStreamButton.disabled = true;
-    try {
-      const response = await fetch(`${YOUTUBE_CHAT_BACKEND_URL}/api/admin/stream`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${this.elements.youtubeBackendAdminKeyInput.value}`,
-          'content-type': 'application/json'
-        },
-        body: JSON.stringify({ videoUrl: this.elements.youtubeVideoIdInput.value })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || `YouTube backend returned HTTP ${response.status}.`);
-      this.setChatStatus('connecting', 'Starting YouTube Live chat on Railway…');
-    } catch (error) {
-      console.error('Could not update the persistent YouTube stream.', error);
-      this.setChatStatus('error', error.message);
-    } finally {
-      this.elements.youtubeBackendSetStreamButton.disabled = false;
-    }
-  }
-
   setChatStatus(state, message, authorizationState) {
     this.chatState = state;
     this.chatMessage = message;
@@ -371,15 +342,24 @@ export class TournamentController {
     if (authorizationState) {
       const authStatus = this.elements.youtubeBackendAuthStatus;
       const authorizationMessages = {
-        authorized: 'GOOGLE AUTHORIZED. Change the live URL below whenever needed.',
-        unauthorized: 'GOOGLE NOT AUTHORIZED. Open the connection manager to authorize in Chrome.',
+        authorized: 'GOOGLE AUTHORIZED. Change the live URL from the manager when needed.',
+        unauthorized: 'GOOGLE NOT CONNECTED. Connect once from desktop Chrome.',
         expired: 'GOOGLE AUTHORIZATION EXPIRED. Re-authorize in Chrome.',
         checking: 'CHECKING GOOGLE AUTHORIZATION…',
         unknown: 'COULD NOT VERIFY GOOGLE AUTHORIZATION. Check the backend connection.'
       };
+      const managerButtonLabels = {
+        authorized: 'CHANGE LIVE CHAT',
+        unauthorized: 'CONNECT GOOGLE',
+        expired: 'RECONNECT GOOGLE',
+        checking: 'CHECKING CONNECTION…',
+        unknown: 'OPEN CONNECTION MANAGER'
+      };
       authStatus.dataset.state = authorizationState;
       authStatus.textContent = authorizationMessages[authorizationState]
         || authorizationMessages.unknown;
+      this.elements.youtubeBackendAdminLink.textContent =
+        managerButtonLabels[authorizationState] || managerButtonLabels.unknown;
     }
     this.renderChatMode();
   }
