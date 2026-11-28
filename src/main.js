@@ -23,9 +23,12 @@ import { createLiveSoundscape } from './liveSoundscape.js';
 import { createShootingStars } from './shootingStars.js';
 import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } from './shotSelection.js';
 import { chooseNonRepeatingNumber, chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
+import { StringArena } from './stringArena.js';
+import { createTournamentController } from './tournamentController.js';
 
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
+const game2Canvas = document.getElementById('game-2-arena-canvas');
 const app = document.getElementById('app');
 const gameViewZoomInput = document.getElementById('game-view-zoom');
 const gameViewPositionInput = document.getElementById('game-view-position');
@@ -56,14 +59,16 @@ soldierAnnouncementAudio.volume = initialVoiceVolume;
 ui.toggleSound(soundEnabled);
 const scene = new THREE.Scene();
 scene.background = null;
-scene.fog = new THREE.FogExp2(0x080d16, 0.025);
+scene.fog = new THREE.FogExp2(0x000000, 0.025);
 let renderer;
 let renderer2D = null;
+let stringArena;
 let renderingEngine = 'webgl';
 let physics;
 let arena;
 let soldier;
 let effects;
+let tournamentController;
 const camera2D = new THREE.OrthographicCamera(-7, 7, 7, -7, 0.1, 60);
 camera2D.position.set(0, 24, 0);
 camera2D.up.set(0, 0, -1);
@@ -75,6 +80,7 @@ let balls = [];
 let cycleCountries = [];
 const cycleCountryCodes = new Set();
 let state = 'MENU';
+let gameReady = false;
 let saveModeNextActivationTimer = 0;
 let saveModeProtectedBall = null;
 let saveModeProtectionTimer = 0;
@@ -234,7 +240,7 @@ function updateAppViewport() {
   const viewportHeight = window.innerHeight;
   const isLargePortraitViewport = viewportWidth > 700 && viewportWidth / viewportHeight < 4 / 5;
 
-  if (!isLargePortraitViewport) {
+  if (!isLargePortraitViewport || ui.game2Mode.checked) {
     app.style.removeProperty('width');
     app.style.removeProperty('height');
     app.style.removeProperty('zoom');
@@ -1243,7 +1249,8 @@ function updateBackgroundMusic() {
   const musicFile = ui.getBackgroundMusicFile();
   if (!isRandomingEnabled()) uploadedMusicVolumeScale = 1;
   const musicCanPlay = (state === 'PLAYING' || state === 'VICTORY')
-    && soundEnabled && settings.backgroundMusic && settings.musicVolume > 0 && settings.masterVolume > 0;
+    && !ui.game2Mode.checked && soundEnabled
+    && settings.backgroundMusic && settings.musicVolume > 0 && settings.masterVolume > 0;
   const masterMusicVolume = settings.musicVolume * settings.masterVolume;
   if (!musicFile && isRandomingEnabled()) {
     if (uploadedMusicAudio) {
@@ -1568,9 +1575,42 @@ function resetBattle() {
   restoreCamera();
 }
 
+function enableStringArenaSound() {
+  if (!stringArena || !soundEnabled || !ui.game2Mode.checked) return;
+  stringArena.enableSound().catch((error) => {
+    console.error('Could not enable String Arena sound.', error);
+    ui.showToast('String Arena sound could not start.');
+  });
+}
+
 function handleAction(action, enabled) {
   if (action === 'start') {
-    startBattle();
+    if (!ui.game2Mode.checked) startBattle();
+  } else if (action === 'start-selected-game') {
+    if (ui.game2Mode.checked) {
+      ui.showLaunch(false);
+      if (tournamentController?.started) tournamentController.restartCurrentBattle();
+      else tournamentController?.start();
+      updateBackgroundMusic();
+      enableStringArenaSound();
+    } else {
+      startBattle();
+    }
+  } else if (action === 'game-mode-selected') {
+    updateAppViewport();
+    renderAccumulator = 0;
+    lastFrame = performance.now();
+    tournamentController?.setEnabled(enabled);
+    if (enabled) {
+      stopSoldierAnnouncement();
+      ui.stopLastWinnerAlerts();
+      eliminationAudio.stopAndClear();
+    } else {
+      stringArena?.disableSound();
+      updateBackgroundMusic();
+    }
+  } else if (action === 'game2-audio-unlock') {
+    enableStringArenaSound();
   } else if (action === 'reset-audio-statistics') {
     maximumCompressorGainReductionDb = 0;
     ui.resetAudioStatisticsDisplay();
@@ -1591,6 +1631,10 @@ function handleAction(action, enabled) {
     ui.toggleSound(soundEnabled);
     updateAudioVolumes();
     updateBackgroundMusic();
+    if (ui.game2Mode.checked) {
+      if (soundEnabled) enableStringArenaSound();
+      else stringArena?.disableSound();
+    }
     if (soundEnabled) {
       unlockGameAudio();
       playTone(660, 0.09);
@@ -1991,50 +2035,57 @@ function animate(now) {
     }
   }
 
-  const animationDelta = benchmarkFrozen ? 0 : active ? simulationDelta : deltaTime;
-  arena.update(animationDelta, state !== 'PLAYING' && state !== 'VICTORY');
-  soldier.update(animationDelta, elapsed, active);
-  effects.update(animationDelta);
-  if (state === 'VICTORY') {
-    nextCycleTimer = Math.max(0, nextCycleTimer - deltaTime);
-    const countdownSecond = Math.ceil(nextCycleTimer);
-    if (countdownSecond !== lastNextCycleSecond) {
-      lastNextCycleSecond = countdownSecond;
-      ui.updateNextCycleCountdown(countdownSecond);
-      if (countdownSecond > 0) playTimerTone(660, 0.08, 'sine', 0.035);
+  if (ui.game2Mode.checked) {
+    tournamentController?.tick(performance.now());
+    stringArena.update(deltaTime);
+    stringArena.draw();
+    lastAnimationUpdateTime = performance.now() - updateStartedAt;
+  } else {
+    const animationDelta = benchmarkFrozen ? 0 : active ? simulationDelta : deltaTime;
+    arena.update(animationDelta, state !== 'PLAYING' && state !== 'VICTORY');
+    soldier.update(animationDelta, elapsed, active);
+    effects.update(animationDelta);
+    if (state === 'VICTORY') {
+      nextCycleTimer = Math.max(0, nextCycleTimer - deltaTime);
+      const countdownSecond = Math.ceil(nextCycleTimer);
+      if (countdownSecond !== lastNextCycleSecond) {
+        lastNextCycleSecond = countdownSecond;
+        ui.updateNextCycleCountdown(countdownSecond);
+        if (countdownSecond > 0) playTimerTone(660, 0.08, 'sine', 0.035);
+      }
+      if (nextCycleTimer <= 0) {
+        playTimerTone(880, 0.14, 'sine', 0.045);
+        startBattle();
+      } else {
+        victoryTime += deltaTime;
+        champion?.group.scale.setScalar(THREE.MathUtils.lerp(1, 2.5, Math.min(1, victoryTime / 0.8)));
+      }
     }
-    if (nextCycleTimer <= 0) {
-      playTimerTone(880, 0.14, 'sine', 0.045);
-      startBattle();
-    } else {
-      victoryTime += deltaTime;
-      champion?.group.scale.setScalar(THREE.MathUtils.lerp(1, 2.5, Math.min(1, victoryTime / 0.8)));
+    camera.position.sub(cameraShakeOffset);
+    cameraShakeOffset.set(0, 0, 0);
+    camera.lookAt(cameraTarget);
+    if (shake > 0 && !benchmarkFrozen) {
+      cameraShakeOffset.set((Math.random() - 0.5) * shake, 0, (Math.random() - 0.5) * shake);
+      camera.position.add(cameraShakeOffset);
+      shake = Math.max(0, shake - deltaTime);
     }
-  }
-  camera.position.sub(cameraShakeOffset);
-  cameraShakeOffset.set(0, 0, 0);
-  camera.lookAt(cameraTarget);
-  if (shake > 0 && !benchmarkFrozen) {
-    cameraShakeOffset.set((Math.random() - 0.5) * shake, 0, (Math.random() - 0.5) * shake);
-    camera.position.add(cameraShakeOffset);
-    shake = Math.max(0, shake - deltaTime);
-  }
-  lastAnimationUpdateTime = performance.now() - updateStartedAt;
-  renderAccumulator += deltaTime;
-  let renderTime = 0;
-  if (renderAccumulator >= RENDER_FRAME_INTERVAL) {
-    const shouldMeasureRender = diagnosticsOpen || state === 'PLAYING';
-    const renderStarted = shouldMeasureRender ? performance.now() : 0;
-    if (renderingEngine === 'webgl') renderer.render(scene, camera);
-    else renderer2D.render({ arena, balls, soldier, effects, backdropPoints, camera });
-    if (shouldMeasureRender) {
-      const renderFinished = performance.now();
-      renderTime = renderFinished - renderStarted;
-      recordPerformanceFrame(renderStarted, renderFinished);
+    lastAnimationUpdateTime = performance.now() - updateStartedAt;
+    renderAccumulator += deltaTime;
+    let renderTime = 0;
+    if (renderAccumulator >= RENDER_FRAME_INTERVAL) {
+      const shouldMeasureRender = diagnosticsOpen || state === 'PLAYING';
+      const renderStarted = shouldMeasureRender ? performance.now() : 0;
+      if (renderingEngine === 'webgl') renderer.render(scene, camera);
+      else renderer2D.render({ arena, balls, soldier, effects, backdropPoints, camera });
+      if (shouldMeasureRender) {
+        const renderFinished = performance.now();
+        renderTime = renderFinished - renderStarted;
+        recordPerformanceFrame(renderStarted, renderFinished);
+      }
+      renderAccumulator %= RENDER_FRAME_INTERVAL;
     }
-    renderAccumulator %= RENDER_FRAME_INTERVAL;
+    if (diagnosticsOpen) recordRenderDiagnostics(now, frameTime, renderTime);
   }
-  if (diagnosticsOpen) recordRenderDiagnostics(now, frameTime, renderTime);
   if (performanceStatsEnabled) updatePerformanceStatistics(performance.now());
 }
 
@@ -2058,8 +2109,27 @@ async function init() {
     placeSoldierAtArenaCenter();
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
+    stringArena = new StringArena(game2Canvas, {
+      onEliminate: (ball) => {
+        ui.status.textContent = `${ball.name} eliminated in the String Arena`;
+      },
+      onWinner: (ball) => {
+        ui.status.textContent = ball
+          ? `${ball.name} won the String Arena`
+          : 'String Arena ended in a draw';
+        tournamentController?.handleWinner(ball);
+      }
+    });
+    tournamentController = createTournamentController({
+      countries: getCountries(),
+      startBattle: (participants) => {
+        stringArena.countries = participants;
+        stringArena.reset();
+      }
+    });
     setRenderingEngine(ui.getRenderingEnginePreference());
     configureRenderDiagnostics();
+    gameReady = true;
     ui.setReady();
     ui.showLaunch(true);
     ui.setState('MENU');
