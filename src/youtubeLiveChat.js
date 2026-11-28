@@ -304,6 +304,15 @@ export class RemoteYouTubeLiveChat {
     this.connecting = true;
     this.pollingEnabled = true;
     this.onStatus('connecting', 'Checking the persistent YouTube connection…', 'checking');
+    if (!this.baseUrl) {
+      this.connecting = false;
+      this.onStatus(
+        'error',
+        'Railway YouTube backend URL is missing. Direct browser polling is disabled.',
+        'unknown'
+      );
+      return;
+    }
     await this.poll();
   }
 
@@ -324,18 +333,37 @@ export class RemoteYouTubeLiveChat {
         throw new Error(`YouTube backend returned HTTP ${statusResponse.status}.`);
       }
       const status = await statusResponse.json();
-      if (this.cursor === null) this.cursor = status.cursor;
-      this.connected = status.state === 'connected';
-      this.onStatus(status.state, status.message, status.authorizationState || 'unknown');
-
-      const query = new URLSearchParams({ cursor: this.cursor || '' });
-      const messagesResponse = await fetch(`${this.baseUrl}/api/messages?${query}`, {
-        cache: 'no-store'
-      });
-      if (!messagesResponse.ok) {
-        throw new Error(`YouTube backend returned HTTP ${messagesResponse.status}.`);
+      const statusEpoch = String(status.cursor || '').split(':')[0];
+      if (this.cursor === null) {
+        this.cursor = status.cursor;
+      } else if (statusEpoch && this.cursor.split(':')[0] !== statusEpoch) {
+        this.cursor = `${statusEpoch}:0`;
       }
-      const result = await messagesResponse.json();
+      this.connected = status.state === 'connected';
+      this.onStatus(
+        status.state,
+        status.message,
+        status.authorizationState || 'unknown',
+        status.statistics || null
+      );
+
+      const readMessages = async (cursor) => {
+        const query = new URLSearchParams({ cursor: cursor || '' });
+        const response = await fetch(`${this.baseUrl}/api/messages?${query}`, {
+          cache: 'no-store'
+        });
+        if (!response.ok) {
+          throw new Error(`YouTube backend returned HTTP ${response.status}.`);
+        }
+        return response.json();
+      };
+      let result = await readMessages(this.cursor);
+      const previousEpoch = this.cursor?.split(':')[0];
+      const resultEpoch = String(result.cursor || '').split(':')[0];
+      if (!result.messages?.length && resultEpoch && resultEpoch !== previousEpoch) {
+        this.cursor = `${resultEpoch}:0`;
+        result = await readMessages(this.cursor);
+      }
       for (const message of result.messages || []) this.onMessage(message);
       this.cursor = result.cursor || this.cursor;
       this.pollDelay = REMOTE_POLL_INTERVAL_MS;
@@ -347,7 +375,8 @@ export class RemoteYouTubeLiveChat {
       this.onStatus(
         'error',
         `Persistent YouTube service unavailable: ${error.message}`,
-        'unknown'
+        'unknown',
+        null
       );
     } finally {
       this.polling = false;
@@ -374,8 +403,11 @@ export class RemoteYouTubeLiveChat {
   }
 }
 
-export function createYouTubeLiveChat(options) {
-  return YOUTUBE_CHAT_BACKEND_URL
-    ? new RemoteYouTubeLiveChat(options)
-    : new YouTubeLiveChat(options);
+export function createYouTubeLiveChat(
+  options,
+  backendUrl = YOUTUBE_CHAT_BACKEND_URL,
+  production = Boolean(import.meta.env?.PROD)
+) {
+  if (backendUrl || production) return new RemoteYouTubeLiveChat(options, backendUrl);
+  return new YouTubeLiveChat(options);
 }

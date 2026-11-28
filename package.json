@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
     "google-auth-library": "^11.3.4",
     "three": "^0.170.0"
   },

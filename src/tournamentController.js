@@ -185,8 +185,8 @@ export class TournamentController {
     this.onArenaSpeedChange(this.arenaSpeed);
     this.youtubeChat = createYouTubeLiveChat({
       onMessage: (message) => this.receiveMessage(message),
-      onStatus: (state, message, authorizationState) =>
-        this.setChatStatus(state, message, authorizationState)
+      onStatus: (state, message, authorizationState, statistics) =>
+        this.setChatStatus(state, message, authorizationState, statistics)
     });
     if (this.youtubeChat.isRemote) {
       this.elements.youtubeClientIdInput.closest('.setting').hidden = true;
@@ -195,7 +195,10 @@ export class TournamentController {
       this.elements.youtubeDisconnectButton.hidden = true;
       this.elements.youtubeBackendMode.hidden = false;
       this.elements.youtubeSetupNote.hidden = true;
-      this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
+      this.elements.youtubeBackendAdminLink.hidden = !YOUTUBE_CHAT_BACKEND_URL;
+      if (YOUTUBE_CHAT_BACKEND_URL) {
+        this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
+      }
       void this.youtubeChat.connect();
     } else if (this.elements.youtubeClientIdInput.value.trim()) {
       this.preloadOAuth();
@@ -219,6 +222,9 @@ export class TournamentController {
       'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
       'youtube-disconnect-button', 'youtube-connection-status', 'youtube-backend-mode',
       'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-auth-status',
+      'youtube-api-method', 'youtube-api-state', 'youtube-api-total-requests',
+      'youtube-api-quota-used', 'youtube-api-quota-remaining', 'youtube-api-reconnections',
+      'youtube-api-messages', 'youtube-api-uptime',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -334,7 +340,7 @@ export class TournamentController {
     }
   }
 
-  setChatStatus(state, message, authorizationState) {
+  setChatStatus(state, message, authorizationState, statistics) {
     this.chatState = state;
     this.chatMessage = message;
     this.elements.youtubeConnectionStatus.textContent = message;
@@ -361,7 +367,38 @@ export class TournamentController {
       this.elements.youtubeBackendAdminLink.textContent =
         managerButtonLabels[authorizationState] || managerButtonLabels.unknown;
     }
+    if (this.youtubeChat?.isRemote) this.renderYouTubeApiStatistics(state, statistics);
     this.renderChatMode();
+  }
+
+  renderYouTubeApiStatistics(state, statistics) {
+    const stateLabels = {
+      authorized: 'Authorized - not streaming',
+      connecting: 'Connecting',
+      connected: 'Connected',
+      reconnecting: 'Reconnecting',
+      quota_exceeded: 'Stopped - quota exhausted',
+      offline: 'Broadcast ended',
+      disconnected: 'Stopped',
+      error: 'Error'
+    };
+    const value = (number) => Number.isFinite(number) ? number.toLocaleString() : '—';
+    const uptime = Math.max(0, Number(statistics?.connectionUptimeSeconds) || 0);
+    const hours = Math.floor(uptime / 3600);
+    const minutes = Math.floor((uptime % 3600) / 60);
+    const seconds = uptime % 60;
+
+    this.elements.youtubeApiMethod.textContent = statistics?.connectionMethod || 'gRPC Streaming';
+    this.elements.youtubeApiState.textContent = stateLabels[state] || state;
+    this.elements.youtubeApiTotalRequests.textContent = value(statistics?.totalRequests);
+    this.elements.youtubeApiQuotaUsed.textContent =
+      `${value(statistics?.estimatedDailyQuotaUsage)} / ${value(statistics?.dailyQuotaLimit)} units`;
+    this.elements.youtubeApiQuotaRemaining.textContent =
+      `${value(statistics?.remainingEstimatedQuota)} units`;
+    this.elements.youtubeApiReconnections.textContent = value(statistics?.reconnections);
+    this.elements.youtubeApiMessages.textContent = value(statistics?.messagesReceived);
+    this.elements.youtubeApiUptime.textContent =
+      `${hours}h ${minutes}m ${seconds}s`;
   }
 
   renderChatMode() {

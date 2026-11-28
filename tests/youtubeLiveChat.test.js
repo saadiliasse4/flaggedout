@@ -3,7 +3,8 @@ import test from 'node:test';
 import {
   parseYouTubeVideoId,
   RemoteYouTubeLiveChat,
-  YouTubeLiveChat
+  YouTubeLiveChat,
+  createYouTubeLiveChat
 } from '../src/youtubeLiveChat.js';
 
 test('parses YouTube watch, live, and short URLs', () => {
@@ -92,15 +93,23 @@ test('reads persistent chat status and forwards new backend messages', async (t)
   const originalFetch = globalThis.fetch;
   const received = [];
   const statuses = [];
+  let messagesCursor = null;
+  const statistics = {
+    connectionMethod: 'gRPC Streaming',
+    totalRequests: 2,
+    estimatedDailyQuotaUsage: 6
+  };
   globalThis.fetch = async (url) => {
     if (String(url).includes('/api/status')) {
       return new Response(JSON.stringify({
         state: 'connected',
         message: 'Connected to YouTube Live chat.',
         authorizationState: 'authorized',
-        cursor: 'backend-epoch:0'
+        cursor: 'backend-epoch:0',
+        statistics
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
+    messagesCursor = new URL(String(url)).searchParams.get('cursor');
     return new Response(JSON.stringify({
       cursor: 'backend-epoch:1',
       messages: [{
@@ -117,10 +126,11 @@ test('reads persistent chat status and forwards new backend messages', async (t)
 
   const chat = new RemoteYouTubeLiveChat({
     onMessage: (message) => received.push(message),
-    onStatus: (state, message, authorizationState) => {
-      statuses.push({ state, message, authorizationState });
+    onStatus: (state, message, authorizationState, currentStatistics) => {
+      statuses.push({ state, message, authorizationState, statistics: currentStatistics });
     }
   }, 'https://youtube-backend.example');
+  chat.cursor = 'previous-backend-epoch:7';
   chat.schedulePoll = () => {};
   await chat.connect();
 
@@ -128,10 +138,12 @@ test('reads persistent chat status and forwards new backend messages', async (t)
   assert.deepEqual(statuses.at(-1), {
     state: 'connected',
     message: 'Connected to YouTube Live chat.',
-    authorizationState: 'authorized'
+    authorizationState: 'authorized',
+    statistics
   });
   assert.equal(received[0].id, 'remote-message');
   assert.equal(received[0].voterId, 'viewer-channel');
+  assert.equal(messagesCursor, 'backend-epoch:0');
   chat.pause();
 });
 
@@ -158,8 +170,8 @@ test('reports saved Google authorization separately from a live-chat API error',
 
   const chat = new RemoteYouTubeLiveChat({
     onMessage: () => {},
-    onStatus: (state, message, authorizationState) => {
-      statuses.push({ state, message, authorizationState });
+    onStatus: (state, message, authorizationState, statistics) => {
+      statuses.push({ state, message, authorizationState, statistics });
     }
   }, 'https://youtube-backend.example');
   chat.schedulePoll = () => {};
@@ -169,7 +181,72 @@ test('reports saved Google authorization separately from a live-chat API error',
   assert.deepEqual(statuses.at(-1), {
     state: 'error',
     message: 'YouTube API quota exceeded.',
-    authorizationState: 'authorized'
+    authorizationState: 'authorized',
+    statistics: null
   });
+  chat.pause();
+});
+
+test('production never falls back to direct browser polling without Railway configured', async () => {
+  const statuses = [];
+  const chat = createYouTubeLiveChat({
+    onMessage: () => {},
+    onStatus: (state, message) => statuses.push({ state, message })
+  }, '', true);
+
+  assert.equal(chat.isRemote, true);
+  await chat.connect();
+  assert.equal(statuses.at(-1).state, 'error');
+  assert.match(statuses.at(-1).message, /Direct browser polling is disabled/);
+  chat.pause();
+
+  const developmentChat = createYouTubeLiveChat({
+    onMessage: () => {},
+    onStatus: () => {}
+  }, '', false);
+  assert.ok(developmentChat instanceof YouTubeLiveChat);
+});
+
+test('recovers messages if Railway restarts between status and message reads', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const messageCursors = [];
+  const received = [];
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/status')) {
+      return new Response(JSON.stringify({
+        state: 'connected',
+        message: 'Connected.',
+        cursor: 'old-epoch:5',
+        statistics: {}
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+
+    const cursor = new URL(String(url)).searchParams.get('cursor');
+    messageCursors.push(cursor);
+    if (messageCursors.length === 1) {
+      return new Response(JSON.stringify({ cursor: 'new-epoch:1', messages: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+    return new Response(JSON.stringify({
+      cursor: 'new-epoch:1',
+      messages: [{ id: 'after-restart', text: 'Morocco' }]
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const chat = new RemoteYouTubeLiveChat({
+    onMessage: (message) => received.push(message),
+    onStatus: () => {}
+  }, 'https://youtube-backend.example');
+  chat.schedulePoll = () => {};
+  chat.cursor = 'old-epoch:4';
+  await chat.connect();
+
+  assert.deepEqual(messageCursors, ['old-epoch:4', 'new-epoch:0']);
+  assert.equal(received[0].id, 'after-restart');
   chat.pause();
 });

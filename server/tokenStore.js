@@ -14,10 +14,17 @@ export function encryptTokenData(data, keyValue) {
   if (typeof data?.refreshToken !== 'string' || !data.refreshToken) {
     throw new Error('YouTube authorization data must contain a refresh token.');
   }
+  const savedData = { refreshToken: data.refreshToken };
+  if (data.videoId !== undefined) {
+    if (typeof data.videoId !== 'string' || !data.videoId) {
+      throw new Error('The saved YouTube video ID must be a non-empty string.');
+    }
+    savedData.videoId = data.videoId;
+  }
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', readEncryptionKey(keyValue), iv);
   const encrypted = Buffer.concat([
-    cipher.update(JSON.stringify({ refreshToken: data.refreshToken }), 'utf8'),
+    cipher.update(JSON.stringify(savedData), 'utf8'),
     cipher.final()
   ]);
   return [
@@ -47,7 +54,13 @@ export function decryptTokenData(value, keyValue) {
   if (typeof data.refreshToken !== 'string' || !data.refreshToken) {
     throw new Error('The saved YouTube authorization data is incomplete.');
   }
-  return { refreshToken: data.refreshToken };
+  if (data.videoId !== undefined && (typeof data.videoId !== 'string' || !data.videoId)) {
+    throw new Error('The saved YouTube video ID is invalid.');
+  }
+  return {
+    refreshToken: data.refreshToken,
+    ...(data.videoId ? { videoId: data.videoId } : {})
+  };
 }
 
 export async function loadTokenData(path, key) {

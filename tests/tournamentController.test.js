@@ -72,6 +72,48 @@ test('shows saved Google authorization independently of the live-chat error', ()
   assert.equal(controller.elements.youtubeConnectionStatus.textContent, 'YouTube API quota exceeded.');
 });
 
+test('renders Railway gRPC streaming statistics', () => {
+  const statistics = {
+    connectionMethod: 'gRPC Streaming',
+    totalRequests: 12,
+    estimatedDailyQuotaUsage: 37,
+    dailyQuotaLimit: 10_000,
+    remainingEstimatedQuota: 9963,
+    reconnections: 2,
+    messagesReceived: 45,
+    connectionUptimeSeconds: 3661
+  };
+  const elements = Object.fromEntries([
+    'youtubeConnectionStatus', 'youtubeBackendAuthStatus', 'youtubeBackendAdminLink',
+    'youtubeApiMethod', 'youtubeApiState', 'youtubeApiTotalRequests',
+    'youtubeApiQuotaUsed', 'youtubeApiQuotaRemaining', 'youtubeApiReconnections',
+    'youtubeApiMessages', 'youtubeApiUptime'
+  ].map((key) => [key, new FakeElement()]));
+  const controller = {
+    elements,
+    youtubeChat: { isRemote: true },
+    renderYouTubeApiStatistics: TournamentController.prototype.renderYouTubeApiStatistics,
+    renderChatMode() {}
+  };
+
+  TournamentController.prototype.setChatStatus.call(
+    controller,
+    'connected',
+    'Connected',
+    'authorized',
+    statistics
+  );
+
+  assert.equal(elements.youtubeApiMethod.textContent, 'gRPC Streaming');
+  assert.equal(elements.youtubeApiState.textContent, 'Connected');
+  assert.equal(elements.youtubeApiTotalRequests.textContent, '12');
+  assert.equal(elements.youtubeApiQuotaUsed.textContent.replace(/\s/g, ''), '37/10000units');
+  assert.equal(elements.youtubeApiQuotaRemaining.textContent.replace(/[^0-9]/g, ''), '9963');
+  assert.equal(elements.youtubeApiReconnections.textContent, '2');
+  assert.equal(elements.youtubeApiMessages.textContent, '45');
+  assert.equal(elements.youtubeApiUptime.textContent, '1h 1m 1s');
+});
+
 test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
     'tournament-number', 'tournament-chat-mode',
@@ -94,7 +136,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
     'simulated-vote-button', 'simulated-speed-boost-button',
     'youtube-backend-mode', 'youtube-backend-admin-link', 'youtube-setup-note',
-    'youtube-backend-auth-status'
+    'youtube-backend-auth-status', 'youtube-api-method', 'youtube-api-state',
+    'youtube-api-total-requests', 'youtube-api-quota-used',
+    'youtube-api-quota-remaining', 'youtube-api-reconnections',
+    'youtube-api-messages', 'youtube-api-uptime'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
 import { deleteTokenData, loadTokenData, saveTokenData } from './tokenStore.js';
 import { parseVideoId, YouTubeChatService } from './youtubeChatService.js';
+import { YouTubeApiStats } from './youtubeApiStats.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
@@ -16,9 +17,14 @@ const clientSecret = requireEnv('GOOGLE_CLIENT_SECRET');
 const adminSecret = requireEnv('ADMIN_SECRET');
 const encryptionKey = requireEnv('TOKEN_ENCRYPTION_KEY');
 const tokenStorePath = resolve(process.env.TOKEN_STORE_PATH || join(directory, 'data', 'youtube-token.enc'));
+const apiStats = new YouTubeApiStats({
+  filePath: join(dirname(tokenStorePath), 'youtube-api-stats.json')
+});
+await apiStats.load();
 const oauthRedirectUri = `${publicBaseUrl}/oauth/callback`;
 const validOrigins = new Set([allowedOrigin, publicBaseUrl]);
 const pendingAuthorizations = new Map();
+let streamOperation = Promise.resolve();
 const adminPage = await readFile(join(directory, 'admin.html'), 'utf8');
 const oauthClient = new OAuth2Client({ clientId, clientSecret, redirectUri: oauthRedirectUri });
 
@@ -27,6 +33,12 @@ if (adminSecret.length < 32) {
 }
 
 const chat = new YouTubeChatService({
+  stats: apiStats,
+  onBroadcastEnded: (videoId) => {
+    void runStreamOperation(() => clearActiveVideoId(videoId)).catch((error) => {
+      console.error('Could not clear the ended YouTube video from persistent storage.', error);
+    });
+  },
   accessTokenProvider: async (refreshToken, forceRefresh) => {
     if (oauthClient.credentials.refresh_token !== refreshToken) {
       oauthClient.setCredentials({ refresh_token: refreshToken });
@@ -52,6 +64,9 @@ let tokenData = await loadTokenData(tokenStorePath, encryptionKey);
 if (tokenData) {
   oauthClient.setCredentials({ refresh_token: tokenData.refreshToken });
   chat.setAuthorization(tokenData.refreshToken);
+  if (tokenData.videoId) {
+    await chat.start({ refreshToken: tokenData.refreshToken, videoId: tokenData.videoId });
+  }
 }
 
 function requireEnv(name) {
@@ -134,6 +149,19 @@ function cleanupPendingAuthorizations() {
   }
 }
 
+function runStreamOperation(operation) {
+  const result = streamOperation.then(operation);
+  streamOperation = result.catch(() => {});
+  return result;
+}
+
+async function clearActiveVideoId(expectedVideoId) {
+  if (!tokenData?.videoId || (expectedVideoId && tokenData.videoId !== expectedVideoId)) return;
+  const updatedTokenData = { refreshToken: tokenData.refreshToken };
+  await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
+  tokenData = updatedTokenData;
+}
+
 function getAuthorizationUrl() {
   cleanupPendingAuthorizations();
   const state = randomBytes(32).toString('base64url');
@@ -169,10 +197,12 @@ async function handleOAuthCallback(url, response) {
       throw new Error('Google did not issue a refresh token. Revoke the app in your Google account and authorize again.');
     }
     oauthClient.setCredentials(tokens);
-    const authorizedData = { refreshToken };
-    await saveTokenData(tokenStorePath, encryptionKey, authorizedData);
-    tokenData = authorizedData;
-    chat.setAuthorization(refreshToken);
+    await runStreamOperation(async () => {
+      const authorizedData = { refreshToken };
+      await saveTokenData(tokenStorePath, encryptionKey, authorizedData);
+      tokenData = authorizedData;
+      chat.setAuthorization(refreshToken);
+    });
     redirect(response, `${publicBaseUrl}/admin?connected=1`);
   } catch (error) {
     redirect(response, `${publicBaseUrl}/admin?error=${encodeURIComponent(error.message)}`);
@@ -209,11 +239,7 @@ async function handleRequest(request, response) {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/status') {
-    sendJson(response, 200, {
-      ...chat.status,
-      authorizationState: chat.authorizationState,
-      cursor: chat.cursor()
-    });
+    sendJson(response, 200, chat.statusPayload());
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/messages') {
@@ -244,7 +270,29 @@ async function handleRequest(request, response) {
       sendJson(response, 400, { error: 'Enter a valid YouTube Live URL or 11-character video ID.' });
       return;
     }
-    await chat.start({ refreshToken: tokenData.refreshToken, videoId });
+    await runStreamOperation(async () => {
+      if (!tokenData) {
+        const error = new Error('Authorize the Google account from Chrome first.');
+        error.status = 409;
+        throw error;
+      }
+      const updatedTokenData = { refreshToken: tokenData.refreshToken, videoId };
+      await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
+      tokenData = updatedTokenData;
+      await chat.start({ refreshToken: tokenData.refreshToken, videoId });
+    });
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/stream/stop') {
+    if (!hasAdminAccess(request)) {
+      sendJson(response, 401, { error: 'Invalid connection manager key.' });
+      return;
+    }
+    await runStreamOperation(async () => {
+      chat.stopLiveChat();
+      await clearActiveVideoId();
+    });
     sendJson(response, 200, { ok: true });
     return;
   }
@@ -253,20 +301,27 @@ async function handleRequest(request, response) {
       sendJson(response, 401, { error: 'Invalid connection manager key.' });
       return;
     }
-    const refreshToken = tokenData?.refreshToken;
-    chat.stop();
-    await deleteTokenData(tokenStorePath);
-    tokenData = null;
-    oauthClient.setCredentials({});
-    if (refreshToken) {
-      try {
-        await oauthClient.revokeToken(refreshToken);
-      } catch {
-        sendJson(response, 502, {
-          error: 'Local connection stopped, but Google token revocation could not be confirmed. Revoke access in your Google Account.'
-        });
-        return;
+    let refreshToken;
+    let revocationFailed = false;
+    await runStreamOperation(async () => {
+      refreshToken = tokenData?.refreshToken;
+      chat.stop();
+      await deleteTokenData(tokenStorePath);
+      tokenData = null;
+      oauthClient.setCredentials({});
+      if (refreshToken) {
+        try {
+          await oauthClient.revokeToken(refreshToken);
+        } catch {
+          revocationFailed = true;
+        }
       }
+    });
+    if (revocationFailed) {
+      sendJson(response, 502, {
+        error: 'Local connection stopped, but Google token revocation could not be confirmed. Revoke access in your Google Account.'
+      });
+      return;
     }
     sendJson(response, 200, { ok: true });
     return;

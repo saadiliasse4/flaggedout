@@ -275,6 +275,19 @@
                   <div class="youtube-backend-mode" id="youtube-backend-mode" hidden>
                     <p id="youtube-backend-auth-status" class="youtube-backend-auth-status" data-state="checking" role="status" aria-live="polite">Checking Google authorization…</p>
                     <a class="secondary-button" id="youtube-backend-admin-link" href="#" target="_blank" rel="noopener noreferrer">CONNECT GOOGLE</a>
+                    <details class="youtube-api-statistics" id="youtube-api-statistics">
+                      <summary>YOUTUBE API STATISTICS</summary>
+                      <dl>
+                        <div><dt>Connection method</dt><dd id="youtube-api-method">gRPC Streaming</dd></div>
+                        <div><dt>Connection status</dt><dd id="youtube-api-state">Checking</dd></div>
+                        <div><dt>Total API requests</dt><dd id="youtube-api-total-requests">0</dd></div>
+                        <div><dt>Estimated daily quota usage</dt><dd id="youtube-api-quota-used">0 / 10,000 units</dd></div>
+                        <div><dt>Remaining estimated quota</dt><dd id="youtube-api-quota-remaining">10,000 units</dd></div>
+                        <div><dt>Reconnections</dt><dd id="youtube-api-reconnections">0</dd></div>
+                        <div><dt>Messages received</dt><dd id="youtube-api-messages">0</dd></div>
+                        <div><dt>Connection uptime</dt><dd id="youtube-api-uptime">0s</dd></div>
+                      </dl>
+                    </details>
                   </div>
                 </div>
                 <label class="setting simulated-vote-setting" data-settings-mode="game2"><span>TEST COUNTRY</span><select id="simulated-country-input"></select></label>
