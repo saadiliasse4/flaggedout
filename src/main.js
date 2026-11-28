@@ -937,7 +937,7 @@ function prepareDynamicAudioElement(audio, category) {
 
 function scheduleSoldierAnnouncement() {
   const settings = ui.getSettings();
-  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0
+  if (state !== 'PLAYING' || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0
     || soldierAnnouncementPlaying || soldierAnnouncementTimer !== null) return;
   const delay = isRandomingEnabled()
     ? chooseNonRepeatingValue('soldier-announcement-delay', Array.from({ length: 21 }, (_, index) => 20000 + index * 1000))
@@ -948,7 +948,7 @@ function scheduleSoldierAnnouncement() {
 function playSoldierAnnouncementWhenAvailable() {
   soldierAnnouncementTimer = null;
   const settings = ui.getSettings();
-  if (state !== 'PLAYING' || document.hidden || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0) return;
+  if (state !== 'PLAYING' || !soundEnabled || !settings.voiceAnnouncements || settings.announcementVolume <= 0) return;
   const otherAudioPlaying = winnerAudio.isPlaying()
     || activeToneCount > 0
     || isGunshotPlaying();
@@ -2439,7 +2439,6 @@ async function init() {
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && state === 'PLAYING') {
-        stopSoldierAnnouncement();
         ui.stopLastWinnerAlerts();
         stopLivePerformanceBenchmark('page was backgrounded; run again while visible.');
         if (benchmarkRun) {
@@ -2450,13 +2449,7 @@ async function init() {
         benchmarkFrozen = false;
         lastFrame = performance.now();
         renderAccumulator = 0;
-        state = 'PAUSED';
-        ui.setState(state);
-        if (performanceStatsEnabled) ui.updatePerformanceSampleStatus('STALE / PAUSED');
-        updateBackgroundMusic();
-      } else if (!document.hidden && state === 'PAUSED') {
-        state = 'PLAYING';
-        ui.setState(state);
+      } else if (!document.hidden && state === 'PLAYING') {
         ui.startLastWinnerAlerts();
         scheduleSoldierAnnouncement();
         lastFrame = performance.now();
