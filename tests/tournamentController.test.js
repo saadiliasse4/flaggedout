@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getCountries } from '../src/flags.js';
+import { getCountries, getFlagUrl } from '../src/flags.js';
 import { TournamentController } from '../src/tournamentController.js';
 
 class FakeElement {
@@ -14,13 +14,25 @@ class FakeElement {
     this.children = [];
     this.attributes = new Map();
     this.classNames = new Set();
+    this.listeners = new Map();
     this.classList = {
       add: (name) => this.classNames.add(name),
       remove: (name) => this.classNames.delete(name)
     };
   }
 
-  addEventListener() {}
+  addEventListener(type, listener, options = {}) {
+    const listeners = this.listeners.get(type) || [];
+    listeners.push({ listener, once: Boolean(options.once) });
+    this.listeners.set(type, listeners);
+  }
+  dispatchEvent(event) {
+    const listeners = this.listeners.get(event.type) || [];
+    for (const entry of [...listeners]) {
+      entry.listener.call(this, event);
+      if (entry.once) listeners.splice(listeners.indexOf(entry), 1);
+    }
+  }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this.attributes.set(name, value); }
@@ -36,19 +48,27 @@ function installGlobal(name, value) {
   };
 }
 
-test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', (t) => {
+test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
-    'tournament-number', 'tournament-chat-mode', 'round-number', 'round-state',
-    'next-round-state', 'vote-total', 'recent-voters', 'vote-leaders',
+    'tournament-number', 'tournament-chat-mode',
+    'speed-boost-announcement', 'vote-total', 'recent-voters', 'vote-leaders',
     'tournament-countdown-label', 'tournament-countdown', 'tournament-progress',
     'last-round-winner-flag', 'last-round-winner-name', 'round-leaderboard',
-    'previous-champion-flag', 'previous-champion-name', 'champion-announcement',
-    'champion-announcement-flag', 'champion-announcement-name',
+    'previous-champion-panel', 'previous-champion-label', 'previous-champion-flag',
+    'previous-champion-name', 'top-voted-count', 'champion-announcement',
+    'champion-announcement-label', 'champion-announcement-flag', 'champion-announcement-name',
+    'champion-voter-count', 'champion-voters', 'champion-voter-more',
+    'last-ten-voter-list', 'last-ten-voter-total', 'last-ten-voter-more',
+    'last-ten-voter-empty', 'champion-restart-label',
+    'speed-king-announcement', 'speed-king-avatar', 'speed-king-username',
+    'speed-king-count', 'speed-king-power', 'speed-king-boosted',
+    'speed-king-country-flag', 'speed-king-country',
     'tournament-duration-input', 'grand-final-count-input',
+    'arena-speed-input', 'arena-speed-value',
     'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
     'youtube-disconnect-button', 'youtube-connection-status',
     'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
-    'simulated-vote-button'
+    'simulated-vote-button', 'simulated-speed-boost-button'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();
@@ -67,47 +87,350 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   });
 
   const battles = [];
+  const announcementStages = [];
+  const speedBoosts = [];
+  const arenaSpeedUpdates = [];
+  let announcementVoteSounds = 0;
+  let voterRevealSounds = 0;
   const controller = new TournamentController({
     countries: getCountries(),
-    startBattle: (participants) => battles.push(participants)
+    startBattle: (participants) => battles.push(participants),
+    onAnnouncementStage: (stage, country) => {
+      announcementStages.push({ stage, countryCode: country.code });
+    },
+    onVote: () => { announcementVoteSounds += 1; },
+    onVoterReveal: () => { voterRevealSounds += 1; },
+    onSpeedBoost: (country, details) => {
+      speedBoosts.push({ country, details });
+      return true;
+    },
+    onArenaSpeedChange: (speed) => arenaSpeedUpdates.push(speed)
   });
+  assert.equal(arenaSpeedUpdates[0], 0.45);
+  assert.equal(elements.get('arena-speed-value').textContent, '0.45x');
+  elements.get('arena-speed-input').value = '0.7';
+  elements.get('arena-speed-input').dispatchEvent({ type: 'input' });
+  assert.equal(controller.arenaSpeed, 0.7);
+  assert.equal(arenaSpeedUpdates.at(-1), 0.7);
+  assert.equal(elements.get('arena-speed-value').textContent, '0.70x');
+  assert.equal(JSON.parse(storage.get('flaggedout.tournament.settings.v1')).arenaSpeed, 0.7);
+  elements.get('arena-speed-input').value = '2';
+  elements.get('arena-speed-input').dispatchEvent({ type: 'input' });
+  assert.equal(controller.arenaSpeed, 0.9);
+  elements.get('arena-speed-input').value = '0.7';
+  elements.get('arena-speed-input').dispatchEvent({ type: 'input' });
   controller.start();
 
   assert.equal(battles[0].length, 5);
   controller.setEnabled(false);
   assert.equal(controller.receiveMessage({ id: 'inactive-vote', text: 'Morocco', username: 'Inactive' }), false);
+  assert.equal(controller.receiveMessage({ id: 'inactive-speed', text: 'speed', username: 'Inactive' }), false);
   assert.equal(controller.voteTotal, 0);
   controller.tick(performance.now() + 60_000);
   assert.equal(controller.phase, 'regular');
   controller.setEnabled(true);
+  assert.equal(controller.receiveMessage({
+    id: 'speed-before-vote', text: 'speed', username: 'Unvoted Viewer'
+  }), false);
+  assert.equal(speedBoosts.length, 0);
   assert.equal(controller.receiveMessage({ id: 'vote-1', text: 'Morocco', username: 'First' }), true);
+  assert.equal(announcementVoteSounds, 0);
+  assert.equal(elements.get('vote-total').textContent, '1 VOTE');
   assert.equal(controller.receiveMessage({ id: 'vote-1', text: 'Morocco', username: 'First' }), false);
-  assert.equal(controller.receiveMessage({ id: 'vote-2', text: 'MA', username: 'Second' }), true);
+  const avatarUrl = 'https://yt3.googleusercontent.com/viewer-avatar';
+  assert.equal(controller.receiveMessage({
+    id: 'vote-2', text: 'MA', username: 'Second', avatarUrl
+  }), true);
+  assert.equal(controller.recentVotes[0].avatarUrl, avatarUrl);
+  assert.equal(elements.get('vote-total').textContent, '2 VOTES');
+  const recentRow = elements.get('recent-voters').children[0].children[0];
+  assert.equal(recentRow.children[0].children[0].src, avatarUrl);
+  assert.equal(controller.receiveMessage({
+    id: 'vote-3', text: 'Japan', username: 'First'
+  }), true);
+  assert.equal(controller.receiveMessage({
+    id: 'speed-1', text: '  SPEED  ', username: 'First', avatarUrl
+  }), true);
+  assert.equal(speedBoosts.length, 1);
+  assert.equal(speedBoosts[0].country.code, 'JP');
+  assert.equal(speedBoosts[0].details.boostPercent, 10);
+  assert.equal(controller.speedBoostActivity.at(-1).avatarUrl, avatarUrl);
+  assert.equal(controller.receiveMessage({
+    id: 'speed-2', text: 'speed', username: 'First'
+  }), false);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    '@First  +10% SPEED · JAPAN'
+  );
+  assert.equal(controller.receiveMessage({
+    id: 'speed-second-user', text: 'speed', username: 'Second', avatarUrl
+  }), true);
+  assert.equal(speedBoosts[1].country.code, 'MA');
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    '@Second  +10% SPEED · MOROCCO'
+  );
+  controller.votedCountryByVoter.set(
+    'name:third',
+    getCountries().find((country) => country.code === 'JP')
+  );
+  assert.equal(controller.receiveMessage({
+    id: 'speed-third-user', text: 'speed', username: 'Third'
+  }), true);
+  assert.equal(speedBoosts[2].country.code, 'JP');
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    '@Third  +10% SPEED · JAPAN'
+  );
+  controller.tick(performance.now() + 2000);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    '@Third  +10% SPEED · JAPAN'
+  );
 
   const firstWinner = controller.activeParticipants.find((country) => country.code !== 'MA');
   assert.ok(firstWinner);
   assert.equal(controller.handleWinner(firstWinner), true);
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'flag');
+  assert.equal(announcementStages.at(-1).stage, 'flag');
+  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 3000);
+  const voteSoundsBeforeFlagStage = announcementVoteSounds;
+  assert.equal(controller.receiveMessage({
+    id: 'flag-stage-vote', text: 'MA', username: 'Flag Stage Voter'
+  }), true);
+  assert.equal(announcementVoteSounds, voteSoundsBeforeFlagStage + 1);
+  controller.tick(controller.announcementVotersAt);
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'voters');
+  assert.equal(announcementStages.at(-1).stage, 'voters');
+  const announcementVote = {
+    id: 'voter-stage-vote-1', text: 'MA', username: 'Voter Stage 1'
+  };
+  const voteSoundsBeforeAnnouncement = announcementVoteSounds;
+  assert.equal(controller.receiveMessage(announcementVote), true);
+  assert.equal(announcementVoteSounds, voteSoundsBeforeAnnouncement + 1);
+  assert.equal(controller.receiveMessage(announcementVote), false);
+  assert.equal(announcementVoteSounds, voteSoundsBeforeAnnouncement + 1);
+  assert.equal(controller.receiveMessage({
+    id: 'voter-stage-vote-2', text: 'MA', username: 'Voter Stage 2'
+  }), true);
+  assert.equal(announcementVoteSounds, voteSoundsBeforeAnnouncement + 2);
   controller.tick(controller.nextActionAt + 1);
   assert.equal(controller.activeParticipants[0].code, 'MA');
   assert.equal(controller.voteTotal, 0);
+  assert.equal(controller.receiveMessage({
+    id: 'after-announcement-vote', text: 'MA', username: 'After Announcement'
+  }), true);
+  assert.equal(announcementVoteSounds, voteSoundsBeforeAnnouncement + 2);
 
   controller.tournamentEndsAt = performance.now() - 1;
   controller.tick();
   assert.equal(controller.phase, 'waiting-final');
   assert.equal(controller.handleWinner(controller.activeParticipants[0]), true);
   assert.equal(controller.phase, 'final-intermission');
+  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 3000);
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'flag');
+  controller.tick(controller.announcementVotersAt);
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'voters');
   assert.ok(controller.finalists.some((country) => country.code === 'MA'));
   assert.ok(controller.finalists.some((country) => country.code === firstWinner.code));
 
   controller.tick(controller.nextActionAt + 1);
   const champion = controller.activeParticipants[0];
+  assert.equal(controller.phase, 'grand-final');
+  assert.equal(controller.receiveMessage({
+    id: 'grand-final-vote',
+    text: champion.name,
+    username: 'Final Voter',
+    voterId: 'final-channel'
+  }), true);
+  const finalVote = controller.voterActivity.at(-1);
+  controller.voterActivity = [
+    { ...finalVote, voterKey: 'id:expired', username: 'Expired Viewer', at: Date.now() - 600_001 },
+    {
+      ...finalVote,
+      country: getCountries().find((country) => country.code === 'JP'),
+      at: finalVote.at - 1_000
+    },
+    ...Array.from({ length: 6 }, (_, index) => ({
+      ...finalVote,
+      voterKey: `id:recent-${index}`,
+      username: `Recent Voter ${index + 1}`,
+      at: finalVote.at - 5_000 + index
+    })),
+    finalVote
+  ];
+  controller.voterActivityStart = 0;
+  controller.speedBoostActivity = [
+    { voterKey: 'id:final-channel', username: 'Final Voter', avatarUrl, country: champion, boostPercent: 10, at: finalVote.at - 1 },
+    { voterKey: 'id:final-channel', username: 'Final Voter', avatarUrl, country: champion, boostPercent: 10, at: finalVote.at },
+    { voterKey: 'id:recent-0', username: 'Recent Voter 1', country: champion, boostPercent: 10, at: finalVote.at },
+    { voterKey: 'id:expired-speed', username: 'Expired Speedster', country: champion, boostPercent: 100, at: Date.now() - 600_001 }
+  ];
   assert.equal(controller.handleWinner(champion), true);
   assert.equal(controller.phase, 'champion');
+  assert.equal(elements.get('champion-announcement-label').textContent, 'TOURNAMENT CHAMPION');
+  assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 1 PERSON');
+  assert.equal(elements.get('last-ten-voter-total').textContent, '7 VOTERS · 8 VOTES');
+  const lastTenRows = elements.get('last-ten-voter-list').children[0].children;
+  assert.equal(lastTenRows.length, 7);
+  assert.match(lastTenRows[0].attributes.get('aria-label'), /@Final Voter, 2 votes/);
+  assert.match(lastTenRows[0].attributes.get('aria-label'), new RegExp(champion.name));
+  assert.equal(lastTenRows[0].children[2].children[1].textContent, '2 VOTES  ·  +20% SPEED');
   assert.equal(controller.handleWinner(champion), false);
 
+  const revealSoundsBeforeFinal = voterRevealSounds;
+  controller.tick(controller.announcementVotersAt);
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'top-voters');
+  assert.equal(announcementStages.at(-1).stage, 'top-voters');
+  assert.equal(elements.get('champion-restart-label').textContent, 'REVEALING TOP VOTERS');
+  assert.ok(Math.abs(controller.nextActionAt - controller.announcementHoldAt - 3000) < 1e-6);
+  assert.ok(Math.abs(controller.announcementHoldAt - controller.announcementVotersAt - 3900) < 1e-6);
+  for (const row of lastTenRows) {
+    row.dispatchEvent({ type: 'animationstart', animationName: 'top-voter-surprise' });
+  }
+  assert.equal(voterRevealSounds, revealSoundsBeforeFinal + 7);
+  controller.tick(controller.announcementHoldAt - 1);
+  assert.equal(elements.get('champion-restart-label').textContent, 'REVEALING TOP VOTERS');
+  controller.tick(controller.announcementHoldAt);
+  assert.equal(elements.get('champion-restart-label').textContent, 'NEXT TOURNAMENT IN 3 SECONDS');
+  assert.equal(elements.get('champion-announcement').dataset.stage, 'speed-king');
+  assert.equal(elements.get('speed-king-username').textContent, '@Final Voter');
+  assert.equal(elements.get('speed-king-count').textContent, '2 SPEEDS');
+  assert.equal(elements.get('speed-king-power').textContent, 'GIVEN: +20% BOOST POWER');
+  assert.equal(elements.get('speed-king-country').textContent, champion.name);
+  assert.equal(elements.get('speed-king-avatar').children[0].src, avatarUrl);
+  assert.equal(elements.get('speed-king-country-flag').src, getFlagUrl(champion.code));
+  controller.renderSpeedKingAnnouncement(null);
+  assert.equal(elements.get('speed-king-username').textContent, 'NO SPEED BOOSTS YET');
+  assert.equal(elements.get('speed-king-boosted').hidden, true);
   controller.tick(controller.nextActionAt + 1);
+  assert.equal(announcementStages.at(-1).stage, 'speed-king-dismiss');
   assert.equal(controller.phase, 'regular');
   assert.equal(controller.roundWins.get('MA'), 0);
   assert.equal(controller.champion.code, champion.code);
   assert.equal(battles.at(-1).length, 5);
+
+  assert.equal(controller.receiveMessage({ id: 'spotlight-ma', text: 'Morocco', username: 'Voter1' }), true);
+  assert.equal(elements.get('previous-champion-panel').dataset.state, 'spotlight');
+  assert.equal(elements.get('previous-champion-name').textContent, 'Morocco');
+  assert.equal(controller.receiveMessage({ id: 'spotlight-jp-1', text: 'Japan', username: 'Voter2' }), true);
+  assert.equal(elements.get('previous-champion-name').textContent, 'Japan');
+  assert.equal(elements.get('top-voted-count').textContent, '1 VOTE');
+  assert.equal(controller.receiveMessage({ id: 'spotlight-jp-2', text: 'Japan', username: 'Voter3' }), true);
+  assert.equal(elements.get('top-voted-count').textContent, '2 VOTES');
+
+  const spotlightEndsAt = controller.voteSpotlightUntil;
+  controller.tick(spotlightEndsAt - 1);
+  assert.equal(elements.get('previous-champion-panel').dataset.state, 'spotlight');
+  controller.tick(spotlightEndsAt);
+  assert.equal(elements.get('previous-champion-panel').dataset.state, 'champion');
+  assert.equal(elements.get('previous-champion-name').textContent, champion.name);
+  assert.equal(elements.get('top-voted-count').hidden, true);
+
+  const simulatedVoting = elements.get('simulated-voting-input');
+  simulatedVoting.checked = true;
+  const feedStart = performance.now();
+  const speedBoostsBeforeTestFeed = speedBoosts.length;
+  controller.tick(feedStart);
+  assert.equal(controller.simulatedFeedVoteCount, 1);
+  assert.equal(speedBoosts.length, speedBoostsBeforeTestFeed + 1);
+  assert.equal(controller.roundSpeedBoosts[0].username, 'AtlasFan');
+  assert.equal(
+    controller.roundSpeedBoosts[0].country.code,
+    controller.activeParticipants[0].code
+  );
+  assert.equal(controller.recentVotes[0].username, 'AtlasFan');
+  controller.tick(feedStart + 1999);
+  assert.equal(controller.simulatedFeedVoteCount, 1);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    `@AtlasFan  +10% SPEED · ${controller.activeParticipants[0].name.toUpperCase()}`
+  );
+  for (let voteIndex = 1; voteIndex <= 21; voteIndex += 1) {
+    controller.tick(feedStart + voteIndex * 2000);
+  }
+  assert.ok(controller.simulatedFeedVoteCount > 20);
+  assert.equal(controller.simulatedFeedRunning, true);
+  const votesBeforeStoppingFeed = controller.voteTotal;
+  simulatedVoting.checked = false;
+  controller.tick(feedStart + 44_000);
+  assert.equal(controller.simulatedFeedRunning, false);
+  assert.equal(controller.voteTotal, votesBeforeStoppingFeed);
+
+  simulatedVoting.checked = true;
+  const speedBoostsBeforeManualTest = speedBoosts.length;
+  assert.equal(controller.simulateSpeedBoost(), true);
+  assert.equal(speedBoosts.length, speedBoostsBeforeManualTest + 1);
+  assert.equal(controller.roundSpeedBoosts.at(-1).username, 'TestViewer');
+  assert.match(elements.get('speed-boost-announcement').textContent, /^@TestViewer  \+10% SPEED · /);
+  simulatedVoting.checked = false;
+
+  assert.equal(controller.phase, 'regular');
+  controller.clearVotes();
+  const announcedWinner = controller.activeParticipants[0];
+  const expectedVoters = [9, 8, 7, 6, 5];
+  for (const [voterIndex, voteCount] of expectedVoters.entries()) {
+    for (let voteIndex = 0; voteIndex < voteCount; voteIndex += 1) {
+      controller.receiveMessage({
+        id: `winner-vote-${voterIndex}-${voteIndex}`,
+        text: announcedWinner.name,
+        username: `Voter ${voterIndex + 1}`,
+        voterId: `channel-${voterIndex + 1}`,
+        avatarUrl: voterIndex === 0 ? avatarUrl : ''
+      });
+    }
+  }
+  assert.equal(controller.handleWinner(announcedWinner), true);
+  assert.equal(elements.get('champion-announcement-label').textContent, 'COUNTRY WINS!');
+  assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 5 PEOPLE');
+  const winnerVoters = elements.get('champion-voters').children[0].children;
+  assert.equal(winnerVoters.length, 4);
+  controller.tick(controller.announcementVotersAt);
+  const revealSoundsBeforeWinnerVoters = voterRevealSounds;
+  for (const voter of winnerVoters) {
+    voter.dispatchEvent({ type: 'animationstart', animationName: 'winner-voter-surprise' });
+  }
+  assert.equal(voterRevealSounds, revealSoundsBeforeWinnerVoters + 4);
+  assert.equal(winnerVoters[0].children[0].children[0].src, avatarUrl);
+  assert.equal(winnerVoters[0].children[1].children[0].textContent, '@Voter 1');
+  assert.equal(winnerVoters[0].children[1].children[1].textContent, '9 COMMENTS');
+  assert.equal(elements.get('champion-voter-more').textContent, '+ 1 MORE VOTER');
+
+  controller.clearVotes();
+  simulatedVoting.checked = true;
+  controller.showWinnerAnnouncement(announcedWinner);
+  assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 4 PEOPLE');
+  const testWinnerVoters = elements.get('champion-voters').children[0].children;
+  assert.equal(testWinnerVoters.length, 4);
+  assert.deepEqual(
+    testWinnerVoters.map((row) => row.children[1].children[0].textContent),
+    ['@Test Viewer 1', '@Test Viewer 2', '@Test Viewer 3', '@Test Viewer 4']
+  );
+  assert.ok(testWinnerVoters.every((row) => row.children[1].children[1].textContent === '1 COMMENT'));
+
+  const introParticipants = [...controller.activeParticipants];
+  assert.equal(controller.receiveMessage({
+    id: 'intro-vote', text: introParticipants[0].name, username: 'Intro Voter'
+  }), true);
+  let finishIntro;
+  const introPromise = new Promise((resolve) => { finishIntro = resolve; });
+  controller.startArenaBattle = () => introPromise;
+  controller.startBattle(introParticipants, 'regular');
+  assert.equal(controller.phase, 'intro');
+  assert.equal(controller.voteTotal, 1);
+  const selectionCards = elements.get('vote-leaders').children[0].children;
+  assert.deepEqual(
+    selectionCards.map((card) => card.dataset.countryCode),
+    introParticipants.map((country) => country.code)
+  );
+  assert.equal(controller.receiveMessage({
+    id: 'blocked-intro-vote', text: introParticipants[0].name, username: 'Blocked Intro Voter'
+  }), false);
+  finishIntro();
+  await introPromise;
+  assert.equal(controller.phase, 'regular');
+  assert.equal(controller.voteTotal, 0);
+  assert.equal(controller.speedBoostedVoters.size, 0);
+  assert.equal(controller.votedCountryByVoter.size, 0);
+  assert.equal(elements.get('speed-boost-announcement').textContent, 'SPEED MONITORING');
 });

@@ -12,6 +12,7 @@ const COUNTRY_COLOR_PALETTE = Array.from(
   { length: 360 },
   (_, hue) => `hsl(${hue} 88% 62%)`
 );
+const BALL_BASE_SPEED = 150;
 
 const flagImages = new Map();
 
@@ -173,6 +174,19 @@ function drawFlagBall(context, ball, radius) {
   context.stroke();
 }
 
+function restoreBallSpeed(ball, fallbackAngle = 0) {
+  const speed = Math.hypot(ball.vx, ball.vy);
+  const targetSpeed = ball.baseSpeed * (1 + ball.speedBoostPercent / 100);
+  if (speed <= 0) {
+    ball.vx = Math.cos(fallbackAngle) * targetSpeed;
+    ball.vy = Math.sin(fallbackAngle) * targetSpeed;
+    return;
+  }
+  const scale = targetSpeed / speed;
+  ball.vx *= scale;
+  ball.vy *= scale;
+}
+
 const MELODY = [
   72, 76, 79, 76, 74, 76, 72, 67, 69, 72, 76, 81, 79, 76, 72, 69,
   71, 74, 77, 79, 77, 74, 71, 67, 72, 76, 79, 84, 83, 79, 76, 74,
@@ -186,6 +200,7 @@ export class StringArena {
     speed = 0.45,
     initialStrings = 90,
     onCut = () => {},
+    onCollision = () => {},
     onEliminate = () => {},
     onWinner = () => {}
   } = {}) {
@@ -199,11 +214,14 @@ export class StringArena {
       speed,
       initialStrings,
       onCut,
+      onCollision,
       onEliminate,
       onWinner,
       C: 300,
       R: 280,
       BR: 28,
+      introActive: false,
+      introVisibleCodes: new Set(),
       samples: new Map(),
       voices: [],
       audio: false
@@ -241,6 +259,8 @@ export class StringArena {
     this.elapsed = 0;
     this.winner = null;
     this.fx = [];
+    this.introActive = false;
+    this.introVisibleCodes.clear();
 
     const rotation = this.rand(0, Math.PI * 2);
     const colorOffset = this.rand(0, COUNTRY_COLOR_PALETTE.length);
@@ -255,8 +275,11 @@ export class StringArena {
         style: index % 5,
         x: 300 + 85 * Math.cos(angle),
         y: 300 + 85 * Math.sin(angle),
-        vx: 150 * Math.cos(direction),
-        vy: 150 * Math.sin(direction),
+        baseSpeed: BALL_BASE_SPEED,
+        speedBoostPercent: 0,
+        speedBoostActive: false,
+        vx: BALL_BASE_SPEED * Math.cos(direction),
+        vy: BALL_BASE_SPEED * Math.sin(direction),
         s: [],
         dead: false,
         target: null,
@@ -274,6 +297,35 @@ export class StringArena {
     });
   }
 
+  prepareIntro(countries) {
+    this.countries = countries;
+    this.reset();
+    this.introActive = true;
+  }
+
+  revealIntroBall(code) {
+    if (this.introActive) this.introVisibleCodes.add(String(code).toUpperCase());
+  }
+
+  finishIntro() {
+    this.introActive = false;
+    this.introVisibleCodes.clear();
+  }
+
+  applySpeedBoost(countryCode, boostPercent = 10) {
+    if (this.winner || !Number.isFinite(boostPercent) || boostPercent <= 0) return false;
+    const code = String(countryCode || '').toUpperCase();
+    const ball = this.balls.find((candidate) => candidate.code === code && !candidate.dead);
+    if (!ball) return false;
+
+    if (Math.hypot(ball.vx, ball.vy) <= 0) return false;
+    ball.speedBoostPercent += boostPercent;
+    restoreBallSpeed(ball);
+    ball.speedBoostActive = true;
+    this.fx.push({ x: ball.x, y: ball.y, t: 0, color: '#ff9c3d', style: 1 });
+    return true;
+  }
+
   async enableSound() {
     if (!this.ac) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -284,7 +336,7 @@ export class StringArena {
       this.master.threshold.value = -18;
       this.master.ratio.value = 5;
       const volume = context.createGain();
-      volume.gain.value = 0.75;
+      volume.gain.value = 0.82;
       this.master.connect(volume);
       volume.connect(context.destination);
       for (const note of new Set(MELODY)) this.piano(note);
@@ -339,7 +391,7 @@ export class StringArena {
       }
       const attack = 1 - Math.exp(-time * 900);
       const release = Math.min(1, (1.1 - time) / 0.12);
-      const hammer = (Math.random() * 2 - 1) * 0.018 * Math.exp(-time * 230);
+      const hammer = (Math.random() * 2 - 1) * 0.026 * Math.exp(-time * 230);
       data[index] = (value * 0.46 + hammer) * attack * release;
     }
 
@@ -361,7 +413,7 @@ export class StringArena {
     const oscillator = context.createBufferSource();
     const gain = context.createGain();
     oscillator.buffer = this.piano(note);
-    gain.gain.setValueAtTime(this.rand(0.12, 0.16), startAt);
+    gain.gain.setValueAtTime(this.rand(0.15, 0.19), startAt);
     gain.gain.exponentialRampToValueAtTime(0.035, startAt + 0.18);
     gain.gain.exponentialRampToValueAtTime(0.00001, startAt + 0.48);
     oscillator.connect(gain);
@@ -445,7 +497,7 @@ export class StringArena {
   }
 
   step(delta) {
-    if (this.winner) return;
+    if (this.winner || this.introActive) return;
     this.elapsed += delta;
     if (this.elapsed < 1.5) return;
 
@@ -496,11 +548,16 @@ export class StringArena {
           b.y += ny * overlap;
           const relativeVelocity = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
           if (relativeVelocity > 0) {
+            const aFallbackAngle = Math.atan2(a.vy, a.vx) + Math.PI;
+            const bFallbackAngle = Math.atan2(b.vy, b.vx) + Math.PI;
             a.vx -= relativeVelocity * nx;
             a.vy -= relativeVelocity * ny;
             b.vx += relativeVelocity * nx;
             b.vy += relativeVelocity * ny;
+            restoreBallSpeed(a, aFallbackAngle);
+            restoreBallSpeed(b, bFallbackAngle);
             this.collisions++;
+            this.onCollision();
           }
         }
       }
@@ -604,6 +661,67 @@ export class StringArena {
     context.restore();
   }
 
+  drawSpeedTrail(ball) {
+    const context = this.g;
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed <= 0) return;
+    const flicker = 0.86 + 0.14 * Math.sin(this.elapsed * 24 + ball.x * 0.1);
+    const length = (38 + Math.min(20, ball.speedBoostPercent * 0.55)) * flicker;
+    const halfWidth = this.BR * 0.42 * flicker;
+    const start = -this.BR * 0.62;
+    const tip = -this.BR - length;
+    const gradient = context.createLinearGradient(start, 0, tip, 0);
+    gradient.addColorStop(0, 'rgba(255, 255, 230, 1)');
+    gradient.addColorStop(0.24, 'rgba(255, 225, 107, .98)');
+    gradient.addColorStop(0.58, 'rgba(255, 116, 28, .94)');
+    gradient.addColorStop(1, 'rgba(255, 65, 20, 0)');
+
+    context.save();
+    context.translate(ball.x, ball.y);
+    context.rotate(Math.atan2(ball.vy, ball.vx));
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = 'lighter';
+    context.fillStyle = gradient;
+    context.shadowColor = '#ff7027';
+    context.shadowBlur = 22;
+    context.beginPath();
+    context.moveTo(start, -halfWidth * 0.42);
+    context.quadraticCurveTo(start - length * 0.38, -halfWidth * 1.35, tip, 0);
+    context.quadraticCurveTo(start - length * 0.38, halfWidth * 1.35, start, halfWidth * 0.42);
+    context.closePath();
+    context.fill();
+
+    const coreTip = tip * 0.55;
+    const core = context.createLinearGradient(start, 0, coreTip, 0);
+    core.addColorStop(0, 'rgba(255, 255, 245, 1)');
+    core.addColorStop(0.5, 'rgba(255, 232, 128, .95)');
+    core.addColorStop(1, 'rgba(255, 119, 24, 0)');
+    context.fillStyle = core;
+    context.beginPath();
+    context.moveTo(start, -halfWidth * 0.22);
+    context.quadraticCurveTo(start - length * 0.2, -halfWidth * 0.62, coreTip, 0);
+    context.quadraticCurveTo(start - length * 0.2, halfWidth * 0.62, start, halfWidth * 0.22);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = '#fff2a1';
+    for (let index = 0; index < 3; index += 1) {
+      const sparkX = tip * (0.42 + index * 0.14);
+      const sparkY = Math.sin(this.elapsed * 20 + index * 2.4 + ball.y) * halfWidth * 0.6;
+      context.beginPath();
+      context.arc(sparkX, sparkY, 1.1 + (index % 2) * 0.6, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    context.strokeStyle = 'rgba(255, 246, 191, .96)';
+    context.lineWidth = 2.2;
+    context.beginPath();
+    context.moveTo(start, 0);
+    context.lineTo(tip * 0.8, 0);
+    context.stroke();
+    context.restore();
+  }
+
   draw() {
     const context = this.g;
     const { width, height } = this.canvas;
@@ -619,6 +737,16 @@ export class StringArena {
     context.strokeStyle = '#9299a5';
     context.lineWidth = 3.5;
     context.stroke();
+
+    if (this.introActive) {
+      for (const ball of this.balls) {
+        if (!ball.dead && this.introVisibleCodes.has(ball.code)) {
+          drawFlagBall(context, ball, this.BR);
+        }
+      }
+      context.restore();
+      return;
+    }
 
     for (const ball of this.balls) {
       if (ball.dead) continue;
@@ -638,6 +766,9 @@ export class StringArena {
 
     context.globalAlpha = 1;
     for (const effect of this.fx) this.effect(effect);
+    for (const ball of this.balls) {
+      if (!ball.dead && ball.speedBoostActive) this.drawSpeedTrail(ball);
+    }
     for (const ball of this.balls) {
       if (ball.dead) continue;
       drawFlagBall(context, ball, this.BR);

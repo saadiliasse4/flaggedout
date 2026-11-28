@@ -78,3 +78,65 @@ test('ball collision sound switch works with Dynamic Audio disabled', async () =
     globalThis.fetch = originalFetch;
   }
 });
+
+test('shot sound follows the shot-volume setting with Dynamic Audio disabled', async () => {
+  const context = createAudioContextMock();
+  const output = {};
+  const legacyOutput = {};
+  const settings = {
+    dynamicAudio: false,
+    collisionSounds: false,
+    shotVolume: 0,
+    soundEnabled: true,
+    effectsVolume: 1
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    async arrayBuffer() { return new ArrayBuffer(8); }
+  });
+  const engine = createDynamicAudioEngine(context, output, () => settings, legacyOutput);
+  try {
+    assert.equal(engine.playSample('shot', '/shot.mp3'), false);
+
+    settings.shotVolume = 0.8;
+    assert.equal(engine.playSample('shot', '/shot.mp3', { baseVolume: settings.shotVolume }), true);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(context.sources.length, 1);
+    assert.equal(context.sources[0].started, true);
+    assert.equal(context.sources[0].playbackRate.value, 1);
+  } finally {
+    engine.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('winner and elimination samples play in legacy mode while sound is enabled', async () => {
+  const context = createAudioContextMock();
+  const settings = {
+    dynamicAudio: false,
+    collisionSounds: false,
+    shotVolume: 0,
+    soundEnabled: true,
+    effectsVolume: 1
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    async arrayBuffer() { return new ArrayBuffer(8); }
+  });
+  const engine = createDynamicAudioEngine(context, {}, () => settings, {});
+  try {
+    assert.equal(engine.playSample('elimination', '/punch.wav', { baseVolume: 1 }), true);
+    assert.equal(engine.playSample('winner', '/pop.wav', { baseVolume: 1 }), true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(context.sources.length, 2);
+
+    settings.soundEnabled = false;
+    assert.equal(engine.playSample('elimination', '/punch.wav'), false);
+  } finally {
+    engine.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});

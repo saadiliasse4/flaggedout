@@ -53,6 +53,7 @@
 
         <section class="interface-screen game-screen active" id="game-screen" aria-hidden="false">
           <canvas id="game-2-arena-canvas" class="game2-arena-canvas" width="600" height="600" aria-label="Game 2 string arena"></canvas>
+          <div class="country-entry-layer" id="country-entry-layer" aria-hidden="true"></div>
           <div class="game-interface-group">
             <div class="game-brand" aria-label="FLAGGED OUT GAME">FLAGGED OUT <span>GAME</span></div>
             <div class="game-prompt" aria-hidden="true"><span id="cycle-label">CYCLE 1 • LIVE</span><strong><span>WILL YOUR</span><span>COUNTRY SURVIVE?</span></strong></div>
@@ -72,15 +73,14 @@
               </header>
 
               <section class="tournament-voting" aria-label="Live country voting">
-                <div class="voting-instruction">
-                  <svg class="voting-chat-icon" viewBox="0 0 40 40" aria-hidden="true">
-                    <path d="M7 8h26v19H18l-8 6v-6H7zM14 17h1m5 0h1m5 0h1"/>
-                  </svg>
-                  <div>
-                    <h2>VOTE FOR YOUR COUNTRY!</h2>
-                    <p>Comment your country name or flag (e.g. Morocco <img src="/flags/ma.svg" alt="Morocco flag" />)</p>
-                  </div>
-                </div>
+                <section class="previous-champion-panel" id="previous-champion-panel" data-state="champion" aria-label="Last tournament champion" aria-live="polite">
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5h14v6c0 7-3 11-7 11s-7-4-7-11V5Zm0 3H4v3c0 5 3 8 7 8m12-11h5v3c0 5-3 8-7 8M14 22v4h-5v3h14v-3h-5v-4"/></svg>
+                  <span class="spotlight-rocket" aria-hidden="true">🚀</span>
+                  <span class="previous-champion-label" id="previous-champion-label">LAST TOURNAMENT CHAMPION</span>
+                  <img class="tournament-flag previous-champion-flag" id="previous-champion-flag" alt="" />
+                  <strong id="previous-champion-name">NO CHAMPION YET</strong>
+                  <span class="top-voted-count" id="top-voted-count" hidden></span>
+                </section>
                 <div class="recent-voters-panel">
                   <div class="tournament-section-heading">
                     <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 5h20v15H12l-6 5v-5H4z"/><path d="M9 10h1m4 0h1m4 0h1"/></svg>
@@ -97,16 +97,10 @@
                   </div>
                   <ol class="vote-leaders" id="vote-leaders" aria-label="Five most-voted countries"></ol>
                 </div>
-                <div class="round-status-panel" aria-label="Current battle status">
+                <div class="round-status-panel" aria-label="Round speed boosts">
                   <div class="round-current-panel">
-                    <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m4 8 10-5 10 5-10 5L4 8Zm0 6 10 5 10-5M4 20l10 5 10-5"/></svg>
-                    <strong class="round-number" id="round-number">ROUND 01</strong>
-                    <span class="round-status-dot" aria-hidden="true"></span>
-                    <strong class="round-state" id="round-state" data-phase="idle">PREPARING TOURNAMENT</strong>
-                  </div>
-                  <div class="round-next-panel">
-                    <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10"/><path d="M14 8v7l5 3"/></svg>
-                    <span class="next-round-state" id="next-round-state">REGULAR BATTLES USE 5 COUNTRIES</span>
+                    <span class="speed-boost-card-icon" aria-hidden="true">🚀</span>
+                    <span class="speed-boost-announcement" id="speed-boost-announcement" aria-live="polite" aria-atomic="true">SPEED MONITORING</span>
                   </div>
                 </div>
               </section>
@@ -142,23 +136,70 @@
                     <ol class="round-leaderboard" id="round-leaderboard"></ol>
                   </section>
                 </div>
-                <section class="previous-champion-panel" aria-label="Last tournament champion">
-                  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5h14v6c0 7-3 11-7 11s-7-4-7-11V5Zm0 3H4v3c0 5 3 8 7 8m12-11h5v3c0 5-3 8-7 8M14 22v4h-5v3h14v-3h-5v-4"/></svg>
-                  <span>LAST TOURNAMENT CHAMPION</span>
-                  <img class="tournament-flag previous-champion-flag" id="previous-champion-flag" alt="" />
-                  <strong id="previous-champion-name">NO CHAMPION YET</strong>
-                </section>
+                <div class="voting-instruction">
+                  <div>
+                    <h2>VOTE FOR YOUR COUNTRY!</h2>
+                    <p>Comment a country name or flag</p>
+                  </div>
+                </div>
               </footer>
 
               <section class="champion-announcement hidden" id="champion-announcement" role="status" aria-live="assertive">
                 <div class="champion-card">
-                  <span class="champion-kicker">TOURNAMENT CHAMPION</span>
+                  <span class="champion-kicker" id="champion-announcement-label">TOURNAMENT CHAMPION</span>
                   <svg class="champion-trophy" viewBox="0 0 64 64" aria-hidden="true">
                     <path d="M18 8h28v12c0 12-6 20-14 20s-14-8-14-20V8Zm0 6H8v5c0 9 5 15 14 16m24-21h10v5c0 9-5 15-14 16M28 40v9h-8v7h24v-7h-8v-9"/>
                   </svg>
-                  <img class="tournament-flag champion-flag" id="champion-announcement-flag" alt="" />
+                  <span class="winner-flag-face">
+                    <img class="tournament-flag champion-flag" id="champion-announcement-flag" alt="" />
+                    <svg class="winner-face-expression" viewBox="0 0 100 100" aria-hidden="true">
+                      <circle class="winner-face-blush" cx="19" cy="58" r="7"/>
+                      <circle class="winner-face-blush" cx="81" cy="58" r="7"/>
+                      <path class="winner-face-outline" d="M25 43Q34 32 43 43M57 43Q66 32 75 43"/>
+                      <path class="winner-face-eye" d="M25 43Q34 32 43 43M57 43Q66 32 75 43"/>
+                      <path class="winner-face-mouth" d="M26 55Q50 78 74 55Q70 83 50 83Q30 83 26 55Z"/>
+                      <path class="winner-face-teeth" d="M34 61Q50 67 66 61L63 70Q50 74 37 70Z"/>
+                    </svg>
+                  </span>
                   <strong id="champion-announcement-name"></strong>
-                  <span class="champion-restart-label">NEXT TOURNAMENT IN 5 SECONDS</span>
+                  <div class="winner-voter-summary">
+                    <span class="winner-voter-heading">TOP VOTERS</span>
+                    <strong class="winner-voter-total" id="champion-voter-count"></strong>
+                    <ol class="winner-voter-list" id="champion-voters"></ol>
+                    <span class="winner-voter-more" id="champion-voter-more" hidden></span>
+                  </div>
+                  <section class="last-ten-voters" aria-label="Top voters in the last 10 minutes">
+                    <header class="last-ten-voters-header">
+                      <div>
+                        <span class="last-ten-voters-kicker">ARENA MVPs</span>
+                        <strong>TOP VOTERS</strong>
+                      </div>
+                      <span class="last-ten-voters-window">LAST 10<br />MINUTES</span>
+                    </header>
+                    <strong class="last-ten-voter-total" id="last-ten-voter-total"></strong>
+                    <ol class="last-ten-voter-list" id="last-ten-voter-list"></ol>
+                    <span class="last-ten-voter-empty" id="last-ten-voter-empty" hidden></span>
+                    <span class="last-ten-voter-more" id="last-ten-voter-more" hidden></span>
+                  </section>
+                  <section class="speed-king-announcement" id="speed-king-announcement" aria-label="Speed king in the last 10 minutes">
+                    <header class="speed-king-header">
+                      <strong>SPEED KING</strong>
+                      <span>MOST SPEED IN THE LAST 10 MINUTES</span>
+                    </header>
+                    <div class="speed-king-avatar-wrap">
+                      <span class="speed-king-crown" aria-hidden="true">👑</span>
+                      <span class="speed-king-avatar" id="speed-king-avatar"></span>
+                    </div>
+                    <strong class="speed-king-username" id="speed-king-username"></strong>
+                    <strong class="speed-king-count" id="speed-king-count"></strong>
+                    <span class="speed-king-power" id="speed-king-power"></span>
+                    <div class="speed-king-boosted" id="speed-king-boosted">
+                      <span>BOOSTED</span>
+                      <img class="speed-king-country-flag" id="speed-king-country-flag" alt="" />
+                      <strong id="speed-king-country"></strong>
+                    </div>
+                  </section>
+                  <span class="champion-restart-label" id="champion-restart-label">NEXT TOURNAMENT IN 5 SECONDS</span>
                 </div>
               </section>
             </section>
@@ -219,7 +260,9 @@
                 <h3 class="settings-section-heading" data-settings-mode="game2">LIVE TOURNAMENT</h3>
                 <label class="setting tournament-setting-number" data-settings-mode="game2"><span>TOURNAMENT DURATION <b>MINUTES</b></span><input id="tournament-duration-input" type="number" min="1" max="180" step="1" value="10" /></label>
                 <label class="setting tournament-setting-number" data-settings-mode="game2"><span>GRAND FINAL MAXIMUM <b>COUNTRIES</b></span><input id="grand-final-count-input" type="number" min="1" max="6" step="1" value="6" /></label>
+                <label class="setting tournament-setting-number arena-speed-setting" data-settings-mode="game2"><span>ARENA SPEED <b id="arena-speed-value">0.45x</b></span><input id="arena-speed-input" type="range" min="0.2" max="0.9" step="0.05" value="0.45" /></label>
                 <label class="setting toggle-setting simulated-voting-setting" data-settings-mode="game2"><span>SIMULATED VOTING MODE <b>TEST</b></span><input id="simulated-voting-input" type="checkbox" /><span class="music-toggle-track" aria-hidden="true"></span></label>
+                <p class="simulated-voting-note" data-settings-mode="game2">Test votes arrive every two seconds. Every fourth vote previews speed; use the button below to trigger one immediately.</p>
                 <label class="setting youtube-setting" data-settings-mode="game2"><span>GOOGLE OAUTH WEB CLIENT ID</span><input id="youtube-client-id-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your Google OAuth client ID" /></label>
                 <label class="setting youtube-setting" data-settings-mode="game2"><span>YOUTUBE LIVE VIDEO URL OR ID</span><input id="youtube-video-id-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the live video URL or ID" /></label>
                 <div class="tournament-connection-settings" data-settings-mode="game2">
@@ -234,6 +277,7 @@
                 <label class="setting simulated-vote-setting" data-settings-mode="game2"><span>TEST USERNAME</span><input id="simulated-username-input" type="text" maxlength="32" value="TestViewer" /></label>
                 <div class="tournament-connection-settings simulated-vote-actions" data-settings-mode="game2">
                   <button class="secondary-button" id="simulated-vote-button" type="button">ADD SIMULATED +1 VOTE</button>
+                  <button class="secondary-button" id="simulated-speed-boost-button" type="button">TEST +10% SPEED BOOST</button>
                 </div>
                 <h3 class="settings-section-heading" data-settings-mode="game1">FLAGGED OUT 1 · CLASSIC BATTLE</h3>
                 <input id="game-2-mode-input" type="checkbox" checked hidden />

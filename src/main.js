@@ -11,6 +11,7 @@ import { getCountries } from './flags.js';
 import { getLiveAudioProfile } from './audioProfile.js';
 import { createEliminationAudioPlayer } from './eliminationAudio.js';
 import { createWinnerAudioPlayer } from './winnerAudio.js';
+import { createCycleAnnouncementAudio } from './cycleAnnouncementAudio.js';
 import { createDynamicAudioEngine } from './dynamicAudio.js';
 import { connectFinalOutputMonitor } from './loudnessMonitor.js';
 import {
@@ -29,6 +30,7 @@ import { createTournamentController } from './tournamentController.js';
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
 const game2Canvas = document.getElementById('game-2-arena-canvas');
+const countryEntryLayer = document.getElementById('country-entry-layer');
 const app = document.getElementById('app');
 const gameViewZoomInput = document.getElementById('game-view-zoom');
 const gameViewPositionInput = document.getElementById('game-view-position');
@@ -41,6 +43,7 @@ let performanceStatsEnabled = ui.getPerformanceStatsEnabled();
 let soundEnabled = ui.getSoundEnabled();
 const eliminationAudio = createEliminationAudioPlayer();
 const winnerAudio = createWinnerAudioPlayer(() => updateBackgroundMusic());
+const cycleStartAudio = createCycleAnnouncementAudio();
 eliminationAudio.setAudioPreparer(prepareDynamicAudioElement);
 winnerAudio.setAudioPreparer(prepareDynamicAudioElement);
 const soldierAnnouncementAudio = new Audio('/audio/soldier-coming.mp3');
@@ -115,6 +118,8 @@ let liveSoundscape = null;
 let activeToneCount = 0;
 let backgroundMusicStopTimer = null;
 let collisionSoundPreloaded = false;
+let shotSoundPreloaded = false;
+let announcementEffectsPreloaded = false;
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   dynamicAudioEngine?.dispose();
@@ -873,6 +878,7 @@ function updateAudioVolumes() {
   eliminationAudio.setVolume(voiceVolume);
   winnerAudio.setVolume(voiceVolume);
   soldierAnnouncementAudio.volume = voiceVolume;
+  cycleStartAudio.setVolume(soundEnabled ? settings.effectsVolume * legacyMasterVolume : 0);
   if (voiceVolume <= 0) {
     eliminationAudio.stopAndClear();
     winnerAudio.stop();
@@ -885,11 +891,36 @@ function updateAudioVolumes() {
     setGainLevel(masterGainNode, 0.85);
     if (settings.collisionSounds && !collisionSoundPreloaded) {
       collisionSoundPreloaded = true;
-      dynamicAudioEngine.preload(['/audio/plastic-ball-collision.mp3'])
+      dynamicAudioEngine.preload([
+        '/audio/plastic-ball-collision.mp3',
+        '/audio/flag-head-collision.wav'
+      ])
         .catch((error) => {
           collisionSoundPreloaded = false;
           console.warn('Base game sound assets could not be preloaded.', error);
         });
+    }
+    if (settings.shotVolume > 0 && !shotSoundPreloaded) {
+      shotSoundPreloaded = true;
+      dynamicAudioEngine.preload(['/audio/shot-sound.mp3'])
+        .catch((error) => {
+          shotSoundPreloaded = false;
+          console.warn('Shot sound could not be preloaded.', error);
+        });
+    }
+    if (soundEnabled && !announcementEffectsPreloaded) {
+      announcementEffectsPreloaded = true;
+      dynamicAudioEngine.preload([
+        '/audio/arena-flag-zoom-out.wav',
+        '/audio/elimination-punch.wav',
+        '/audio/voter-bubble-pop.wav',
+        '/audio/round-winner-magic-ring.wav',
+        '/audio/speed-king-alert.wav',
+        '/audio/speed-king-dismiss.wav'
+      ]).catch((error) => {
+        announcementEffectsPreloaded = false;
+        console.warn('Announcement sound effects could not be preloaded.', error);
+      });
     }
   }
 }
@@ -1066,7 +1097,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
   const categoryBase = !settings.dynamicAudio ? 1 : category === 'timer'
     ? settings.timerVolume
     : settings.effectsVolume;
-  const level = volume * 2 * categoryBase;
+  const level = volume * 2.4 * categoryBase;
   if (!soundEnabled || level <= 0 || activeToneCount >= 16) return;
   try {
     if (!ensureAudioContext()) return;
@@ -1082,7 +1113,9 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
     const variation = dynamicSettings ? dynamicAudioEngine?.getVariation(category) : null;
     const effectAlgorithm = randomingEnabled || (dynamicSettings && settings.randomSoundVariations)
       ? liveSoundscape?.getNextEffectAlgorithm() ?? 'tone'
-      : 'tone';
+      : ['winner', 'soldier', 'timer'].includes(category)
+        ? 'harmonic'
+        : category === 'collision' ? 'noise' : 'tone';
     const pitchFactor = variation?.playbackRate ?? (randomingEnabled
       ? (isShortCue ? 0.9 : 0.92) + random() * (isShortCue ? 0.2 : 0.16)
       : getRandomPlaybackRate());
@@ -1111,9 +1144,9 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
       : Math.min(0.008, duration / 4);
     gain.gain.linearRampToValueAtTime(level * volumeFactor, startAt + attackDuration);
     gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
-    filter.type = variation && settings.randomSoundVariations ? 'peaking' : 'allpass';
-    filter.frequency.value = variation?.frequency ?? 1000;
-    filter.Q.value = variation?.q ?? 0.7;
+    filter.type = variation && settings.randomSoundVariations ? 'peaking' : 'lowpass';
+    filter.frequency.value = variation?.frequency ?? Math.max(1500, Math.min(9000, startFrequency * 4.5));
+    filter.Q.value = variation?.q ?? 0.65;
     filter.gain.value = variation && settings.randomSoundVariations ? variation.gainDb : 0;
     panner.pan.value = variation && settings.randomSoundVariations ? variation.pan : 0;
 
@@ -1126,7 +1159,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
       if (targetFrequency !== startFrequency) {
         harmonic.frequency.exponentialRampToValueAtTime(targetFrequency * harmonicRatio, endAt);
       }
-      harmonicGain.gain.setValueAtTime(0.12 + random() * 0.12, startAt);
+      harmonicGain.gain.setValueAtTime(0.18 + random() * 0.14, startAt);
       harmonic.connect(harmonicGain).connect(gain);
       sources.push(harmonic);
       nodes.push(harmonicGain);
@@ -1160,7 +1193,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
       noiseFilter.frequency.setValueAtTime(500 + random() * 3500, startAt);
       noiseFilter.Q.setValueAtTime(0.5 + random() * 1.5, startAt);
       noiseGain.gain.setValueAtTime(0.0001, startAt);
-      noiseGain.gain.linearRampToValueAtTime(0.04 + random() * 0.05, startAt + Math.min(0.006, noiseDuration / 3));
+      noiseGain.gain.linearRampToValueAtTime(0.16 + random() * 0.12, startAt + Math.min(0.006, noiseDuration / 3));
       noiseGain.gain.exponentialRampToValueAtTime(0.0001, startAt + noiseDuration);
       noise.connect(noiseFilter).connect(noiseGain).connect(gain);
       sources.push(noise);
@@ -1194,6 +1227,25 @@ function playTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, 
 
 function playTimerTone(frequency, duration, type = 'sine', volume = 0.06, delay = 0, endFrequency = frequency) {
   playTone(frequency, duration, type, volume, delay, endFrequency, 'timer', 'timer');
+}
+
+function playCycleStartSound() {
+  if (soundEnabled) ensureAudioContext();
+  const settings = ui.getSettings();
+  const legacyMasterVolume = settings.dynamicAudio ? 1 : settings.masterVolume;
+  cycleStartAudio.setVolume(soundEnabled ? settings.effectsVolume * legacyMasterVolume : 0);
+  cycleStartAudio.play();
+}
+
+function playEffectSample(category, source, intensity = 1) {
+  if (!soundEnabled) return;
+  if (!dynamicAudioEngine && !ensureAudioContext()) return;
+  const settings = ui.getSettings();
+  const legacyMasterVolume = settings.dynamicAudio ? 1 : settings.masterVolume;
+  dynamicAudioEngine?.playSample(category, source, {
+    baseVolume: settings.effectsVolume * legacyMasterVolume,
+    intensity
+  });
 }
 
 function playGoJingle() {
@@ -1361,6 +1413,288 @@ function playWinnerJingle() {
   playTone(783.99, 0.46, 'triangle', 0.035, 0.56, 783.99, 'effects', 'winner');
 }
 
+function playRoundWinnerRing() {
+  playEffectSample('winner', '/audio/round-winner-magic-ring.wav');
+}
+
+function playSpeedKingAnnouncementSound() {
+  playEffectSample('winner', '/audio/speed-king-alert.wav');
+}
+
+function playSpeedKingDismissalSound() {
+  playEffectSample('winner', '/audio/speed-king-dismiss.wav');
+}
+
+function playIncomingVoteSound() {
+  playTone(1046.5, 0.09, 'sine', 0.028, 0, 1174.66, 'effects', 'winner');
+  playTone(1396.91, 0.08, 'triangle', 0.02, 0.055, 1567.98, 'effects', 'winner');
+}
+
+function playCountryEntryWhoosh() {
+  if (!soundEnabled) return;
+  try {
+    if (!ensureAudioContext()) return;
+    const duration = 0.42;
+    const startAt = audioContext.currentTime;
+    const sampleCount = Math.ceil(audioContext.sampleRate * duration);
+    const buffer = audioContext.createBuffer(1, sampleCount, audioContext.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let filteredNoise = 0;
+    for (let index = 0; index < sampleCount; index++) {
+      const whiteNoise = Math.random() * 2 - 1;
+      filteredNoise = filteredNoise * 0.82 + whiteNoise * 0.18;
+      samples[index] = filteredNoise * 2.8;
+    }
+
+    const source = audioContext.createBufferSource();
+    const filter = audioContext.createBiquadFilter();
+    const envelope = audioContext.createGain();
+    source.buffer = buffer;
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(4200, startAt);
+    filter.frequency.exponentialRampToValueAtTime(620, startAt + duration);
+    filter.Q.setValueAtTime(0.7, startAt);
+    envelope.gain.setValueAtTime(0.0001, startAt);
+    envelope.gain.linearRampToValueAtTime(0.28, startAt + 0.055);
+    envelope.gain.linearRampToValueAtTime(0.17, startAt + 0.22);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+    source.connect(filter).connect(envelope).connect(effectsGainNode);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      envelope.disconnect();
+    };
+    source.start(startAt);
+    source.stop(startAt + duration);
+  } catch (error) {
+    console.warn('Country-entry whoosh could not be played.', error);
+  }
+}
+
+function playCountryEntryImpact() {
+  if (!soundEnabled) return;
+  try {
+    if (!ensureAudioContext()) return;
+    const startAt = audioContext.currentTime;
+    const noiseDuration = 0.075;
+    const noiseLength = Math.ceil(audioContext.sampleRate * noiseDuration);
+    const buffer = audioContext.createBuffer(1, noiseLength, audioContext.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let index = 0; index < noiseLength; index++) {
+      samples[index] = Math.random() * 2 - 1;
+    }
+
+    const noise = audioContext.createBufferSource();
+    const noiseFilter = audioContext.createBiquadFilter();
+    const noiseEnvelope = audioContext.createGain();
+    noise.buffer = buffer;
+    noiseFilter.type = 'lowpass';
+    noiseFilter.frequency.setValueAtTime(1850, startAt);
+    noiseEnvelope.gain.setValueAtTime(0.0001, startAt);
+    noiseEnvelope.gain.linearRampToValueAtTime(0.25, startAt + 0.004);
+    noiseEnvelope.gain.exponentialRampToValueAtTime(0.0001, startAt + noiseDuration);
+    noise.connect(noiseFilter).connect(noiseEnvelope).connect(effectsGainNode);
+
+    const body = audioContext.createOscillator();
+    const bodyEnvelope = audioContext.createGain();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(118, startAt);
+    body.frequency.exponentialRampToValueAtTime(48, startAt + 0.2);
+    bodyEnvelope.gain.setValueAtTime(0.0001, startAt);
+    bodyEnvelope.gain.linearRampToValueAtTime(0.32, startAt + 0.006);
+    bodyEnvelope.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.22);
+    body.connect(bodyEnvelope).connect(effectsGainNode);
+
+    let remainingSources = 2;
+    const finishSource = () => {
+      remainingSources--;
+      if (remainingSources !== 0) return;
+      noise.disconnect();
+      noiseFilter.disconnect();
+      noiseEnvelope.disconnect();
+      body.disconnect();
+      bodyEnvelope.disconnect();
+    };
+    noise.onended = finishSource;
+    body.onended = finishSource;
+    noise.start(startAt);
+    noise.stop(startAt + noiseDuration);
+    body.start(startAt);
+    body.stop(startAt + 0.225);
+  } catch (error) {
+    console.warn('Country-entry impact could not be played.', error);
+  }
+}
+
+let countryEntryGeneration = 0;
+const countryEntryAnimations = new Set();
+
+function cancelCountryEntryAnimations() {
+  countryEntryGeneration += 1;
+  for (const animation of countryEntryAnimations) animation.cancel();
+  countryEntryAnimations.clear();
+  countryEntryLayer.replaceChildren();
+  return countryEntryGeneration;
+}
+
+function waitForCountryEntryAnimation(animation, generation) {
+  countryEntryAnimations.add(animation);
+  return new Promise((resolve) => {
+    const finish = () => {
+      countryEntryAnimations.delete(animation);
+      resolve(generation === countryEntryGeneration);
+    };
+    animation.addEventListener('finish', finish, { once: true });
+    animation.addEventListener('cancel', finish, { once: true });
+  });
+}
+
+function waitBeforeCountryEntry(milliseconds, generation) {
+  return new Promise((resolve) => {
+    window.setTimeout(() => resolve(generation === countryEntryGeneration), milliseconds);
+  });
+}
+
+function countryEntryDestination(ball, layerBounds) {
+  const canvasBounds = game2Canvas.getBoundingClientRect();
+  const canvasScale = Math.min(game2Canvas.width, game2Canvas.height) / 600;
+  const offsetX = (game2Canvas.width - 600 * canvasScale) / 2;
+  const offsetY = (game2Canvas.height - 600 * canvasScale) / 2;
+  const scaleX = canvasBounds.width / game2Canvas.width;
+  const scaleY = canvasBounds.height / game2Canvas.height;
+  return {
+    x: canvasBounds.left + (offsetX + ball.x * canvasScale) * scaleX - layerBounds.left,
+    y: canvasBounds.top + (offsetY + ball.y * canvasScale) * scaleY - layerBounds.top,
+    size: stringArena.BR * 2 * canvasScale * Math.min(scaleX, scaleY)
+  };
+}
+
+function countryEntryFrames(sourceBounds, destination, layerBounds, index) {
+  const start = {
+    x: sourceBounds.left + sourceBounds.width / 2 - layerBounds.left,
+    y: sourceBounds.top + sourceBounds.height / 2 - layerBounds.top
+  };
+  const dx = destination.x - start.x;
+  const dy = destination.y - start.y;
+  const bend = Math.max(18, Math.min(72, Math.abs(dx) * 0.24 + 14))
+    * (index % 2 === 0 ? -1 : 1);
+  const firstControl = { x: start.x + dx * 0.22 + bend, y: start.y + dy * 0.16 };
+  const secondControl = { x: start.x + dx * 0.78 - bend * 0.55, y: start.y + dy * 0.78 };
+  const stops = [0, 0.3, 0.72, 1];
+  return stops.map((progress, stopIndex) => {
+    const remaining = 1 - progress;
+    const centerX = remaining ** 3 * start.x
+      + 3 * remaining ** 2 * progress * firstControl.x
+      + 3 * remaining * progress ** 2 * secondControl.x
+      + progress ** 3 * destination.x;
+    const centerY = remaining ** 3 * start.y
+      + 3 * remaining ** 2 * progress * firstControl.y
+      + 3 * remaining * progress ** 2 * secondControl.y
+      + progress ** 3 * destination.y;
+    const width = sourceBounds.width + (destination.size - sourceBounds.width) * progress;
+    const height = sourceBounds.height + (destination.size - sourceBounds.height) * progress;
+    const cornerRadius = Math.min(width, height) * (0.12 + 0.38 * progress);
+    const rotation = Math.sin(progress * Math.PI) * (index % 2 === 0 ? -8 : 8);
+    return {
+      offset: progress,
+      left: `${centerX - width / 2}px`,
+      top: `${centerY - height / 2}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      borderRadius: `${cornerRadius}px`,
+      transform: `rotate(${rotation}deg)`,
+      easing: stopIndex === 0
+        ? 'cubic-bezier(.42, 0, .78, .18)'
+        : 'cubic-bezier(.2, .72, .2, 1)'
+    };
+  });
+}
+
+async function animateCountryEntry(participants) {
+  const generation = cancelCountryEntryAnimations();
+  stringArena.prepareIntro(participants);
+  const cards = [];
+  try {
+    const list = document.getElementById('vote-leaders');
+    const layerBounds = countryEntryLayer.getBoundingClientRect();
+    for (const [index, country] of participants.entries()) {
+      if (generation !== countryEntryGeneration) return false;
+      const card = [...list.children].find((candidate) =>
+        candidate.dataset.countryCode === country.code
+      );
+      const sourceFlag = card?.querySelector('.vote-leader-flag');
+      const ball = stringArena.balls.find((candidate) => candidate.code === country.code);
+      if (!card || !sourceFlag || !ball) {
+        throw new Error(`Could not find the selection card or arena spawn for ${country.name}.`);
+      }
+      const sourceBounds = sourceFlag.getBoundingClientRect();
+      if (!sourceBounds.width || !sourceBounds.height) {
+        throw new Error(`The selection card for ${country.name} is not visible.`);
+      }
+      cards.push(card);
+      card.classList.add('is-entering');
+      window.setTimeout(() => card.classList.remove('is-entering'), 440);
+      if (!await waitBeforeCountryEntry(115, generation)) return false;
+
+      const destination = countryEntryDestination(ball, layerBounds);
+      const flight = document.createElement('div');
+      flight.className = 'country-entry-flight';
+      flight.style.left = `${sourceBounds.left - layerBounds.left}px`;
+      flight.style.top = `${sourceBounds.top - layerBounds.top}px`;
+      flight.style.width = `${sourceBounds.width}px`;
+      flight.style.height = `${sourceBounds.height}px`;
+      flight.style.setProperty('--entry-color', ball.color);
+      const image = document.createElement('img');
+      image.src = sourceFlag.currentSrc || sourceFlag.src;
+      image.alt = '';
+      image.draggable = false;
+      flight.append(image);
+      countryEntryLayer.append(flight);
+      card.classList.add('is-launched');
+      playCountryEntryWhoosh();
+
+      const flightAnimation = flight.animate(
+        countryEntryFrames(sourceBounds, destination, layerBounds, index),
+        { duration: 420, fill: 'forwards' }
+      );
+      if (!await waitForCountryEntryAnimation(flightAnimation, generation)) return false;
+
+      stringArena.revealIntroBall(country.code);
+      const ripple = document.createElement('span');
+      ripple.className = 'country-entry-ripple';
+      ripple.style.left = `${destination.x - destination.size / 2}px`;
+      ripple.style.top = `${destination.y - destination.size / 2}px`;
+      ripple.style.width = `${destination.size}px`;
+      ripple.style.height = `${destination.size}px`;
+      ripple.style.setProperty('--entry-color', ball.color);
+      ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+      countryEntryLayer.append(ripple);
+      playCountryEntryImpact();
+
+      const landingAnimation = flight.animate(
+        [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.12)' }],
+        { duration: 105, easing: 'ease-out', fill: 'forwards' }
+      );
+      if (!await waitForCountryEntryAnimation(landingAnimation, generation)) return false;
+      flight.remove();
+      if (!await waitBeforeCountryEntry(65, generation)) return false;
+    }
+
+    if (generation !== countryEntryGeneration) return false;
+    stringArena.finishIntro();
+    return true;
+  } catch (error) {
+    if (generation !== countryEntryGeneration) return false;
+    console.error('Could not animate the selected countries into the arena; starting the battle normally.', error);
+    cancelCountryEntryAnimations();
+    stringArena.countries = participants;
+    stringArena.reset();
+    return true;
+  } finally {
+    for (const card of cards) card.classList.remove('is-entering', 'is-launched');
+  }
+}
+
 function playLastWinnerAlertSound() {
   playTone(740, 0.24, 'sine', 0.035, 0, 1180, 'effects', 'winner');
   playTone(1480, 0.34, 'triangle', 0.025, 0.08, 980, 'effects', 'winner');
@@ -1375,77 +1709,21 @@ function playLastWinnerAlertBounceSound() {
   playTone(1040, 0.075, 'sine', 0.015, 0.015, 520, 'effects', 'winner');
 }
 
-function playEliminationAlertSound() {
-  if (!soundEnabled) return;
-  try {
-    if (!ensureAudioContext()) return;
-    const settings = ui.getSettings();
-    const sampleRate = audioContext.sampleRate;
-    const sampleCount = Math.ceil(sampleRate * 0.055);
-    const variation = settings.dynamicAudio ? dynamicAudioEngine?.getVariation('elimination') : null;
-    const noiseBuffer = audioContext.createBuffer(1, sampleCount, sampleRate);
-    const samples = noiseBuffer.getChannelData(0);
-    const random = isRandomingEnabled() ? getLiveAudioProfile().random : Math.random;
-    const noiseColor = variation ? variation.variant % 3 : 0;
-    let previousSample = 0;
-    for (let i = 0; i < samples.length; i++) {
-      const whiteNoise = random() * 2 - 1;
-      if (noiseColor === 1) {
-        previousSample = previousSample * 0.78 + whiteNoise * 0.22;
-        samples[i] = previousSample;
-      } else if (noiseColor === 2) {
-        samples[i] = whiteNoise - previousSample * 0.65;
-        previousSample = whiteNoise;
-      } else {
-        samples[i] = whiteNoise;
-      }
-    }
+function playEliminationPunchSound() {
+  playEffectSample('elimination', '/audio/elimination-punch.wav', 0.95);
+}
 
-    const startAt = audioContext.currentTime;
-    const volumeScale = variation?.volume ?? getRandomAudioVolumeScale();
-    const effectAlgorithm = isRandomingEnabled()
-      ? liveSoundscape?.getNextEffectAlgorithm() ?? 'tone'
-      : 'tone';
-    const filterTypeByAlgorithm = {
-      tone: 'lowpass',
-      harmonic: 'bandpass',
-      fm: 'highpass',
-      noise: 'notch'
-    };
-    [0, 0.085].forEach((delay, index) => {
-      const source = audioContext.createBufferSource();
-      const lowPass = audioContext.createBiquadFilter();
-      const resonator = audioContext.createBiquadFilter();
-      const envelope = audioContext.createGain();
-      const tapAt = startAt + delay;
-      source.buffer = noiseBuffer;
-      lowPass.type = filterTypeByAlgorithm[effectAlgorithm];
-      const pitchFactor = variation?.playbackRate ?? getRandomPlaybackRate();
-      source.playbackRate.setValueAtTime(pitchFactor, tapAt);
-      lowPass.frequency.setValueAtTime((index === 0 ? 1150 : 850) * pitchFactor * (variation ? variation.frequency / 850 : 1), tapAt);
-      resonator.type = 'peaking';
-      resonator.frequency.setValueAtTime(360 * pitchFactor * (variation ? variation.frequency / 850 : 1), tapAt);
-      resonator.Q.setValueAtTime(variation?.q ?? 1.4, tapAt);
-      resonator.gain.setValueAtTime(variation?.gainDb ?? 5, tapAt);
-      envelope.gain.setValueAtTime(0.0001, tapAt);
-      const effectBaseVolume = settings.dynamicAudio ? settings.effectsVolume : 1;
-      envelope.gain.linearRampToValueAtTime((index === 0 ? 0.1 : 0.055) * effectBaseVolume * volumeScale, tapAt + 0.002);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, tapAt + 0.04);
-      source.connect(lowPass).connect(resonator).connect(envelope)
-        .connect(settings.dynamicAudio && dynamicAudioEngine
-          ? dynamicAudioEngine.getBus('elimination')
-          : effectsGainNode);
-      source.onended = () => {
-        source.disconnect();
-        lowPass.disconnect();
-        resonator.disconnect();
-        envelope.disconnect();
-      };
-      source.start(tapAt);
-    });
-  } catch (error) {
-    console.warn('Elimination alert sound could not be played.', error);
-  }
+function playArenaEliminationSound() {
+  playEffectSample('elimination', '/audio/arena-flag-zoom-out.wav', 0.95);
+}
+
+function playArenaCollisionSound() {
+  if (!ui.getSettings().collisionSounds) return;
+  playEffectSample('collision', '/audio/flag-head-collision.wav');
+}
+
+function playVoterBubblePop() {
+  playEffectSample('winner', '/audio/voter-bubble-pop.wav');
 }
 
 function playGunshot() {
@@ -1455,7 +1733,10 @@ function playGunshot() {
   if (!ensureAudioContext() || !liveSoundscape) return;
   const legacyMasterVolume = settings.dynamicAudio ? 1 : settings.masterVolume;
   const variation = settings.dynamicAudio ? dynamicAudioEngine?.getVariation('shot') : null;
-  liveSoundscape.playShot(settings.shotVolume * legacyMasterVolume, variation);
+  const samplePlayed = dynamicAudioEngine?.playSample('shot', '/audio/shot-sound.mp3', {
+    baseVolume: settings.shotVolume * legacyMasterVolume
+  });
+  if (!samplePlayed) liveSoundscape.playShot(settings.shotVolume * legacyMasterVolume, variation);
   updateBackgroundMusic();
 }
 
@@ -1518,7 +1799,7 @@ function startBattle() {
   ui.setState(state);
   ui.startLastWinnerAlerts();
   updateBackgroundMusic();
-  playTone(440, 0.12);
+  playCycleStartSound();
   scheduleSoldierAnnouncement();
 }
 
@@ -1625,7 +1906,7 @@ function handleAction(action, enabled) {
   } else if (action === 'last-winner-alert-bounce') {
     playLastWinnerAlertBounceSound();
   } else if (action === 'elimination-alert') {
-    playEliminationAlertSound();
+    playEliminationPunchSound();
   } else if (action === 'sound') {
     soundEnabled = !soundEnabled;
     ui.toggleSound(soundEnabled);
@@ -2110,7 +2391,9 @@ async function init() {
     effects = new Effects(scene, arena.floorGroup);
     effects.set3D(false);
     stringArena = new StringArena(game2Canvas, {
+      onCollision: playArenaCollisionSound,
       onEliminate: (ball) => {
+        playArenaEliminationSound();
         ui.status.textContent = `${ball.name} eliminated in the String Arena`;
       },
       onWinner: (ball) => {
@@ -2122,9 +2405,29 @@ async function init() {
     });
     tournamentController = createTournamentController({
       countries: getCountries(),
-      startBattle: (participants) => {
-        stringArena.countries = participants;
-        stringArena.reset();
+      startBattle: async (participants, { skipIntro = false } = {}) => {
+        if (skipIntro) {
+          cancelCountryEntryAnimations();
+          stringArena.countries = participants;
+          stringArena.reset();
+          return;
+        }
+        if (await animateCountryEntry(participants)) {
+          await new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 90)));
+          playCycleStartSound();
+        }
+      },
+      onAnnouncementStage: (stage) => {
+        if (stage === 'flag') playRoundWinnerRing();
+        else if (stage === 'speed-king') playSpeedKingAnnouncementSound();
+        else if (stage === 'speed-king-dismiss') playSpeedKingDismissalSound();
+      },
+      onVote: playIncomingVoteSound,
+      onVoterReveal: playVoterBubblePop,
+      onSpeedBoost: (country, { boostPercent }) =>
+        stringArena?.applySpeedBoost(country.code, boostPercent) ?? false,
+      onArenaSpeedChange: (speed) => {
+        stringArena.speed = speed;
       }
     });
     setRenderingEngine(ui.getRenderingEnginePreference());

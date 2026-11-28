@@ -1,10 +1,10 @@
 export const AUDIO_CATEGORY_CONFIG = Object.freeze({
-  shot: { variations: 25, volumeRange: [0.65, 1], rateRange: [0.9, 1.1], maxVoices: 6 },
-  collision: { variations: 20, volumeRange: [0.15, 0.55], rateRange: [0.85, 1.15], maxVoices: 4, cooldown: 70 },
-  timer: { variations: 10, volumeRange: [0.3, 0.5], rateRange: [0.95, 1.05], maxVoices: 12 },
+  shot: { variations: 25, volumeRange: [0.75, 1], rateRange: [0.9, 1.1], maxVoices: 6 },
+  collision: { variations: 20, volumeRange: [0.32, 0.72], rateRange: [0.85, 1.15], maxVoices: 4, cooldown: 70 },
+  timer: { variations: 10, volumeRange: [0.4, 0.65], rateRange: [0.95, 1.05], maxVoices: 12 },
   soldier: { variations: 10, volumeRange: [0.4, 0.75], rateRange: [0.9, 1.1], maxVoices: 1 },
-  elimination: { variations: 15, volumeRange: [0.5, 0.8], rateRange: [0.95, 1.05], maxVoices: 1 },
-  winner: { variations: 10, volumeRange: [0.7, 1], rateRange: [0.95, 1.05], maxVoices: 2 }
+  elimination: { variations: 15, volumeRange: [0.6, 0.9], rateRange: [0.95, 1.05], maxVoices: 3 },
+  winner: { variations: 10, volumeRange: [0.7, 1], rateRange: [0.95, 1.05], maxVoices: 4 }
 });
 const CATEGORY_CONFIG = AUDIO_CATEGORY_CONFIG;
 
@@ -224,12 +224,17 @@ export function createDynamicAudioEngine(context, output, getSettings, legacyOut
     return Promise.all(urls.map((url) => loadBuffer(url)));
   }
 
+  function legacySampleEnabled(category, options) {
+    if (category === 'collision') return Boolean(options.collisionSounds);
+    if (category === 'shot') return options.shotVolume > 0;
+    return (category === 'elimination' || category === 'winner') && options.soundEnabled !== false;
+  }
+
   function playSample(category, url, { baseVolume = 1, intensity = 1, maxVoices, onEnded } = {}) {
     const config = CATEGORY_CONFIG[category];
     if (!config) throw new RangeError(`Unknown audio category: ${category}`);
     const options = settings();
-    const legacyCollision = category === 'collision' && options.collisionSounds;
-    if ((!options.dynamicAudio && !legacyCollision) || disposed) return false;
+    if ((!options.dynamicAudio && !legacySampleEnabled(category, options)) || disposed) return false;
     const now = performance.now();
     if (category === 'collision') {
       if (now - lastCollisionTime < config.cooldown) return false;
@@ -243,7 +248,7 @@ export function createDynamicAudioEngine(context, output, getSettings, legacyOut
     activeVoices.set(category, activeVoices.get(category) + 1);
     loadBuffer(url).then((buffer) => {
       const currentSettings = settings();
-      if (disposed || (!currentSettings.dynamicAudio && !(category === 'collision' && currentSettings.collisionSounds))) {
+      if (disposed || (!currentSettings.dynamicAudio && !legacySampleEnabled(category, currentSettings))) {
         activeVoices.set(category, Math.max(0, activeVoices.get(category) - 1));
         return;
       }

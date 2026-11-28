@@ -22,6 +22,39 @@ test('does not process the same chat message ID twice', () => {
   assert.equal(chat.rememberMessage('message-456'), true);
 });
 
+test('forwards YouTube viewer identity and profile image URLs with live chat messages', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const channelId = 'viewer-channel';
+  const profileImageUrl = 'https://yt3.googleusercontent.com/viewer-avatar';
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    items: [{
+      id: 'message-with-avatar',
+      snippet: { displayMessage: 'Morocco' },
+      authorDetails: { channelId, displayName: 'Viewer', profileImageUrl }
+    }]
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const messages = [];
+  const chat = new YouTubeLiveChat({
+    onMessage: (message) => messages.push(message),
+    onStatus: () => {}
+  });
+  chat.connected = true;
+  chat.pollingEnabled = true;
+  chat.connectionAttempt = 1;
+  chat.liveChatId = 'live-chat';
+  chat.schedulePoll = () => {};
+
+  await chat.poll();
+
+  assert.equal(messages[0].voterId, channelId);
+  assert.equal(messages[0].avatarUrl, profileImageUrl);
+  chat.stop();
+});
+
 test('pausing Game 2 stops YouTube polling without discarding its live connection', () => {
   const chat = new YouTubeLiveChat({
     onMessage: () => {},

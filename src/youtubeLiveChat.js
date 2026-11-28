@@ -205,6 +205,8 @@ export class YouTubeLiveChat {
           id: item.id,
           text: item.snippet?.displayMessage || item.snippet?.textMessageDetails?.messageText || '',
           username: item.authorDetails?.displayName || 'YouTube viewer',
+          voterId: item.authorDetails?.channelId || '',
+          avatarUrl: item.authorDetails?.profileImageUrl || '',
           publishedAt: item.snippet?.publishedAt || ''
         };
         const publishedAt = Date.parse(message.publishedAt);
