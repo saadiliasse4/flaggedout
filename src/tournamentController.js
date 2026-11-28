@@ -380,7 +380,10 @@ export class TournamentController {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
     if (enabled) this.youtubeChat.resume();
-    else this.youtubeChat.pause();
+    else {
+      this.youtubeChat.pause();
+      this.votedCountryByVoter.clear();
+    }
   }
 
   receiveMessage(message) {
@@ -706,7 +709,6 @@ export class TournamentController {
   clearVotes() {
     this.votes.clear();
     this.votersByCountry.clear();
-    this.votedCountryByVoter.clear();
     this.speedBoostedVoters.clear();
     this.roundSpeedBoosts = [];
     this.elements.speedBoostAnnouncement.textContent = SPEED_BOOST_PROMPT;

@@ -431,6 +431,19 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'regular');
   assert.equal(controller.voteTotal, 0);
   assert.equal(controller.speedBoostedVoters.size, 0);
+  assert.equal(
+    controller.votedCountryByVoter.get('name:intro voter').code,
+    introParticipants[0].code
+  );
+  assert.equal(controller.receiveMessage({
+    id: 'retained-speed', text: 'speed', username: 'Intro Voter'
+  }), true);
+  assert.equal(speedBoosts.at(-1).country.code, introParticipants[0].code);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    `@Intro Voter  +10% SPEED · ${introParticipants[0].name.toUpperCase()}`
+  );
+  controller.setEnabled(false);
   assert.equal(controller.votedCountryByVoter.size, 0);
-  assert.equal(elements.get('speed-boost-announcement').textContent, 'SPEED MONITORING');
+  controller.setEnabled(true);
 });
