@@ -68,7 +68,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
     'youtube-disconnect-button', 'youtube-connection-status',
     'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
-    'simulated-vote-button', 'simulated-speed-boost-button'
+    'simulated-vote-button', 'simulated-speed-boost-button',
+    'youtube-backend-mode', 'youtube-backend-admin-link', 'youtube-setup-note',
+    'youtube-backend-key-setting', 'youtube-backend-admin-key-input',
+    'youtube-backend-set-stream-button'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();
@@ -183,6 +186,17 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     '@Third  +10% SPEED · JAPAN'
   );
   controller.tick(performance.now() + 2000);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    '@Third  +10% SPEED · JAPAN'
+  );
+  const speedAnnouncementNextToggle = controller.nextSpeedBoostAnnouncementAt;
+  controller.updateSpeedBoostAnnouncement(speedAnnouncementNextToggle);
+  assert.equal(
+    elements.get('speed-boost-announcement').textContent,
+    'TYPE SPEED = 10% BOOST'
+  );
+  controller.updateSpeedBoostAnnouncement(speedAnnouncementNextToggle + 3000);
   assert.equal(
     elements.get('speed-boost-announcement').textContent,
     '@Third  +10% SPEED · JAPAN'

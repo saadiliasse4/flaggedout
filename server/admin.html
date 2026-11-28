@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube Live connection</title>
+    <style>
+      :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #080d12; color: #eef4f7; }
+      body { display: grid; min-height: 100vh; margin: 0; place-items: center; }
+      main { box-sizing: border-box; width: min(94vw, 460px); padding: 28px; border: 1px solid #24404c; border-radius: 18px; background: #101a21; }
+      h1 { margin-top: 0; font-size: 1.4rem; }
+      p { color: #b7c8d0; line-height: 1.5; }
+      label { display: grid; gap: 8px; margin: 18px 0; font-weight: 650; }
+      input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #385360; border-radius: 8px; background: #071116; color: inherit; }
+      button { width: 100%; padding: 12px 16px; border: 0; border-radius: 8px; background: #ffd35a; color: #19150a; font-weight: 800; cursor: pointer; }
+      button:disabled { cursor: wait; opacity: .6; }
+      #status { min-height: 1.5em; overflow-wrap: anywhere; }
+      .error { color: #ff9a91; }
+      .ok { color: #8be1a0; }
+      #disconnect { margin-top: 10px; background: #21323b; color: #eef4f7; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>YouTube Live connection</h1>
+      <p>Use this page in desktop Chrome to authorize YouTube once. Keep the connection manager key private.</p>
+      <label>Connection manager key
+        <input id="admin-key" type="password" autocomplete="current-password" />
+      </label>
+      <button id="authorize" type="button">AUTHORIZE GOOGLE ACCOUNT</button>
+      <label>YouTube live video URL or ID
+        <input id="video-url" type="url" autocomplete="url" placeholder="https://youtube.com/live/…" />
+      </label>
+      <button id="start-chat" type="button">START / CHANGE LIVE CHAT</button>
+      <button id="disconnect" type="button">DISCONNECT YOUTUBE</button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+    <script>
+      const keyInput = document.getElementById('admin-key');
+      const videoInput = document.getElementById('video-url');
+      const status = document.getElementById('status');
+      const authorizeButton = document.getElementById('authorize');
+      const startChatButton = document.getElementById('start-chat');
+      const disconnectButton = document.getElementById('disconnect');
+      const setStatus = (message, kind = '') => {
+        status.textContent = message;
+        status.className = kind;
+      };
+      const request = async (path, body) => {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${keyInput.value}`,
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify(body || {})
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+        return payload;
+      };
+      authorizeButton.addEventListener('click', async () => {
+        authorizeButton.disabled = true;
+        setStatus('Opening Google authorization…');
+        try {
+          const result = await request('/api/admin/auth/start');
+          window.location.assign(result.authorizationUrl);
+        } catch (error) {
+          setStatus(error.message, 'error');
+          authorizeButton.disabled = false;
+        }
+      });
+      startChatButton.addEventListener('click', async () => {
+        startChatButton.disabled = true;
+        setStatus('Starting YouTube Live chat…');
+        try {
+          await request('/api/admin/stream', { videoUrl: videoInput.value });
+          setStatus('Live URL accepted. The backend is connecting to YouTube chat.', 'ok');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          startChatButton.disabled = false;
+        }
+      });
+      disconnectButton.addEventListener('click', async () => {
+        disconnectButton.disabled = true;
+        try {
+          await request('/api/admin/disconnect');
+          setStatus('YouTube authorization revoked and disconnected.', 'ok');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        } finally {
+          disconnectButton.disabled = false;
+        }
+      });
+      const query = new URLSearchParams(location.search);
+      if (query.has('connected')) setStatus('Google account authorization saved. Enter a live URL in the game to start chat.', 'ok');
+      if (query.has('error')) {
+        setStatus(query.get('error'), 'error');
+      } else {
+        fetch('/api/status')
+          .then((response) => response.json())
+          .then((result) => setStatus(result.message, result.state === 'connected' ? 'ok' : ''))
+          .catch((error) => setStatus(error.message, 'error'));
+      }
+    </script>
+  </body>
+</html>

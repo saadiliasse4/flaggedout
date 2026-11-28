@@ -1,8 +1,12 @@
 const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client';
 const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 const MAX_SEEN_MESSAGES = 10000;
+const REMOTE_POLL_INTERVAL_MS = 2000;
 
 let identityServicesPromise = null;
+export const YOUTUBE_CHAT_BACKEND_URL = String(
+  import.meta.env?.VITE_YOUTUBE_CHAT_BACKEND_URL || ''
+).replace(/\/+$/, '');
 
 export function parseYouTubeVideoId(value) {
   const input = String(value || '').trim();
@@ -278,4 +282,96 @@ export class YouTubeLiveChat {
     this.stop();
     this.onStatus('disconnected', 'YouTube Live chat disconnected.');
   }
+}
+
+export class RemoteYouTubeLiveChat {
+  constructor({ onMessage, onStatus }, baseUrl = YOUTUBE_CHAT_BACKEND_URL) {
+    this.onMessage = onMessage;
+    this.onStatus = onStatus;
+    this.baseUrl = baseUrl;
+    this.isRemote = true;
+    this.connected = false;
+    this.connecting = false;
+    this.pollingEnabled = false;
+    this.polling = false;
+    this.pollTimer = null;
+    this.cursor = null;
+    this.pollDelay = REMOTE_POLL_INTERVAL_MS;
+  }
+
+  async connect() {
+    if (this.connecting) return;
+    this.connecting = true;
+    this.pollingEnabled = true;
+    this.onStatus('connecting', 'Checking the persistent YouTube connection…');
+    await this.poll();
+  }
+
+  schedulePoll(delay = this.pollDelay) {
+    if (!this.pollingEnabled || this.pollTimer) return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      void this.poll();
+    }, delay);
+  }
+
+  async poll() {
+    if (!this.pollingEnabled || this.polling) return;
+    this.polling = true;
+    try {
+      const statusResponse = await fetch(`${this.baseUrl}/api/status`, { cache: 'no-store' });
+      if (!statusResponse.ok) {
+        throw new Error(`YouTube backend returned HTTP ${statusResponse.status}.`);
+      }
+      const status = await statusResponse.json();
+      if (this.cursor === null) this.cursor = status.cursor;
+      this.connected = status.state === 'connected';
+      this.onStatus(status.state, status.message);
+
+      const query = new URLSearchParams({ cursor: this.cursor || '' });
+      const messagesResponse = await fetch(`${this.baseUrl}/api/messages?${query}`, {
+        cache: 'no-store'
+      });
+      if (!messagesResponse.ok) {
+        throw new Error(`YouTube backend returned HTTP ${messagesResponse.status}.`);
+      }
+      const result = await messagesResponse.json();
+      for (const message of result.messages || []) this.onMessage(message);
+      this.cursor = result.cursor || this.cursor;
+      this.pollDelay = REMOTE_POLL_INTERVAL_MS;
+      this.connecting = false;
+    } catch (error) {
+      this.connecting = false;
+      this.connected = false;
+      this.pollDelay = Math.min(30_000, Math.max(REMOTE_POLL_INTERVAL_MS, this.pollDelay * 2));
+      this.onStatus('error', `Persistent YouTube service unavailable: ${error.message}`);
+    } finally {
+      this.polling = false;
+      this.schedulePoll();
+    }
+  }
+
+  pause() {
+    this.pollingEnabled = false;
+    clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+  }
+
+  resume() {
+    if (this.pollingEnabled) return;
+    this.pollingEnabled = true;
+    this.schedulePoll(0);
+  }
+
+  disconnect() {
+    this.pause();
+    this.connected = false;
+    this.onStatus('disconnected', 'Manage the persistent YouTube connection in Chrome.');
+  }
+}
+
+export function createYouTubeLiveChat(options) {
+  return YOUTUBE_CHAT_BACKEND_URL
+    ? new RemoteYouTubeLiveChat(options)
+    : new YouTubeLiveChat(options);
 }

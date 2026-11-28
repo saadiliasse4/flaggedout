@@ -1,0 +1,287 @@
+import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { OAuth2Client } from 'google-auth-library';
+import { deleteTokenData, loadTokenData, saveTokenData } from './tokenStore.js';
+import { parseVideoId, YouTubeChatService } from './youtubeChatService.js';
+
+const directory = dirname(fileURLToPath(import.meta.url));
+const port = Number(process.env.PORT) || 3000;
+const publicBaseUrl = requireUrl(process.env.PUBLIC_BASE_URL, 'PUBLIC_BASE_URL');
+const allowedOrigin = requireUrl(process.env.ALLOWED_ORIGIN, 'ALLOWED_ORIGIN');
+const clientId = requireEnv('GOOGLE_CLIENT_ID');
+const clientSecret = requireEnv('GOOGLE_CLIENT_SECRET');
+const adminSecret = requireEnv('ADMIN_SECRET');
+const encryptionKey = requireEnv('TOKEN_ENCRYPTION_KEY');
+const tokenStorePath = resolve(process.env.TOKEN_STORE_PATH || join(directory, 'data', 'youtube-token.enc'));
+const oauthRedirectUri = `${publicBaseUrl}/oauth/callback`;
+const validOrigins = new Set([allowedOrigin, publicBaseUrl]);
+const pendingAuthorizations = new Map();
+const adminPage = await readFile(join(directory, 'admin.html'), 'utf8');
+const oauthClient = new OAuth2Client({ clientId, clientSecret, redirectUri: oauthRedirectUri });
+
+if (adminSecret.length < 32) {
+  throw new Error('ADMIN_SECRET must contain at least 32 characters.');
+}
+
+const chat = new YouTubeChatService({
+  accessTokenProvider: async (refreshToken, forceRefresh) => {
+    if (oauthClient.credentials.refresh_token !== refreshToken) {
+      oauthClient.setCredentials({ refresh_token: refreshToken });
+    }
+    try {
+      if (forceRefresh) {
+        const { credentials } = await oauthClient.refreshAccessToken();
+        oauthClient.setCredentials(credentials);
+        return {
+          token: credentials.access_token,
+          expiresAt: credentials.expiry_date
+        };
+      }
+      const { token } = await oauthClient.getAccessToken();
+      return { token, expiresAt: oauthClient.credentials.expiry_date };
+    } catch (error) {
+      if (error.response?.data?.error === 'invalid_grant') error.oauthError = 'invalid_grant';
+      throw error;
+    }
+  }
+});
+let tokenData = await loadTokenData(tokenStorePath, encryptionKey);
+if (tokenData) {
+  oauthClient.setCredentials({ refresh_token: tokenData.refreshToken });
+  chat.setAuthorization(tokenData.refreshToken);
+}
+
+function requireEnv(name) {
+  const value = String(process.env[name] || '').trim();
+  if (!value) throw new Error(`${name} is required.`);
+  return value;
+}
+
+function requireUrl(value, name) {
+  let url;
+  try {
+    url = new URL(requireEnv(name));
+  } catch {
+    throw new Error(`${name} must be a valid HTTPS URL origin.`);
+  }
+  if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(`${name} must be an HTTPS origin without a path.`);
+  }
+  return url.origin;
+}
+
+function setCommonHeaders(response) {
+  response.setHeader('x-content-type-options', 'nosniff');
+  response.setHeader('referrer-policy', 'no-referrer');
+  response.setHeader('cache-control', 'no-store');
+}
+
+function setCors(request, response) {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+  if (!validOrigins.has(origin)) return false;
+  response.setHeader('access-control-allow-origin', origin);
+  response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+  response.setHeader('access-control-allow-headers', 'authorization, content-type');
+  response.setHeader('vary', 'Origin');
+  return true;
+}
+
+function sendJson(response, status, value) {
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(value));
+}
+
+function redirect(response, location) {
+  response.writeHead(303, { location });
+  response.end();
+}
+
+async function readRequestBody(request) {
+  let body = '';
+  for await (const chunk of request) {
+    body += chunk;
+    if (body.length > 16_384) {
+      const error = new Error('Request body is too large.');
+      error.status = 400;
+      throw error;
+    }
+  }
+  try {
+    return JSON.parse(body || '{}');
+  } catch {
+    const error = new Error('Request body must be valid JSON.');
+    error.status = 400;
+    throw error;
+  }
+}
+
+function hasAdminAccess(request) {
+  const match = /^Bearer (.+)$/i.exec(request.headers.authorization || '');
+  if (!match) return false;
+  const supplied = Buffer.from(match[1]);
+  const expected = Buffer.from(adminSecret);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+function cleanupPendingAuthorizations() {
+  const now = Date.now();
+  for (const [state, authorization] of pendingAuthorizations) {
+    if (authorization.expiresAt <= now) pendingAuthorizations.delete(state);
+  }
+}
+
+function getAuthorizationUrl() {
+  cleanupPendingAuthorizations();
+  const state = randomBytes(32).toString('base64url');
+  pendingAuthorizations.set(state, { expiresAt: Date.now() + 10 * 60_000 });
+  return oauthClient.generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: ['https://www.googleapis.com/auth/youtube.readonly'],
+    state
+  });
+}
+
+async function handleOAuthCallback(url, response) {
+  const state = url.searchParams.get('state') || '';
+  const pending = pendingAuthorizations.get(state);
+  pendingAuthorizations.delete(state);
+  if (!pending || pending.expiresAt <= Date.now()) {
+    redirect(response, `${publicBaseUrl}/admin?error=Authorization+expired.+Try+again.`);
+    return;
+  }
+  const providerError = url.searchParams.get('error');
+  if (providerError) {
+    redirect(response, `${publicBaseUrl}/admin?error=${encodeURIComponent(providerError)}`);
+    return;
+  }
+
+  try {
+    const code = url.searchParams.get('code');
+    if (!code) throw new Error('Google did not return an authorization code.');
+    const { tokens } = await oauthClient.getToken(code);
+    const refreshToken = tokens.refresh_token;
+    if (!refreshToken) {
+      throw new Error('Google did not issue a refresh token. Revoke the app in your Google account and authorize again.');
+    }
+    oauthClient.setCredentials(tokens);
+    const authorizedData = { refreshToken };
+    await saveTokenData(tokenStorePath, encryptionKey, authorizedData);
+    tokenData = authorizedData;
+    chat.setAuthorization(refreshToken);
+    redirect(response, `${publicBaseUrl}/admin?connected=1`);
+  } catch (error) {
+    redirect(response, `${publicBaseUrl}/admin?error=${encodeURIComponent(error.message)}`);
+  }
+}
+
+async function handleRequest(request, response) {
+  setCommonHeaders(response);
+  const url = new URL(request.url, publicBaseUrl);
+  if (url.pathname.startsWith('/api/') && !setCors(request, response)) {
+    sendJson(response, 403, { error: 'Origin is not allowed.' });
+    return;
+  }
+  if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/healthz') {
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === '/admin') {
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+    });
+    response.end(adminPage);
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === '/oauth/callback') {
+    await handleOAuthCallback(url, response);
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === '/api/status') {
+    sendJson(response, 200, { ...chat.status, cursor: chat.cursor() });
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === '/api/messages') {
+    const result = chat.readMessages(url.searchParams.get('cursor'));
+    sendJson(response, 200, result);
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/auth/start') {
+    if (!hasAdminAccess(request)) {
+      sendJson(response, 401, { error: 'Invalid connection manager key.' });
+      return;
+    }
+    sendJson(response, 200, { authorizationUrl: getAuthorizationUrl() });
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/stream') {
+    if (!hasAdminAccess(request)) {
+      sendJson(response, 401, { error: 'Invalid connection manager key.' });
+      return;
+    }
+    if (!tokenData) {
+      sendJson(response, 409, { error: 'Authorize the Google account from Chrome first.' });
+      return;
+    }
+    const body = await readRequestBody(request);
+    const videoId = parseVideoId(body.videoUrl);
+    if (!videoId) {
+      sendJson(response, 400, { error: 'Enter a valid YouTube Live URL or 11-character video ID.' });
+      return;
+    }
+    await chat.start({ refreshToken: tokenData.refreshToken, videoId });
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/admin/disconnect') {
+    if (!hasAdminAccess(request)) {
+      sendJson(response, 401, { error: 'Invalid connection manager key.' });
+      return;
+    }
+    const refreshToken = tokenData?.refreshToken;
+    chat.stop();
+    await deleteTokenData(tokenStorePath);
+    tokenData = null;
+    oauthClient.setCredentials({});
+    if (refreshToken) {
+      try {
+        await oauthClient.revokeToken(refreshToken);
+      } catch {
+        sendJson(response, 502, {
+          error: 'Local connection stopped, but Google token revocation could not be confirmed. Revoke access in your Google Account.'
+        });
+        return;
+      }
+    }
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  sendJson(response, 404, { error: 'Not found.' });
+}
+
+const server = createServer((request, response) => {
+  handleRequest(request, response).catch((error) => {
+    if (error.status !== 400) console.error('YouTube backend request failed:', error);
+    if (!response.headersSent) {
+      sendJson(response, error.status || 500, {
+        error: error.status === 400 ? error.message : 'The request could not be completed.'
+      });
+    }
+    else response.destroy();
+  });
+});
+
+server.listen(port, '0.0.0.0', () => {
+  console.info(`YouTube backend listening on port ${port}.`);
+});

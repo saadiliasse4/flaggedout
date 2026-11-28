@@ -4,7 +4,11 @@ import {
   chooseRegularCountries,
   matchCountryVote
 } from './voting.js';
-import { preloadYouTubeIdentityServices, YouTubeLiveChat } from './youtubeLiveChat.js';
+import {
+  createYouTubeLiveChat,
+  preloadYouTubeIdentityServices,
+  YOUTUBE_CHAT_BACKEND_URL
+} from './youtubeLiveChat.js';
 
 const SETTINGS_KEY = 'flaggedout.tournament.settings.v1';
 const TOURNAMENT_NUMBER_KEY = 'flaggedout.tournament.number.v1';
@@ -15,7 +19,8 @@ const MAX_SEEN_MESSAGE_IDS = 20000;
 const MAX_TOP_VOTERS = 7;
 const TOP_VOTER_WINDOW_MS = 10 * 60_000;
 const SPEED_BOOST_PERCENT = 10;
-const SPEED_BOOST_PROMPT = 'SPEED MONITORING';
+const SPEED_BOOST_PROMPT = 'TYPE SPEED = 10% BOOST';
+const SPEED_BOOST_ANNOUNCEMENT_INTERVAL_MS = 3000;
 const TOP_VOTER_REVEAL_INTERVAL_MS = 500;
 const TOP_VOTER_REVEAL_DURATION_MS = 900;
 const SPEED_KING_DURATION_MS = 3000;
@@ -150,6 +155,9 @@ export class TournamentController {
     this.votedCountryByVoter = new Map();
     this.speedBoostedVoters = new Set();
     this.roundSpeedBoosts = [];
+    this.lastSpeedBoostAnnouncement = '';
+    this.speedBoostPromptVisible = true;
+    this.nextSpeedBoostAnnouncementAt = 0;
     this.voteTotal = 0;
     this.currentVoteLeaderCode = null;
     this.voteSpotlightCountry = null;
@@ -175,11 +183,22 @@ export class TournamentController {
     this.createCountrySelectOptions();
     this.bindSettings();
     this.onArenaSpeedChange(this.arenaSpeed);
-    this.youtubeChat = new YouTubeLiveChat({
+    this.youtubeChat = createYouTubeLiveChat({
       onMessage: (message) => this.receiveMessage(message),
       onStatus: (state, message) => this.setChatStatus(state, message)
     });
-    if (this.elements.youtubeClientIdInput.value.trim()) {
+    if (this.youtubeChat.isRemote) {
+      this.elements.youtubeClientIdInput.closest('.setting').hidden = true;
+      this.elements.youtubeConnectButton.hidden = true;
+      this.elements.youtubeDisconnectButton.hidden = true;
+      this.elements.youtubeBackendMode.hidden = false;
+      this.elements.youtubeBackendKeySetting.hidden = false;
+      this.elements.youtubeBackendSetStreamButton.hidden = false;
+      this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
+      this.elements.youtubeSetupNote.textContent =
+        'Authorize once in desktop Chrome. The manager key is used only to change the live URL and is not saved by the game.';
+      void this.youtubeChat.connect();
+    } else if (this.elements.youtubeClientIdInput.value.trim()) {
       this.preloadOAuth();
     }
     this.renderAll();
@@ -199,7 +218,9 @@ export class TournamentController {
       'last-ten-voter-more', 'last-ten-voter-empty', 'champion-restart-label',
       'tournament-duration-input', 'grand-final-count-input',
       'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
-      'youtube-disconnect-button', 'youtube-connection-status',
+      'youtube-disconnect-button', 'youtube-connection-status', 'youtube-backend-mode',
+      'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-key-setting',
+      'youtube-backend-admin-key-input', 'youtube-backend-set-stream-button',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -221,12 +242,12 @@ export class TournamentController {
     this.elements.grandFinalCountInput.value = String(this.grandFinalCount);
     this.elements.arenaSpeedInput.value = String(this.arenaSpeed);
     this.elements.arenaSpeedValue.textContent = `${this.arenaSpeed.toFixed(2)}x`;
-    this.elements.youtubeClientIdInput.value = typeof this.settings.clientId === 'string'
-      ? this.settings.clientId
-      : '';
-    this.elements.youtubeVideoIdInput.value = typeof this.settings.videoId === 'string'
-      ? this.settings.videoId
-      : '';
+    this.elements.youtubeClientIdInput.value = YOUTUBE_CHAT_BACKEND_URL
+      ? ''
+      : (typeof this.settings.clientId === 'string' ? this.settings.clientId : '');
+    this.elements.youtubeVideoIdInput.value = YOUTUBE_CHAT_BACKEND_URL
+      ? ''
+      : (typeof this.settings.videoId === 'string' ? this.settings.videoId : '');
   }
 
   createCountrySelectOptions() {
@@ -271,6 +292,10 @@ export class TournamentController {
       this.connectYouTube();
     });
     this.elements.youtubeDisconnectButton.addEventListener('click', () => this.youtubeChat.disconnect());
+    this.elements.youtubeBackendSetStreamButton.addEventListener(
+      'click',
+      () => this.configureRemoteStream()
+    );
     this.elements.simulatedVotingInput.addEventListener('change', () => this.renderChatMode());
     this.elements.simulatedVoteButton.addEventListener('click', () => this.castSimulatedVote());
     this.elements.simulatedSpeedBoostButton.addEventListener('click', () => this.simulateSpeedBoost());
@@ -280,10 +305,12 @@ export class TournamentController {
     const settings = {
       durationMinutes: this.durationMinutes,
       grandFinalCount: this.grandFinalCount,
-      arenaSpeed: this.arenaSpeed,
-      clientId: this.elements.youtubeClientIdInput.value.trim(),
-      videoId: this.elements.youtubeVideoIdInput.value.trim()
+      arenaSpeed: this.arenaSpeed
     };
+    if (!YOUTUBE_CHAT_BACKEND_URL) {
+      settings.clientId = this.elements.youtubeClientIdInput.value.trim();
+      settings.videoId = this.elements.youtubeVideoIdInput.value.trim();
+    }
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch (error) {
@@ -310,6 +337,28 @@ export class TournamentController {
       this.setChatStatus('error', error.message);
     } finally {
       this.elements.youtubeConnectButton.disabled = false;
+    }
+  }
+
+  async configureRemoteStream() {
+    this.elements.youtubeBackendSetStreamButton.disabled = true;
+    try {
+      const response = await fetch(`${YOUTUBE_CHAT_BACKEND_URL}/api/admin/stream`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.elements.youtubeBackendAdminKeyInput.value}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ videoUrl: this.elements.youtubeVideoIdInput.value })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `YouTube backend returned HTTP ${response.status}.`);
+      this.setChatStatus('connecting', 'Starting YouTube Live chat on Railway…');
+    } catch (error) {
+      console.error('Could not update the persistent YouTube stream.', error);
+      this.setChatStatus('error', error.message);
+    } finally {
+      this.elements.youtubeBackendSetStreamButton.disabled = false;
     }
   }
 
@@ -711,6 +760,9 @@ export class TournamentController {
     this.votersByCountry.clear();
     this.speedBoostedVoters.clear();
     this.roundSpeedBoosts = [];
+    this.lastSpeedBoostAnnouncement = '';
+    this.speedBoostPromptVisible = true;
+    this.nextSpeedBoostAnnouncementAt = 0;
     this.elements.speedBoostAnnouncement.textContent = SPEED_BOOST_PROMPT;
     this.elements.speedBoostAnnouncement.classList.remove('speed-boost-message-visible');
     this.voteTotal = 0;
@@ -1002,9 +1054,26 @@ export class TournamentController {
   }
 
   showSpeedBoostAnnouncement(boost) {
-    const announcement = this.elements.speedBoostAnnouncement;
-    announcement.textContent =
+    this.lastSpeedBoostAnnouncement =
       `@${boost.username}  +${boost.boostPercent}% SPEED · ${boost.country.name.toUpperCase()}`;
+    this.speedBoostPromptVisible = false;
+    this.nextSpeedBoostAnnouncementAt = performance.now() + SPEED_BOOST_ANNOUNCEMENT_INTERVAL_MS;
+    this.renderSpeedBoostAnnouncement(this.lastSpeedBoostAnnouncement);
+  }
+
+  updateSpeedBoostAnnouncement(now) {
+    if (!this.lastSpeedBoostAnnouncement || now < this.nextSpeedBoostAnnouncementAt) return;
+
+    this.speedBoostPromptVisible = !this.speedBoostPromptVisible;
+    this.nextSpeedBoostAnnouncementAt = now + SPEED_BOOST_ANNOUNCEMENT_INTERVAL_MS;
+    this.renderSpeedBoostAnnouncement(this.speedBoostPromptVisible
+      ? SPEED_BOOST_PROMPT
+      : this.lastSpeedBoostAnnouncement);
+  }
+
+  renderSpeedBoostAnnouncement(text) {
+    const announcement = this.elements.speedBoostAnnouncement;
+    announcement.textContent = text;
     announcement.classList.remove('speed-boost-message-visible');
     void announcement.offsetWidth;
     announcement.classList.add('speed-boost-message-visible');
@@ -1049,6 +1118,7 @@ export class TournamentController {
   }
 
   tick(now = performance.now()) {
+    this.updateSpeedBoostAnnouncement(now);
     this.updateWinnerAnnouncement(now);
     if (this.voteSpotlightCountry && now >= this.voteSpotlightUntil) {
       this.voteSpotlightCountry = null;

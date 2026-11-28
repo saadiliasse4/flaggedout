@@ -1744,6 +1744,14 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 #youtube-connection-status[data-state="error"] { color: #ff9aa8; }
 #youtube-connection-status[data-state="offline"] { color: #ffca78; }
 .youtube-setup-note { margin: 0; color: #7e91a6; font: 8px/1.5 'DM Mono', monospace; }
+.youtube-backend-mode { display: grid; gap: 8px; }
+.youtube-backend-mode[hidden] { display: none; }
+.youtube-backend-mode p { margin: 0; color: #7e91a6; font: 8px/1.5 'DM Mono', monospace; }
+.youtube-backend-mode .secondary-button { justify-content: center; text-decoration: none; }
+.youtube-backend-key-setting { grid-column: 1 / -1; }
+.youtube-backend-stream-button { width: 100%; justify-content: center; }
+.youtube-backend-key-setting[hidden], .youtube-backend-stream-button[hidden] { display: none; }
+.youtube-setting[hidden], .youtube-connection-buttons .secondary-button[hidden] { display: none; }
 .simulated-voting-setting { grid-column: 1 / -1; }
 .simulated-voting-setting input[type="checkbox"] { width: auto; min-height: auto; }
 .simulated-voting-note { grid-column: 1 / -1; margin: -5px 0 0; color: #7e91a6; font: 8px/1.4 'DM Mono', monospace; }

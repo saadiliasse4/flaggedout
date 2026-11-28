@@ -100,7 +100,7 @@
                 <div class="round-status-panel" aria-label="Round speed boosts">
                   <div class="round-current-panel">
                     <span class="speed-boost-card-icon" aria-hidden="true">🚀</span>
-                    <span class="speed-boost-announcement" id="speed-boost-announcement" aria-live="polite" aria-atomic="true">SPEED MONITORING</span>
+                    <span class="speed-boost-announcement" id="speed-boost-announcement" aria-live="polite" aria-atomic="true">TYPE SPEED = 10% BOOST</span>
                   </div>
                 </div>
               </section>
@@ -271,7 +271,13 @@
                     <button class="secondary-button" id="youtube-disconnect-button" type="button">DISCONNECT</button>
                   </div>
                   <p id="youtube-connection-status" data-state="disconnected" role="status" aria-live="polite">YouTube Live chat disconnected.</p>
-                  <p class="youtube-setup-note">Enable YouTube Data API v3 and configure this app’s origin in a Google OAuth Web client. Access tokens stay in memory and are not saved.</p>
+                  <p class="youtube-setup-note" id="youtube-setup-note">Enable YouTube Data API v3 and configure this app’s origin in a Google OAuth Web client. Access tokens stay in memory and are not saved.</p>
+                  <div class="youtube-backend-mode" id="youtube-backend-mode" hidden>
+                    <p>Authorize once from desktop Chrome. The Railway service keeps the Google account connected; enter a live URL below whenever you change streams.</p>
+                    <a class="secondary-button" id="youtube-backend-admin-link" href="#" target="_blank" rel="noopener noreferrer">OPEN YOUTUBE CONNECTION MANAGER</a>
+                  </div>
+                  <label class="setting youtube-backend-key-setting" id="youtube-backend-key-setting" hidden><span>RAILWAY CONNECTION MANAGER KEY</span><input id="youtube-backend-admin-key-input" type="password" autocomplete="off" placeholder="Enter your private manager key" /></label>
+                  <button class="secondary-button youtube-backend-stream-button" id="youtube-backend-set-stream-button" type="button" hidden>START / CHANGE LIVE CHAT</button>
                 </div>
                 <label class="setting simulated-vote-setting" data-settings-mode="game2"><span>TEST COUNTRY</span><select id="simulated-country-input"></select></label>
                 <label class="setting simulated-vote-setting" data-settings-mode="game2"><span>TEST USERNAME</span><input id="simulated-username-input" type="text" maxlength="32" value="TestViewer" /></label>
