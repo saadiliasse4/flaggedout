@@ -1148,8 +1148,8 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .tournament-flag {
   display: block;
   flex: 0 0 auto;
-  object-fit: contain;
-  background: #101725;
+  object-fit: cover;
+  background: transparent;
 }
 .recent-vote-flag {
   width: clamp(22px, 3.6vw, 38px);
@@ -1158,7 +1158,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   border: 1px solid rgba(245, 249, 255, .7);
   border-radius: 3px;
   background: #101725;
-  object-fit: contain;
+  object-fit: cover;
 }
 .recent-vote-name {
   overflow: hidden;
@@ -1225,7 +1225,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   border: 1px solid rgba(245, 249, 255, .56);
   border-radius: clamp(2px, .55vw, 6px);
   box-shadow: 0 0 10px rgba(99, 232, 255, .12);
-  object-fit: contain;
+  object-fit: cover;
   transition: opacity .12s ease, transform .12s ease;
 }
 .vote-leader-count {
@@ -1875,7 +1875,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .round-leaderboard { height: calc(100% - 15px); grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 3px; margin-top: 2px; overflow: hidden; }
   .leaderboard-row { grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); align-items: center; gap: 2px; border: 1px solid rgba(113, 155, 176, .25); border-radius: 3px; padding: 2px; overflow: hidden; }
   .leaderboard-rank { display: none; }
-  .leaderboard-flag { grid-column: 1; grid-row: 1; width: 14px; max-height: 10px; justify-self: start; aspect-ratio: 1.45; object-fit: contain; }
+  .leaderboard-flag { grid-column: 1; grid-row: 1; width: 14px; max-height: 10px; justify-self: start; aspect-ratio: 1.45; object-fit: cover; }
   .leaderboard-country { grid-column: 2; grid-row: 1; justify-self: start; max-width: 100%; overflow: hidden; font-size: 6px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
   .leaderboard-wins { grid-column: 3; grid-row: 1; justify-self: end; font-size: 6px; line-height: 1; white-space: nowrap; }
   .voting-instruction { right: 3%; bottom: .4%; left: 3%; height: 20%; }
@@ -1973,4 +1973,13 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   gap: 4px;
   min-height: 28px;
   font-size: 8px;
+}
+
+#app[data-layout="reference-portrait"] .previous-champion-flag,
+#app[data-layout="reference-portrait"] .winner-flag,
+#app[data-layout="reference-portrait"] .recent-vote-flag,
+#app[data-layout="reference-portrait"] .vote-leader-flag,
+#app[data-layout="reference-portrait"] .leaderboard-flag {
+  background: transparent;
+  object-fit: cover;
 }
