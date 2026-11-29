@@ -1126,14 +1126,14 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   min-width: 0;
   height: 100%;
   align-items: center;
-  gap: clamp(3px, .7vw, 8px);
+  gap: clamp(4px, .85vw, 9px);
   border-bottom: 1px solid rgba(105, 149, 169, .28);
   padding: 1px 2px;
 }
 .voter-avatar {
   display: grid;
-  width: clamp(20px, 3vw, 36px);
-  height: clamp(20px, 3vw, 36px);
+  width: clamp(24px, 3.6vw, 42px);
+  height: clamp(24px, 3.6vw, 42px);
   flex: 0 0 auto;
   place-items: center;
   overflow: hidden;
@@ -1152,7 +1152,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   background: transparent;
 }
 .recent-vote-flag {
-  width: clamp(22px, 3.6vw, 38px);
+  width: clamp(18px, 3vw, 32px);
   height: auto;
   aspect-ratio: 1.45;
   border: 1px solid rgba(245, 249, 255, .7);
@@ -1164,7 +1164,8 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   overflow: hidden;
   flex: 1 1 auto;
   color: #e7f0f9;
-  font-size: clamp(7px, 1.15vw, 13px);
+  font: 800 clamp(8px, 1.3vw, 14px)/1 'Manrope', sans-serif;
+  letter-spacing: -.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1838,11 +1839,11 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .tournament-section-heading > svg { width: 11px; height: 11px; }
   .recent-voters, .vote-leaders { gap: 2px; margin-top: 3px; }
   .recent-voters { height: calc(100% - 15px); }
-  .recent-vote-row { gap: 2px; padding: 0 1px; }
-  .voter-avatar { width: clamp(15px, 4.8vw, 18px); height: clamp(15px, 4.8vw, 18px); border-width: 1.5px; font-size: 7px; }
-  .recent-vote-flag { width: clamp(18px, 5.2vw, 22px); height: auto; aspect-ratio: 1.45; border-radius: 2px; }
-  .recent-vote-name { font-size: 7px; }
-  .recent-vote-count { display: block; font-size: 6.5px; }
+  .recent-vote-row { gap: 3px; padding: 1px 2px; }
+  .voter-avatar { width: clamp(17px, 5.2vw, 20px); height: clamp(17px, 5.2vw, 20px); border-width: 1.5px; font-size: 7px; }
+  .recent-vote-flag { width: clamp(14px, 4.2vw, 17px); height: auto; aspect-ratio: 1.45; border-radius: 2px; }
+  .recent-vote-name { font-size: 7.5px; }
+  .recent-vote-count { display: block; font-size: 6px; }
   .vote-leaders { height: calc(100% - 15px); }
   .vote-leader-card { min-height: 0; gap: 1px; padding: 2px; }
   .vote-leader-flag { width: clamp(16px, 5vw, 19px); height: auto; aspect-ratio: 1.45; }
