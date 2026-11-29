@@ -1172,7 +1172,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .recent-vote-count {
   flex: 0 0 auto;
   color: #6df0ab;
-  font-size: clamp(7px, 1.2vw, 14px);
+  font: 900 clamp(9px, 1.45vw, 16px)/1 'Manrope', sans-serif;
+  letter-spacing: -.015em;
+  text-shadow: 0 0 7px rgba(109, 240, 171, .32);
   white-space: nowrap;
 }
 .recent-votes-empty {
@@ -1843,7 +1845,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .voter-avatar { width: clamp(17px, 5.2vw, 20px); height: clamp(17px, 5.2vw, 20px); border-width: 1.5px; font-size: 7px; }
   .recent-vote-flag { width: clamp(14px, 4.2vw, 17px); height: auto; aspect-ratio: 1.45; border-radius: 2px; }
   .recent-vote-name { font-size: 7.5px; }
-  .recent-vote-count { display: block; font-size: 6px; }
+  .recent-vote-count { display: block; font-size: 8px; }
   .vote-leaders { height: calc(100% - 15px); }
   .vote-leader-card { min-height: 0; gap: 1px; padding: 2px; }
   .vote-leader-flag { width: clamp(16px, 5vw, 19px); height: auto; aspect-ratio: 1.45; }
