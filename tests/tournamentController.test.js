@@ -120,6 +120,58 @@ test('renders Railway gRPC streaming statistics', () => {
   assert.equal(elements.youtubeApiUptime.textContent, '1h 1m 1s');
 });
 
+test('applies a queued speed boost when its country enters the next arena', () => {
+  const countries = getCountries();
+  const country = countries.find(({ code }) => code === 'JP');
+  const currentCountry = countries.find(({ code }) => code === 'MA');
+  const appliedBoosts = [];
+  const announcements = [];
+  const controller = {
+    phase: 'regular',
+    activeBattleId: 4,
+    activeParticipants: [currentCountry],
+    votedCountryByVoter: new Map([['id:viewer', country]]),
+    speedBoostedVoters: new Set(),
+    pendingSpeedBoosts: new Map(),
+    speedBoostActivity: [],
+    roundSpeedBoosts: [],
+    onSpeedBoost: (boostCountry, details) => {
+      appliedBoosts.push({ country: boostCountry, ...details });
+      return true;
+    },
+    showSpeedBoostAnnouncement: (boost) => announcements.push(boost),
+    queueSpeedBoost: TournamentController.prototype.queueSpeedBoost,
+    recordSpeedBoost: TournamentController.prototype.recordSpeedBoost,
+    applyPendingSpeedBoosts: TournamentController.prototype.applyPendingSpeedBoosts,
+    onCountryEnteredArena: TournamentController.prototype.onCountryEnteredArena
+  };
+
+  assert.equal(
+    TournamentController.prototype.handleSpeedCommand.call(controller, 'id:viewer', 'Viewer'),
+    true
+  );
+  assert.equal(appliedBoosts.length, 0);
+  assert.equal(controller.pendingSpeedBoosts.get('id:viewer').battleId, 5);
+  assert.equal(
+    TournamentController.prototype.handleSpeedCommand.call(controller, 'id:viewer', 'Viewer'),
+    false
+  );
+
+  controller.phase = 'intro';
+  controller.activeBattleId = 5;
+  controller.activeParticipants = [country];
+  controller.onCountryEnteredArena('JP');
+
+  assert.deepEqual(appliedBoosts, [{
+    country,
+    voterKey: 'id:viewer',
+    username: 'Viewer',
+    boostPercent: 10
+  }]);
+  assert.equal(controller.pendingSpeedBoosts.size, 0);
+  assert.equal(announcements[0].country, country);
+});
+
 test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
     'tournament-number', 'tournament-chat-mode',

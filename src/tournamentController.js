@@ -153,6 +153,7 @@ export class TournamentController {
     this.speedBoostActivity = [];
     this.votedCountryByVoter = new Map();
     this.speedBoostedVoters = new Set();
+    this.pendingSpeedBoosts = new Map();
     this.roundSpeedBoosts = [];
     this.lastSpeedBoostAnnouncement = '';
     this.speedBoostPromptVisible = true;
@@ -444,15 +445,55 @@ export class TournamentController {
   }
 
   handleSpeedCommand(voterKey, username, avatarUrl = '') {
-    if (!['regular', 'grand-final'].includes(this.phase)) return false;
+    if (!['regular', 'intermission', 'intro', 'final-intermission', 'grand-final'].includes(this.phase)) {
+      return false;
+    }
     const country = this.votedCountryByVoter.get(voterKey);
-    if (!country || this.speedBoostedVoters.has(voterKey)) return false;
-    if (this.onSpeedBoost(country, {
+    if (
+      !country
+      || this.speedBoostedVoters.has(voterKey)
+      || this.pendingSpeedBoosts.has(voterKey)
+    ) return false;
+    const isActive = this.activeParticipants.some(
+      (participant) => participant.code === country.code
+    );
+    if (this.phase === 'intro') {
+      if (!isActive) return false;
+      return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId);
+    }
+    if (this.phase === 'intermission' || this.phase === 'final-intermission') {
+      if (
+        this.phase === 'final-intermission'
+        && !this.finalists.some((finalist) => finalist.code === country.code)
+      ) return false;
+      return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId + 1);
+    }
+    if (this.phase === 'regular' && !isActive) {
+      return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId + 1);
+    }
+    if (!isActive || this.onSpeedBoost(country, {
       voterKey,
       username,
       boostPercent: SPEED_BOOST_PERCENT
     }) === false) return false;
 
+    this.recordSpeedBoost(voterKey, username, avatarUrl, country);
+    return true;
+  }
+
+  queueSpeedBoost(voterKey, username, avatarUrl, country, battleId) {
+    this.pendingSpeedBoosts.set(voterKey, {
+      voterKey,
+      username,
+      avatarUrl,
+      country,
+      battleId
+    });
+    this.speedBoostedVoters.add(voterKey);
+    return true;
+  }
+
+  recordSpeedBoost(voterKey, username, avatarUrl, country) {
     this.speedBoostedVoters.add(voterKey);
     const at = Date.now();
     this.speedBoostActivity = this.speedBoostActivity.filter(
@@ -472,7 +513,34 @@ export class TournamentController {
       boostPercent: SPEED_BOOST_PERCENT
     });
     this.showSpeedBoostAnnouncement(this.roundSpeedBoosts.at(-1));
-    return true;
+  }
+
+  applyPendingSpeedBoosts(battleId, countryCode = null) {
+    for (const [voterKey, boost] of this.pendingSpeedBoosts) {
+      if (boost.battleId < battleId) {
+        this.pendingSpeedBoosts.delete(voterKey);
+        continue;
+      }
+      if (boost.battleId !== battleId) continue;
+      if (countryCode && boost.country.code !== countryCode) continue;
+      if (!this.activeParticipants.some((participant) => participant.code === boost.country.code)) {
+        this.pendingSpeedBoosts.delete(voterKey);
+        continue;
+      }
+      if (this.onSpeedBoost(boost.country, {
+        voterKey,
+        username: boost.username,
+        boostPercent: SPEED_BOOST_PERCENT
+      }) === false) continue;
+
+      this.pendingSpeedBoosts.delete(voterKey);
+      this.recordSpeedBoost(voterKey, boost.username, boost.avatarUrl, boost.country);
+    }
+  }
+
+  onCountryEnteredArena(countryCode) {
+    if (this.phase !== 'intro') return;
+    this.applyPendingSpeedBoosts(this.activeBattleId, String(countryCode).toUpperCase());
   }
 
   setEnabled(enabled) {
@@ -497,15 +565,16 @@ export class TournamentController {
     if (!this.enabled) return false;
     const id = String(message?.id || '');
     if (!this.rememberMessage(id)) return false;
-    if (!['regular', 'intermission', 'grand-final'].includes(this.phase)) return false;
 
     const username = String(message.username || 'YouTube viewer').trim() || 'YouTube viewer';
     const avatarUrl = String(message.avatarUrl || '');
     const voterId = String(message.voterId || '').trim();
     const voterKey = voterId ? `id:${voterId}` : `name:${username.toLowerCase()}`;
-    if (String(message.text || '').trim().toLowerCase() === 'speed') {
+    const isSpeedCommand = String(message.text || '').trim().toLowerCase() === 'speed';
+    if (isSpeedCommand) {
       return this.handleSpeedCommand(voterKey, username, avatarUrl);
     }
+    if (!['regular', 'intermission', 'grand-final'].includes(this.phase)) return false;
 
     const country = matchCountryVote(message.text, this.countries);
     if (!country) return false;
@@ -876,6 +945,8 @@ export class TournamentController {
       if (this.activeBattleId !== battleId || this.phase !== 'intro') return;
       this.phase = type === 'grand-final' ? 'grand-final' : 'regular';
       this.clearVotes();
+      this.applyPendingSpeedBoosts(battleId);
+      this.votedCountryByVoter.clear();
       this.renderAll();
     };
     const skipIntro = (error) => {
@@ -924,6 +995,7 @@ export class TournamentController {
         this.beginGrandFinal(now);
       } else {
         this.phase = 'intermission';
+        this.speedBoostedVoters.clear();
         this.nextActionAt = now + 1800;
       }
       return true;
@@ -952,6 +1024,7 @@ export class TournamentController {
       this.beginGrandFinal(now, WINNER_ANNOUNCEMENT_MS);
     } else {
       this.phase = 'intermission';
+      this.speedBoostedVoters.clear();
       this.nextActionAt = now + WINNER_ANNOUNCEMENT_MS;
       this.showWinnerAnnouncement(winner, {
         nextLabel: `NEXT ROUND STARTS IN ${WINNER_VOTER_DISPLAY_MS / 1000} SECONDS`
@@ -969,6 +1042,7 @@ export class TournamentController {
       this.grandFinalCount
     );
     if (!this.finalists.length) {
+      this.pendingSpeedBoosts.clear();
       this.phase = 'champion';
       this.nextActionAt = now + 5000;
       return;
@@ -981,6 +1055,7 @@ export class TournamentController {
   finishTournament(winner, now) {
     this.champion = winner;
     this.tournamentFinished = true;
+    this.pendingSpeedBoosts.clear();
     try {
       localStorage.setItem(CHAMPION_KEY, JSON.stringify({
         code: winner.code,
@@ -1187,6 +1262,9 @@ export class TournamentController {
     }
     if (!this.started || !this.enabled) return;
     this.updateSimulatedVoting(now);
+    if (['regular', 'grand-final'].includes(this.phase)) {
+      this.applyPendingSpeedBoosts(this.activeBattleId);
+    }
     if (this.phase === 'regular' && now >= this.tournamentEndsAt) {
       this.phase = 'waiting-final';
     }

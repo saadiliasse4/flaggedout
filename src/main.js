@@ -1682,6 +1682,7 @@ async function animateCountryEntry(participants) {
       if (!await waitForCountryEntryAnimation(flightAnimation, generation)) return false;
 
       stringArena.revealIntroBall(country.code);
+      tournamentController?.onCountryEnteredArena(country.code);
       const ripple = document.createElement('span');
       ripple.className = 'country-entry-ripple';
       ripple.style.left = `${destination.x - destination.size / 2}px`;
