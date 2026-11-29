@@ -244,20 +244,21 @@ const diagnosticBufferSizeLabel = document.getElementById('diagnostic-buffer-siz
 function updateAppViewport() {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const isLargePortraitViewport = viewportWidth > 700 && viewportWidth / viewportHeight < 4 / 5;
+  const isPortraitViewport = viewportWidth > 0 && viewportHeight > 0 && viewportWidth / viewportHeight < 1;
 
-  if (!isLargePortraitViewport || ui.game2Mode.checked) {
+  if (!isPortraitViewport) {
     app.style.removeProperty('width');
     app.style.removeProperty('height');
     app.style.removeProperty('zoom');
+    app.removeAttribute('data-layout');
     return;
   }
 
   const scale = viewportWidth / MOBILE_LAYOUT_WIDTH;
   app.style.width = `${MOBILE_LAYOUT_WIDTH}px`;
-  app.style.height = `${viewportHeight / scale}px`;
-  // Layout zoom keeps DOM text and CSS UI sharp at the output resolution.
+  app.style.height = '667px';
   app.style.zoom = `${scale}`;
+  app.dataset.layout = 'reference-portrait';
 }
 
 function getCanvasLayoutSize() {
@@ -803,6 +804,18 @@ function createRenderer() {
 function setRenderResolution() {
   if (!renderer) return;
   const { width, height } = getCanvasLayoutSize();
+  const portraitScale = window.innerWidth > 0 && window.innerHeight > 0
+    && window.innerWidth / window.innerHeight < 1
+    ? window.innerWidth / MOBILE_LAYOUT_WIDTH
+    : null;
+  if (portraitScale) {
+    const portraitPixelRatio = Math.min(4, portraitScale);
+    if (renderer.getPixelRatio() !== portraitPixelRatio) {
+      renderer.setPixelRatio(portraitPixelRatio);
+    }
+    renderer.shadowMap.enabled = false;
+    return;
+  }
   const aspect = width / height;
   const isVerticalFullHdViewport = Math.abs(aspect - 9 / 16) < 0.001;
   const devicePixelRatio = window.devicePixelRatio || 1;
@@ -821,6 +834,14 @@ function setRenderResolution() {
 function resize() {
   if (!renderer) return;
   updateAppViewport();
+  if (app.dataset.layout === 'reference-portrait' && ui.game2Mode.checked && game2Canvas) {
+    const portraitScale = window.innerWidth / MOBILE_LAYOUT_WIDTH;
+    const nativeArenaSize = Math.round(600 * portraitScale);
+    if (game2Canvas.width !== nativeArenaSize || game2Canvas.height !== nativeArenaSize) {
+      game2Canvas.width = nativeArenaSize;
+      game2Canvas.height = nativeArenaSize;
+    }
+  }
   const { width, height } = getCanvasLayoutSize();
   setRenderResolution();
   const aspect = width / height;

@@ -1410,16 +1410,38 @@ export class TournamentController {
   }
 
   renderChampion(now = performance.now()) {
-    const country = this.champion;
+    const spotlightActive = Boolean(
+      this.voteSpotlightCountry && now < this.voteSpotlightUntil
+    );
     this.elements.lastRoundWinnerFlag.removeAttribute('src');
     this.elements.lastRoundWinnerFlag.alt = '';
     this.elements.lastRoundWinnerName.textContent = 'NO CHAMPION YET';
-    if (!country) {
-      return;
+    if (this.champion) {
+      this.elements.lastRoundWinnerFlag.src = getFlagUrl(this.champion.code);
+      this.elements.lastRoundWinnerFlag.alt = `${this.champion.name} flag`;
+      this.elements.lastRoundWinnerName.textContent = this.champion.name;
     }
-    this.elements.lastRoundWinnerFlag.src = getFlagUrl(country.code);
-    this.elements.lastRoundWinnerFlag.alt = `${country.name} flag`;
-    this.elements.lastRoundWinnerName.textContent = country.name;
+
+    if (spotlightActive) {
+      const spotlightCountry = this.voteSpotlightCountry;
+      this.elements.previousChampionPanel.dataset.state = 'spotlight';
+      this.elements.previousChampionPanel.setAttribute('aria-label', 'Top voted country');
+      this.elements.previousChampionLabel.textContent = 'TOP VOTED COUNTRY';
+      this.elements.topVotedCount.textContent =
+        `${this.voteSpotlightVotes} ${this.voteSpotlightVotes === 1 ? 'VOTE' : 'VOTES'}`;
+      this.elements.topVotedCount.hidden = false;
+      if (spotlightCountry) {
+        this.elements.previousChampionFlag.src = getFlagUrl(spotlightCountry.code);
+        this.elements.previousChampionFlag.alt = `${spotlightCountry.name} flag`;
+        this.elements.previousChampionName.textContent = spotlightCountry.name;
+      }
+    } else {
+      this.elements.previousChampionPanel.dataset.state = 'champion';
+      this.elements.previousChampionPanel.setAttribute('aria-label', 'Last round winner');
+      this.elements.previousChampionLabel.textContent = 'LAST ROUND WINNER';
+      this.elements.topVotedCount.hidden = true;
+      this.renderWinner(this.lastWinner || null);
+    }
   }
 
   renderCountdown(now) {

@@ -1935,3 +1935,42 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
     animation: none;
   }
 }
+
+/* Single portrait design reference: the complete 375 x 667 layout is scaled once.
+   Higher portrait resolutions receive a sharper native canvas, not alternate CSS layout. */
+#app[data-layout="reference-portrait"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: none !important;
+  transform-origin: top left;
+  background: #000;
+}
+#app[data-layout="reference-portrait"][data-game-mode="game2"] .tournament-dashboard {
+  inset: 0 0 10px;
+  border-radius: 12px;
+}
+#app[data-layout="reference-portrait"][data-game-mode="game2"] .game2-arena-canvas {
+  top: 55.5%;
+  left: 50%;
+  width: min(51cqh, 100cqw, 340px);
+  height: min(51cqh, 100cqw, 340px);
+  transform: translate(-50%, -50%);
+}
+#app[data-layout="reference-portrait"] .tournament-number-badge {
+  top: 0.35%;
+  font-size: 7px;
+  opacity: .72;
+}
+#app[data-layout="reference-portrait"] .tournament-title {
+  top: 2.8%;
+  font-size: 23px;
+  line-height: 1;
+}
+#app[data-layout="reference-portrait"] .tournament-live-indicator {
+  top: 1.25%;
+  left: 2%;
+  gap: 4px;
+  min-height: 28px;
+  font-size: 8px;
+}
