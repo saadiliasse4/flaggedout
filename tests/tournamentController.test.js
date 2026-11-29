@@ -172,6 +172,47 @@ test('applies a queued speed boost when its country enters the next arena', () =
   assert.equal(announcements[0].country, country);
 });
 
+test('renders vote leaders with zero votes and multiple active voting countries', () => {
+  const countries = getCountries();
+  const elements = {
+    voteTotal: new FakeElement(),
+    recentVoters: new FakeElement(),
+    voteLeaders: new FakeElement()
+  };
+  const controller = {
+    elements,
+    countries,
+    votes: new Map(),
+    voteTotal: 0,
+    recentVotes: [],
+    phase: 'regular',
+    activeParticipants: [],
+    updateVoteSpotlight() {},
+    renderChampion() {}
+  };
+  const restoreDocument = installGlobal('document', {
+    createElement: () => new FakeElement(),
+    createDocumentFragment: () => new FakeElement()
+  });
+  try {
+    TournamentController.prototype.renderVotePanel.call(controller);
+    let cards = elements.voteLeaders.children[0].children;
+    assert.ok(cards.length > 0);
+    assert.ok(cards.every((card) => card.children[2].textContent === 'VOTES'));
+
+    controller.votes = new Map([['MA', 2], ['JP', 1]]);
+    controller.voteTotal = 3;
+    TournamentController.prototype.renderVotePanel.call(controller);
+    cards = elements.voteLeaders.children[0].children;
+    assert.equal(cards[0].dataset.countryCode, 'MA');
+    assert.equal(cards[0].children[2].textContent, 'LEADING');
+    assert.equal(cards[1].dataset.countryCode, 'JP');
+    assert.equal(cards[1].children[2].textContent, 'VOTES');
+  } finally {
+    restoreDocument();
+  }
+});
+
 test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
     'tournament-number', 'tournament-chat-mode',
