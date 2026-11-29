@@ -1402,7 +1402,7 @@ export class TournamentController {
       ? String(displayedCountries.length)
       : '';
     const leaders = document.createDocumentFragment();
-    for (const [index, country] of displayedCountries.entries()) {
+    for (const country of displayedCountries) {
       const card = makeElement('li', 'vote-leader-card');
       card.dataset.countryCode = country.code;
       card.setAttribute('aria-label', `${country.name}: ${this.votes.get(country.code) || 0} votes`);
