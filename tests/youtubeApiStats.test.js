@@ -31,6 +31,7 @@ test('persists request totals and quota counters across restarts', async (t) => 
 });
 
 test('blocks requests at the quota limit and resets daily usage at Pacific midnight', async (t) => {
+  assert.equal(DAILY_QUOTA_LIMIT, 8_000);
   const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-stats-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filePath = join(directory, 'stats.json');

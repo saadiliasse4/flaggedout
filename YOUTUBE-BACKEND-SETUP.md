@@ -103,7 +103,12 @@ Google authorization and the saved live URL. A stopped stream remains disabled
 across Railway restarts until **START / CHANGE LIVE CHAT** is explicitly used.
 Inactive broadcast discovery is limited to three attempts; transient stream
 retries are bounded. Quota exhaustion blocks retries for the rest of the
-Pacific-time quota day.
+Pacific-time quota day. The backend reserves and persists estimated quota
+before each YouTube API request and blocks at 8,000 units, leaving a 2,000-unit
+buffer below Google's default 10,000-unit daily quota. Quota state is stored as
+`/data/youtube-api-stats.json` beside the encrypted token on the Railway
+persistent volume. If the quota state cannot be loaded or persisted, requests
+fail closed.
 
 No new Railway environment variables are required. The frontend never falls
 back to direct browser polling if this Railway URL is missing or unavailable;

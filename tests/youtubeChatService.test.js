@@ -24,6 +24,7 @@ function makeStats() {
     messages: 0,
     canRequest() { return !this.blocked; },
     recordRequest(method, units) { this.requests.push({ method, units }); },
+    async flush() {},
     recordReconnection() { this.reconnections += 1; },
     recordMessages(count) { this.messages += count; },
     markQuotaExceeded() { this.blocked = true; },
@@ -34,8 +35,8 @@ function makeStats() {
         totalRequests: this.requests.length,
         dailyRequests: this.requests.length,
         estimatedDailyQuotaUsage: this.requests.reduce((sum, item) => sum + item.units, 0),
-        dailyQuotaLimit: 10_000,
-        remainingEstimatedQuota: 10_000,
+        dailyQuotaLimit: 8_000,
+        remainingEstimatedQuota: 8_000,
         reconnections: this.reconnections,
         messagesReceived: this.messages,
         connectionUptimeSeconds: 0,
@@ -177,6 +178,21 @@ test('opens one gRPC stream and delivers each live chat message once', async (t)
   assert.equal(chat.status.state, 'connected');
   assert.equal(chat.readMessages(`${chat.epoch}:0`).messages.length, 1);
   assert.equal(stats.messages, 1);
+});
+
+test('does not send YouTube API requests if quota reservation cannot be persisted', async (t) => {
+  const { chat, requests } = makeChat();
+  t.after(() => chat.stop());
+  chat.stats.flush = async () => {
+    throw new Error('quota file unavailable');
+  };
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+
+  assert.deepEqual(requests, []);
+  assert.equal(chat.call, null);
+  assert.equal(chat.running, false);
+  assert.equal(chat.status.state, 'error');
 });
 
 test('stops without retrying permanent REST errors', async (t) => {

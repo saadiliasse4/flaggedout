@@ -6,7 +6,6 @@ import {
 } from './voting.js';
 import {
   createYouTubeLiveChat,
-  preloadYouTubeIdentityServices,
   YOUTUBE_CHAT_BACKEND_URL
 } from './youtubeLiveChat.js';
 
@@ -200,8 +199,6 @@ export class TournamentController {
         this.elements.youtubeBackendAdminLink.href = `${YOUTUBE_CHAT_BACKEND_URL}/admin`;
       }
       void this.youtubeChat.connect();
-    } else if (this.elements.youtubeClientIdInput.value.trim()) {
-      this.preloadOAuth();
     }
     this.renderAll();
   }
@@ -293,7 +290,6 @@ export class TournamentController {
       this.onArenaSpeedChange(this.arenaSpeed);
       this.saveSettings();
     });
-    this.elements.youtubeClientIdInput.addEventListener('focus', () => this.preloadOAuth());
     this.elements.youtubeClientIdInput.addEventListener('change', () => this.saveSettings());
     this.elements.youtubeVideoIdInput.addEventListener('change', () => this.saveSettings());
     this.elements.youtubeConnectButton.addEventListener('click', () => {
@@ -322,12 +318,6 @@ export class TournamentController {
       console.error('Could not save tournament settings to this browser.', error);
       this.setChatStatus('error', 'Tournament settings could not be saved in this browser.');
     }
-  }
-
-  preloadOAuth() {
-    preloadYouTubeIdentityServices().catch((error) => {
-      this.setChatStatus('error', error.message);
-    });
   }
 
   async connectYouTube() {

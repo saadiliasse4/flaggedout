@@ -78,7 +78,7 @@ test('renders Railway gRPC streaming statistics', () => {
     connectionMethod: 'gRPC Streaming',
     totalRequests: 12,
     estimatedDailyQuotaUsage: 37,
-    dailyQuotaLimit: 10_000,
+    dailyQuotaLimit: 8_000,
     remainingEstimatedQuota: 9963,
     reconnections: 2,
     messagesReceived: 45,
@@ -113,7 +113,7 @@ test('renders Railway gRPC streaming statistics', () => {
   assert.equal(elements.youtubeApiMethod.textContent, 'gRPC Streaming');
   assert.equal(elements.youtubeApiState.textContent, 'Connected');
   assert.equal(elements.youtubeApiTotalRequests.textContent, '12');
-  assert.equal(elements.youtubeApiQuotaUsed.textContent.replace(/\s/g, ''), '37/10000units');
+  assert.equal(elements.youtubeApiQuotaUsed.textContent.replace(/\s/g, ''), '37/8000units');
   assert.equal(elements.youtubeApiQuotaRemaining.textContent.replace(/[^0-9]/g, ''), '9963');
   assert.equal(elements.youtubeApiReconnections.textContent, '2');
   assert.equal(elements.youtubeApiMessages.textContent, '45');

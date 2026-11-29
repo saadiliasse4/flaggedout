@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { loadSync } from '@grpc/proto-loader';
 import * as grpc from '@grpc/grpc-js';
 import { fileURLToPath } from 'node:url';
-import { YouTubeApiStats } from './youtubeApiStats.js';
+import { DAILY_QUOTA_LIMIT, YouTubeApiStats } from './youtubeApiStats.js';
 
 const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
 const MAX_QUEUED_MESSAGES = 1000;
@@ -246,8 +246,8 @@ export class YouTubeChatService {
         totalRequests: 0,
         dailyRequests: 0,
         estimatedDailyQuotaUsage: 0,
-        dailyQuotaLimit: 10_000,
-        remainingEstimatedQuota: 10_000,
+        dailyQuotaLimit: DAILY_QUOTA_LIMIT,
+        remainingEstimatedQuota: DAILY_QUOTA_LIMIT,
         requestsByMethod: {},
         reconnections: 0,
         messagesReceived: 0,
@@ -264,9 +264,30 @@ export class YouTubeChatService {
   }
 
   canRequest(units) {
-    if (!this.stats || this.stats.canRequest(units)) return true;
-    this.blockForQuota('Estimated daily quota limit reached; YouTube requests are paused.');
+    if (!this.stats) {
+      this.running = false;
+      this.cancelResources();
+      this.lastDisconnectionReason = 'Persistent YouTube API quota statistics are unavailable.';
+      this.setStatus('error', 'Quota safety state is unavailable; YouTube API requests are blocked.');
+      return false;
+    }
+    if (this.stats.canRequest(units)) return true;
+    this.blockForQuota('Daily YouTube API safety budget reached; requests are paused until Pacific midnight.');
     return false;
+  }
+
+  async persistQuotaReservation() {
+    try {
+      await this.stats.flush();
+    } catch (cause) {
+      console.error('Could not persist the YouTube API quota reservation.', cause);
+      const error = new Error(
+        'YouTube API quota safety state could not be persisted; live chat has been stopped.',
+        { cause }
+      );
+      error.code = 'QUOTA_STATE_PERSISTENCE_FAILED';
+      throw error;
+    }
   }
 
   cancelResources() {
@@ -295,6 +316,7 @@ export class YouTubeChatService {
         id: this.videoId
       });
       try {
+        await this.persistQuotaReservation();
         const response = await this.fetcher(`${YOUTUBE_API}/videos?${query}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal
@@ -428,6 +450,7 @@ export class YouTubeChatService {
       const streamRequestId = this.stats?.recordRequest(STREAM_METHOD, 5, {
         reason: `Open gRPC stream for chat ${this.liveChatId}`
       });
+      await this.persistQuotaReservation();
       this.streamRequestId = streamRequestId;
       if (isReconnect) this.stats?.recordReconnection();
       const call = this.streamClient.streamList(request, metadata);
@@ -447,7 +470,15 @@ export class YouTubeChatService {
         }
       });
     } catch (error) {
-      if (attempt === this.attempt) this.handleStreamError(error, attempt, this.call);
+      if (attempt !== this.attempt) return;
+      if (error.code === 'QUOTA_STATE_PERSISTENCE_FAILED') {
+        this.running = false;
+        this.cancelResources();
+        this.lastDisconnectionReason = error.message;
+        this.setStatus('error', error.message);
+        return;
+      }
+      this.handleStreamError(error, attempt, this.call);
     }
   }
 
