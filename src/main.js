@@ -246,7 +246,7 @@ function updateAppViewport() {
   const viewportHeight = window.innerHeight;
   const isLargePortraitViewport = viewportWidth > 700 && viewportWidth / viewportHeight < 4 / 5;
 
-  if (!isLargePortraitViewport) {
+  if (!isLargePortraitViewport || ui.game2Mode.checked) {
     app.style.removeProperty('width');
     app.style.removeProperty('height');
     app.style.removeProperty('zoom');

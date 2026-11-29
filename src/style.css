@@ -1872,12 +1872,12 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .last-round-winner strong { min-width: 0; max-width: calc(100% - 28px); font-size: 10px; }
   .tournament-leaderboard-panel .tournament-section-heading h3 { font-size: 8px; }
   .tournament-leaderboard-panel .tournament-section-heading > span { font-size: 7px; }
-  .round-leaderboard { height: calc(100% - 15px); grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 2px; margin-top: 1px; }
-  .leaderboard-row { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 0 2px; border: 1px solid rgba(113, 155, 176, .25); border-radius: 3px; padding: 1px; }
+  .round-leaderboard { height: calc(100% - 15px); grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 3px; margin-top: 2px; overflow: hidden; }
+  .leaderboard-row { grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); align-items: center; gap: 2px; border: 1px solid rgba(113, 155, 176, .25); border-radius: 3px; padding: 2px; overflow: hidden; }
   .leaderboard-rank { display: none; }
-  .leaderboard-flag { grid-column: 1; grid-row: 1; width: 14px; justify-self: center; }
-  .leaderboard-country { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; font-size: 6px; }
-  .leaderboard-wins { grid-column: 2; grid-row: 1; justify-self: center; font-size: 6px; }
+  .leaderboard-flag { grid-column: 1; grid-row: 1; width: 14px; max-height: 10px; justify-self: start; aspect-ratio: 1.45; object-fit: contain; }
+  .leaderboard-country { grid-column: 2; grid-row: 1; justify-self: start; max-width: 100%; overflow: hidden; font-size: 6px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-wins { grid-column: 3; grid-row: 1; justify-self: end; font-size: 6px; line-height: 1; white-space: nowrap; }
   .voting-instruction { right: 3%; bottom: .4%; left: 3%; height: 20%; }
   .voting-instruction h2 { font-size: 8px; }
   .voting-instruction p { font-size: 6px; }
