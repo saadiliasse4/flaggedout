@@ -221,6 +221,8 @@ export class StringArena {
       C: 300,
       R: 280,
       BR: 28,
+      closestResult: { x: 0, y: 0, d: 0 },
+      eliminatedScratch: [],
       introActive: false,
       introVisibleCodes: new Set(),
       samples: new Map(),
@@ -260,6 +262,7 @@ export class StringArena {
     this.elapsed = 0;
     this.winner = null;
     this.fx = [];
+    this.eliminatedScratch.length = 0;
     this.introActive = false;
     this.introVisibleCodes.clear();
 
@@ -282,6 +285,7 @@ export class StringArena {
         vx: BALL_BASE_SPEED * Math.cos(direction),
         vy: BALL_BASE_SPEED * Math.sin(direction),
         s: [],
+        stringBuffer: [],
         dead: false,
         target: null,
         think: this.rand(0.1, 0.6)
@@ -432,15 +436,16 @@ export class StringArena {
     };
   }
 
-  closest(ball, string, owner) {
+  closest(ball, string, owner, result = {}) {
     const dx = owner.x - string.x;
     const dy = owner.y - string.y;
     const progress = Math.max(0, Math.min(1,
       ((ball.x - string.x) * dx + (ball.y - string.y) * dy) / (dx * dx + dy * dy || 1)
     ));
-    const x = string.x + progress * dx;
-    const y = string.y + progress * dy;
-    return { x, y, d: Math.hypot(ball.x - x, ball.y - y) };
+    result.x = string.x + progress * dx;
+    result.y = string.y + progress * dy;
+    result.d = Math.hypot(ball.x - result.x, ball.y - result.y);
+    return result;
   }
 
   steer(ball, delta) {
@@ -623,24 +628,32 @@ export class StringArena {
       }
     }
 
-    const eliminated = [];
+    const eliminated = this.eliminatedScratch;
+    eliminated.length = 0;
     for (const ball of this.balls) {
       if (ball.dead) continue;
       const oldStringCount = ball.s.length;
-      ball.s = ball.s.filter((string) => {
-        if (string.age < 0.12) return true;
-        for (const attacker of this.balls) {
-          if (attacker === ball || attacker.dead) continue;
-          const hit = this.closest(attacker, string, ball);
-          if (hit.d < this.BR) {
-            this.play();
-            this.fx.push({ x: hit.x, y: hit.y, t: 0, color: ball.color, style: ball.style });
-            this.onCut({ owner: ball.name, attacker: attacker.name, total: this.cuts });
-            return false;
+      const remainingStrings = ball.stringBuffer;
+      remainingStrings.length = 0;
+      for (const string of ball.s) {
+        let cut = false;
+        if (string.age >= 0.12) {
+          for (const attacker of this.balls) {
+            if (attacker === ball || attacker.dead) continue;
+            const hit = this.closest(attacker, string, ball, this.closestResult);
+            if (hit.d < this.BR) {
+              this.play();
+              this.fx.push({ x: hit.x, y: hit.y, t: 0, color: ball.color, style: ball.style });
+              this.onCut({ owner: ball.name, attacker: attacker.name, total: this.cuts });
+              cut = true;
+              break;
+            }
           }
         }
-        return true;
-      });
+        if (!cut) remainingStrings.push(string);
+      }
+      ball.stringBuffer = ball.s;
+      ball.s = remainingStrings;
       if (oldStringCount && !ball.s.length) eliminated.push(ball);
     }
 
@@ -649,19 +662,36 @@ export class StringArena {
       this.fx.push({ x: ball.x, y: ball.y, t: 0, color: ball.color, style: ball.style, big: true });
       this.onEliminate(ball);
     }
+    eliminated.length = 0;
 
-    this.fx = this.fx.filter((effect) => (effect.t += delta) < 0.65);
-    const alive = this.balls.filter((ball) => !ball.dead);
-    if (alive.length <= 1) {
-      this.winner = alive[0]?.name || 'Draw';
-      this.onWinner(alive[0] || null);
+    this.updateEffects(delta);
+    let aliveCount = 0;
+    let survivor = null;
+    for (const ball of this.balls) {
+      if (ball.dead) continue;
+      aliveCount += 1;
+      survivor = ball;
     }
+    if (aliveCount <= 1) {
+      this.winner = survivor?.name || 'Draw';
+      this.onWinner(survivor);
+    }
+  }
+
+  updateEffects(delta) {
+    let writeIndex = 0;
+    for (let readIndex = 0; readIndex < this.fx.length; readIndex += 1) {
+      const effect = this.fx[readIndex];
+      effect.t += delta;
+      if (effect.t < 0.65) this.fx[writeIndex++] = effect;
+    }
+    this.fx.length = writeIndex;
   }
 
   update(delta) {
     const safeDelta = Math.min(0.04, Math.max(0, delta));
     if (this.winner) {
-      this.fx = this.fx.filter((effect) => (effect.t += safeDelta) < 0.65);
+      this.updateEffects(safeDelta);
       return;
     }
     for (let index = 0; index < 4; index++) this.step(safeDelta / 4);

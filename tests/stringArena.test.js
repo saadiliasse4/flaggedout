@@ -210,3 +210,30 @@ test('restores a country speed when a collision momentarily stops its velocity',
   assert.ok(Math.abs(Math.hypot(boostedBall.vx, boostedBall.vy) - 165) < 1e-9);
   assert.ok(Math.abs(Math.hypot(normalBall.vx, normalBall.vy) - 150) < 1e-9);
 });
+
+test('cuts a string at the same point while reusing the arena scratch result', () => {
+  const countries = getCountries().slice(0, 5);
+  const cuts = [];
+  const arena = new StringArena({ getContext: () => ({}) }, {
+    countries,
+    onCut: (cut) => cuts.push(cut)
+  });
+  const [owner, attacker, ...otherBalls] = arena.balls;
+  for (const ball of otherBalls) ball.dead = true;
+  owner.x = 240;
+  owner.y = 300;
+  owner.s = [{ x: 360, y: 300, age: 0.2 }];
+  attacker.x = 300;
+  attacker.y = 300;
+  attacker.s = [];
+  arena.elapsed = 1.5;
+
+  arena.step(0);
+
+  assert.equal(owner.s.length, 0);
+  assert.deepEqual(cuts, [{ owner: owner.name, attacker: attacker.name, total: 1 }]);
+  assert.deepEqual(
+    { x: arena.fx[0].x, y: arena.fx[0].y },
+    { x: 300, y: 300 }
+  );
+});
