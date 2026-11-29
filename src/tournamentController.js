@@ -15,7 +15,7 @@ const CHAMPION_KEY = 'flaggedout.tournament.champion.v1';
 const REGULAR_COUNTRY_COUNT = 5;
 const MAX_RECENT_VOTES = 3;
 const MAX_SEEN_MESSAGE_IDS = 20000;
-const MAX_TOP_VOTERS = 7;
+const MAX_TOP_VOTERS = 10;
 const TOP_VOTER_WINDOW_MS = 10 * 60_000;
 const SPEED_BOOST_PERCENT = 10;
 const SPEED_BOOST_PROMPT = 'TYPE SPEED = 10% BOOST TO YOUR COUNTRY';
@@ -755,7 +755,15 @@ export class TournamentController {
   renderLastTenVoters() {
     const voters = this.getTopVotersLastTenMinutes();
     const list = document.createDocumentFragment();
+    const visibleVoters = Math.min(voters.length, MAX_TOP_VOTERS);
     const totalVotes = voters.reduce((total, voter) => total + voter.votes, 0);
+    this.elements.championAnnouncement.dataset.topVoterTier = visibleVoters === 1
+      ? 'solo'
+      : visibleVoters <= 3
+        ? 'pair'
+        : visibleVoters <= 6
+          ? 'group'
+          : 'compact';
     this.elements.lastTenVoterTotal.textContent =
       `${voters.length} ${voters.length === 1 ? 'VOTER' : 'VOTERS'} · ${totalVotes} VOTES`;
     this.elements.lastTenVoterEmpty.hidden = voters.length > 0;
@@ -808,12 +816,12 @@ export class TournamentController {
       list.append(row);
     }
     this.elements.lastTenVoterList.replaceChildren(list);
-    const moreVoters = voters.length - MAX_TOP_VOTERS;
+    const moreVoters = voters.length - visibleVoters;
     this.elements.lastTenVoterMore.hidden = moreVoters <= 0;
     this.elements.lastTenVoterMore.textContent = moreVoters > 0
       ? `+ ${moreVoters} MORE ${moreVoters === 1 ? 'VOTER' : 'VOTERS'}`
       : '';
-    return Math.min(voters.length, MAX_TOP_VOTERS);
+    return visibleVoters;
   }
 
   castSimulatedVote(countryCode, username) {
@@ -1088,6 +1096,7 @@ export class TournamentController {
     }
     voters.sort((first, second) => second.votes - first.votes
       || first.username.localeCompare(second.username));
+    this.elements.championAnnouncement.dataset.voterCount = String(voters.length);
     this.elements.championAnnouncementLabel.textContent = champion
       ? 'TOURNAMENT CHAMPION'
       : 'COUNTRY WINS!';
@@ -1097,11 +1106,12 @@ export class TournamentController {
     this.elements.championVoterCount.textContent =
       `VOTED BY ${voters.length} ${voters.length === 1 ? 'PERSON' : 'PEOPLE'}`;
     const voterRows = document.createDocumentFragment();
-    if (!voters.length) {
-      voterRows.append(makeElement('li', 'winner-voters-empty', 'NO VOTES FOR THIS COUNTRY YET'));
-    }
     for (const voter of voters.slice(0, 4)) {
-      const row = makeElement('li', 'winner-voter');
+      const singleVoter = voters.length === 1;
+      const row = makeElement(
+        'li',
+        singleVoter ? 'winner-voter winner-voter-featured' : 'winner-voter'
+      );
       row.addEventListener('animationstart', (event) => {
         if (event.animationName === 'winner-voter-surprise') this.onVoterReveal(voter);
       }, { once: true });
@@ -1134,6 +1144,14 @@ export class TournamentController {
         )
       );
       row.append(avatar, copy);
+      if (singleVoter) {
+        const country = makeElement('span', 'winner-voter-country');
+        country.append(
+          makeFlagImage(winner, 'winner-voter-country-flag'),
+          makeElement('span', 'winner-voter-country-name', winner.name)
+        );
+        row.append(country);
+      }
       voterRows.append(row);
     }
     this.elements.championVoters.replaceChildren(voterRows);
@@ -1156,7 +1174,8 @@ export class TournamentController {
         ? (visibleVoters - 1) * TOP_VOTER_REVEAL_INTERVAL_MS + TOP_VOTER_REVEAL_DURATION_MS
         : 0;
       this.announcementVotersAt = now + WINNER_FLAG_REVEAL_MS;
-      this.announcementHoldAt = this.announcementVotersAt + revealDuration;
+      this.announcementHoldAt =
+        this.announcementVotersAt + revealDuration + WINNER_VOTER_DISPLAY_MS;
       this.nextActionAt = this.announcementHoldAt + SPEED_KING_DURATION_MS;
     } else {
       this.announcementVotersAt = this.nextActionAt - WINNER_VOTER_DISPLAY_MS;

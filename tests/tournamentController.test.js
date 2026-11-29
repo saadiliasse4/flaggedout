@@ -120,6 +120,158 @@ test('renders Railway gRPC streaming statistics', () => {
   assert.equal(elements.youtubeApiUptime.textContent, '1h 1m 1s');
 });
 
+test('hides empty winner voters and features only a single voter', () => {
+  const winner = getCountries().find(({ code }) => code === 'JP');
+  const elements = {
+    simulatedVotingInput: new FakeElement(),
+    championAnnouncement: new FakeElement(),
+    championAnnouncementLabel: new FakeElement(),
+    championAnnouncementFlag: new FakeElement(),
+    championAnnouncementName: new FakeElement(),
+    championVoterCount: new FakeElement(),
+    championVoters: new FakeElement(),
+    championVoterMore: new FakeElement(),
+    championRestartLabel: new FakeElement()
+  };
+  const controller = {
+    elements,
+    votersByCountry: new Map(),
+    nextActionAt: 5000,
+    onVoterReveal() {},
+    onAnnouncementStage() {}
+  };
+  const restoreDocument = installGlobal('document', {
+    createElement: () => new FakeElement(),
+    createDocumentFragment: () => new FakeElement()
+  });
+  const renderWinner = (voters) => {
+    controller.votersByCountry.set(winner.code, new Map(
+      voters.map((voter, index) => [`voter-${index}`, voter])
+    ));
+    TournamentController.prototype.showWinnerAnnouncement.call(controller, winner, { now: 1000 });
+    return elements.championVoters.children[0].children;
+  };
+
+  try {
+    let rows = renderWinner([]);
+    assert.equal(elements.championAnnouncement.dataset.voterCount, '0');
+    assert.equal(rows.length, 0);
+
+    const soloVoter = { username: 'Solo', avatarUrl: 'https://example.com/avatar.png', votes: 1 };
+    rows = renderWinner([soloVoter]);
+    assert.equal(elements.championAnnouncement.dataset.voterCount, '1');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].className, 'winner-voter winner-voter-featured');
+    assert.equal(rows[0].children[0].children[0].src, soloVoter.avatarUrl);
+    assert.equal(rows[0].children[1].children[0].textContent, '@Solo');
+    assert.equal(rows[0].children[2].children[0].src, getFlagUrl(winner.code));
+    assert.equal(rows[0].children[2].children[1].textContent, winner.name);
+
+    rows = renderWinner([
+      { username: 'First', avatarUrl: '', votes: 1 },
+      { username: 'Second', avatarUrl: '', votes: 1 }
+    ]);
+    assert.equal(elements.championAnnouncement.dataset.voterCount, '2');
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((row) => row.className === 'winner-voter'));
+
+    rows = renderWinner(Array.from({ length: 4 }, (_, index) => ({
+      username: `Voter ${index + 1}`,
+      avatarUrl: '',
+      votes: 1
+    })));
+    assert.equal(elements.championAnnouncement.dataset.voterCount, '4');
+    assert.equal(rows.length, 4);
+    assert.ok(rows.every((row) => row.className === 'winner-voter'));
+  } finally {
+    restoreDocument();
+  }
+});
+
+test('shows ten recent voters and scales the announcement duration to the reveal sequence', () => {
+  const winner = getCountries().find(({ code }) => code === 'JP');
+  let voters = Array.from({ length: 12 }, (_, index) => ({
+    username: `Recent ${index + 1}`,
+    avatarUrl: '',
+    votes: 1,
+    speedPercent: 0,
+    favoriteCountry: winner
+  }));
+  const elements = {
+    championAnnouncement: new FakeElement(),
+    lastTenVoterTotal: new FakeElement(),
+    lastTenVoterEmpty: new FakeElement(),
+    lastTenVoterList: new FakeElement(),
+    lastTenVoterMore: new FakeElement(),
+    simulatedVotingInput: new FakeElement(),
+    championAnnouncementLabel: new FakeElement(),
+    championAnnouncementFlag: new FakeElement(),
+    championAnnouncementName: new FakeElement(),
+    championVoterCount: new FakeElement(),
+    championVoters: new FakeElement(),
+    championVoterMore: new FakeElement(),
+    championRestartLabel: new FakeElement()
+  };
+  const controller = {
+    elements,
+    votersByCountry: new Map(),
+    getTopVotersLastTenMinutes: () => voters,
+    renderLastTenVoters: TournamentController.prototype.renderLastTenVoters,
+    onVoterReveal() {},
+    onAnnouncementStage() {}
+  };
+  const restoreDocument = installGlobal('document', {
+    createElement: () => new FakeElement(),
+    createDocumentFragment: () => new FakeElement()
+  });
+
+  try {
+    assert.equal(TournamentController.prototype.renderLastTenVoters.call(controller), 10);
+    assert.equal(elements.championAnnouncement.dataset.topVoterTier, 'compact');
+    let rows = elements.lastTenVoterList.children[0].children;
+    assert.equal(rows.length, 10);
+    assert.equal(rows[9].children[0].textContent, '#10');
+    assert.equal(elements.lastTenVoterMore.textContent, '+ 2 MORE VOTERS');
+
+    voters = voters.slice(0, 2);
+    TournamentController.prototype.renderLastTenVoters.call(controller);
+    assert.equal(elements.championAnnouncement.dataset.topVoterTier, 'pair');
+    voters = voters.slice(0, 1);
+    TournamentController.prototype.renderLastTenVoters.call(controller);
+    assert.equal(elements.championAnnouncement.dataset.topVoterTier, 'solo');
+
+    voters = [];
+    TournamentController.prototype.showWinnerAnnouncement.call(controller, winner, {
+      champion: true,
+      now: 1000
+    });
+    assert.equal(
+      controller.announcementHoldAt - controller.announcementVotersAt,
+      4000
+    );
+
+    voters = Array.from({ length: 12 }, (_, index) => ({
+      username: `Recent ${index + 1}`,
+      avatarUrl: '',
+      votes: 1,
+      speedPercent: 0,
+      favoriteCountry: winner
+    }));
+    TournamentController.prototype.showWinnerAnnouncement.call(controller, winner, {
+      champion: true,
+      now: 1000
+    });
+    assert.equal(
+      controller.announcementHoldAt - controller.announcementVotersAt,
+      9400
+    );
+    assert.equal(controller.nextActionAt - controller.announcementVotersAt, 12400);
+    assert.equal(controller.nextActionAt - 1000, 14100);
+  } finally {
+    restoreDocument();
+  }
+});
+
 test('applies a queued speed boost when its country enters the next arena', () => {
   const countries = getCountries();
   const country = countries.find(({ code }) => code === 'JP');
@@ -439,7 +591,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
       country: getCountries().find((country) => country.code === 'JP'),
       at: finalVote.at - 1_000
     },
-    ...Array.from({ length: 6 }, (_, index) => ({
+    ...Array.from({ length: 9 }, (_, index) => ({
       ...finalVote,
       voterKey: `id:recent-${index}`,
       username: `Recent Voter ${index + 1}`,
@@ -458,9 +610,9 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'champion');
   assert.equal(elements.get('champion-announcement-label').textContent, 'TOURNAMENT CHAMPION');
   assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 1 PERSON');
-  assert.equal(elements.get('last-ten-voter-total').textContent, '7 VOTERS · 8 VOTES');
+  assert.equal(elements.get('last-ten-voter-total').textContent, '10 VOTERS · 11 VOTES');
   const lastTenRows = elements.get('last-ten-voter-list').children[0].children;
-  assert.equal(lastTenRows.length, 7);
+  assert.equal(lastTenRows.length, 10);
   assert.match(lastTenRows[0].attributes.get('aria-label'), /@Final Voter, 2 votes/);
   assert.match(lastTenRows[0].attributes.get('aria-label'), new RegExp(champion.name));
   assert.equal(lastTenRows[0].children[2].children[1].textContent, '2 VOTES  ·  +20% SPEED');
@@ -472,11 +624,11 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(announcementStages.at(-1).stage, 'top-voters');
   assert.equal(elements.get('champion-restart-label').textContent, 'REVEALING TOP VOTERS');
   assert.ok(Math.abs(controller.nextActionAt - controller.announcementHoldAt - 3000) < 1e-6);
-  assert.ok(Math.abs(controller.announcementHoldAt - controller.announcementVotersAt - 3900) < 1e-6);
+  assert.ok(Math.abs(controller.announcementHoldAt - controller.announcementVotersAt - 9400) < 1e-6);
   for (const row of lastTenRows) {
     row.dispatchEvent({ type: 'animationstart', animationName: 'top-voter-surprise' });
   }
-  assert.equal(voterRevealSounds, revealSoundsBeforeFinal + 7);
+  assert.equal(voterRevealSounds, revealSoundsBeforeFinal + 10);
   controller.tick(controller.announcementHoldAt - 1);
   assert.equal(elements.get('champion-restart-label').textContent, 'REVEALING TOP VOTERS');
   controller.tick(controller.announcementHoldAt);

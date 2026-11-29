@@ -1532,6 +1532,33 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .winner-voter-votes { display: block; margin-top: 3px; color: #ffd778; font: 700 clamp(8px, .75vw, 10px)/1.1 'DM Mono', monospace; white-space: nowrap; }
 .winner-voter-more { color: #d7dce2; font: 700 clamp(8px, .8vw, 10px)/1 'DM Mono', monospace; }
 .winner-voters-empty { grid-column: 1 / -1; padding: 10px 4px; color: #aeb8c2; font: 700 clamp(8px, .9vw, 11px)/1.2 'DM Mono', monospace; }
+.champion-announcement[data-voter-count="0"] .winner-voter-summary { display: none; }
+.champion-announcement[data-stage="voters"][data-voter-count="1"] { inset: 12% 0 10%; }
+.champion-announcement[data-voter-count="1"] .winner-voter-list { grid-template-columns: minmax(0, 1fr); }
+.champion-announcement[data-voter-count="1"] .winner-voter-featured {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(8px, 1.5vh, 14px);
+  padding: clamp(12px, 2vh, 20px);
+  text-align: center;
+}
+.champion-announcement[data-voter-count="1"] .winner-voter-featured .winner-voter-avatar {
+  width: clamp(76px, 13vw, 112px);
+  height: clamp(76px, 13vw, 112px);
+  font-size: 32px;
+}
+.champion-announcement[data-voter-count="1"] .winner-voter-featured .winner-voter-copy { text-align: center; }
+.champion-announcement[data-voter-count="1"] .winner-voter-featured .winner-voter-name {
+  font-size: clamp(18px, 3.8vw, 30px);
+}
+.champion-announcement[data-voter-count="1"] .winner-voter-featured .winner-voter-votes {
+  margin-top: 6px;
+  font-size: clamp(10px, 1.2vw, 13px);
+}
+.winner-voter-country { display: flex; align-items: center; justify-content: center; gap: 8px; color: #fff1c8; }
+.winner-voter-country-flag { width: clamp(28px, 4vw, 38px); height: auto; aspect-ratio: 1.45; border: 1px solid rgba(255,255,255,.55); border-radius: 3px; object-fit: cover; }
+.winner-voter-country-name { font: 800 clamp(14px, 2vw, 18px)/1 'Manrope', sans-serif; }
 .champion-restart-label { color: #c5a75f; font-size: clamp(8px, 1vw, 12px); letter-spacing: .12em; }
 .champion-announcement[data-stage="flag"] .winner-voter-summary { display: none; }
 .champion-announcement[data-stage="flag"] .champion-card {
@@ -1567,16 +1594,16 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .last-ten-voters-window { border: 1px solid rgba(255, 205, 91, .55); border-radius: 8px; padding: 5px 8px; background: rgba(37, 28, 12, .72); color: #ffd778; font: 800 clamp(8px, .9vw, 11px)/1.2 'DM Mono', monospace; letter-spacing: .08em; text-align: center; }
 .last-ten-voter-total { color: #ffd778; font: 700 clamp(8px, .8vw, 10px)/1 'DM Mono', monospace; letter-spacing: .06em; }
 .last-ten-voter-list { display: grid; width: 100%; height: 100%; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: clamp(3px, .45vw, 5px); margin: 0; padding: 0; list-style: none; }
-.last-ten-voter { display: grid; min-width: 0; min-height: clamp(36px, 4vw, 46px); grid-template-columns: clamp(24px, 3vw, 32px) clamp(34px, 4vw, 44px) minmax(0, 1fr) clamp(62px, 7vw, 84px); align-items: center; gap: clamp(5px, .8vw, 9px); border: 1px solid rgba(255, 205, 91, .32); border-radius: 8px; padding: 4px clamp(5px, .8vw, 9px); background: rgba(24, 27, 30, .72); }
+.last-ten-voter { display: grid; min-width: 0; min-height: clamp(36px, 4vw, 46px); grid-template-columns: clamp(24px, 3vw, 32px) clamp(42px, 4.8vw, 54px) minmax(0, 1fr) clamp(62px, 7vw, 84px); align-items: center; gap: clamp(5px, .8vw, 9px); border: 1px solid rgba(255, 205, 91, .32); border-radius: 8px; padding: 4px clamp(5px, .8vw, 9px); background: rgba(24, 27, 30, .72); }
 .last-ten-voter:nth-child(1) { border-color: rgba(255, 205, 91, .82); box-shadow: 0 0 12px rgba(255, 205, 91, .16), inset 0 0 12px rgba(255, 205, 91, .08); }
 .last-ten-voter-rank { display: grid; width: clamp(22px, 2.7vw, 29px); aspect-ratio: 1; place-items: center; border: 1px solid rgba(255, 205, 91, .62); border-radius: 50%; background: rgba(24, 27, 30, .9); color: #fff1c8; font: 800 clamp(8px, .9vw, 11px)/1 'DM Mono', monospace; }
 .last-ten-voter-rank[data-rank="1"] { color: #ffd778; box-shadow: 0 0 9px rgba(255, 218, 122, .24); }
 .last-ten-voter-rank[data-rank="2"], .last-ten-voter-rank[data-rank="3"] { color: #fff1c8; }
-.last-ten-voter-avatar { display: grid; width: clamp(32px, 3.8vw, 42px); aspect-ratio: 1; place-items: center; overflow: hidden; border: 3px solid rgba(255, 205, 91, .86); border-radius: 50%; background: #39434a; box-shadow: 0 0 0 3px rgba(255, 205, 91, .12), 0 0 14px rgba(255, 205, 91, .18); color: white; font: 800 13px 'DM Mono', monospace; }
+.last-ten-voter-avatar { display: grid; width: clamp(40px, 4.6vw, 52px); aspect-ratio: 1; place-items: center; overflow: hidden; border: 3px solid rgba(255, 205, 91, .86); border-radius: 50%; background: #39434a; box-shadow: 0 0 0 3px rgba(255, 205, 91, .12), 0 0 14px rgba(255, 205, 91, .18); color: white; font: 800 15px 'DM Mono', monospace; }
 .last-ten-voter:nth-child(1) .last-ten-voter-avatar { border-color: #ffda7a; box-shadow: 0 0 0 3px rgba(255, 218, 122, .14); }
 .last-ten-voter-avatar-image { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .last-ten-voter-copy { display: grid; min-width: 0; justify-items: start; gap: 3px; text-align: left; }
-.last-ten-voter-name { overflow: hidden; max-width: 100%; color: #f4f8fc; font: 800 clamp(9px, 1vw, 12px)/1.1 'Manrope', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.last-ten-voter-name { overflow: hidden; max-width: 100%; color: #f4f8fc; font: 800 clamp(12px, 1.3vw, 16px)/1.1 'Manrope', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .last-ten-voter-stats { color: #ffd778; font: 800 clamp(7px, .78vw, 9px)/1 'DM Mono', monospace; letter-spacing: .015em; white-space: nowrap; }
 .last-ten-voter:nth-child(1) .last-ten-voter-stats { color: #ffda7a; }
 .last-ten-voter-country { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 5px; }
@@ -1599,6 +1626,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(5) { animation-delay: 2s; }
 .champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(6) { animation-delay: 2.5s; }
 .champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(7) { animation-delay: 3s; }
+.champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(8) { animation-delay: 3.5s; }
+.champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(9) { animation-delay: 4s; }
+.champion-announcement[data-stage="top-voters"] .last-ten-voter:nth-child(10) { animation-delay: 4.5s; }
 .champion-announcement[data-stage="top-voters"] .champion-restart-label { color: #c5a75f; }
 .champion-announcement[data-stage="speed-king"] {
   inset: 0;
@@ -1893,10 +1923,10 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .winner-voter-summary { gap: 5px; padding: 7px; }
   .winner-voter-heading { font-size: 9px; }
   .winner-voter-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .winner-voter { grid-template-columns: clamp(40px, 11vw, 46px) minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 4px; padding: 4px; }
-  .winner-voter-avatar { width: clamp(40px, 11vw, 46px); height: clamp(40px, 11vw, 46px); font-size: 14px; }
+  .winner-voter { grid-template-columns: clamp(44px, 12vw, 50px) minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 8px; padding: 5px; }
+  .winner-voter-avatar { width: clamp(44px, 12vw, 50px); height: clamp(44px, 12vw, 50px); font-size: 15px; }
   .winner-voter-copy { text-align: left; }
-  .winner-voter-name { font-size: clamp(8px, 2.35vw, 9px); }
+  .winner-voter-name { font-size: clamp(9px, 2.6vw, 11px); }
   .winner-voter-votes { font-size: clamp(7px, 2vw, 8px); }
   .winner-voter-more { font-size: 8px; }
   .champion-restart-label { font-size: 8px; letter-spacing: .05em; }
@@ -1913,16 +1943,93 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .last-ten-voters-window { padding: 5px 8px; font-size: 8px; }
   .last-ten-voter-total { font-size: 8px; }
   .last-ten-voter-list { gap: 5px; }
-  .last-ten-voter { min-height: 0; grid-template-columns: 28px 44px minmax(0, 1fr) 68px; gap: 6px; padding: 5px 7px; }
+  .last-ten-voter { min-height: 0; grid-template-columns: 28px 52px minmax(0, 1fr) 68px; gap: 6px; padding: 5px 7px; }
   .last-ten-voter-rank { width: 25px; font-size: 8px; }
-  .last-ten-voter-avatar { width: 42px; height: 42px; font-size: 14px; }
+  .last-ten-voter-avatar { width: 48px; height: 48px; font-size: 16px; }
   .last-ten-voter-copy { gap: 3px; }
-  .last-ten-voter-name { font-size: clamp(10px, 2.8vw, 12px); }
+  .last-ten-voter-name { font-size: clamp(12px, 3.2vw, 14px); }
   .last-ten-voter-stats { font-size: 7px; }
   .last-ten-voter-country { gap: 4px; }
   .last-ten-voter-flag { width: 26px; border-width: 2px; }
   .last-ten-voter-country-name { font-size: 7px; }
   .last-ten-voter-more, .last-ten-voter-empty { font-size: 8px; }
+}
+
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: clamp(8px, 1.5vh, 14px);
+  padding: clamp(12px, 2vh, 20px);
+  text-align: center;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-rank {
+  width: 34px;
+  font-size: 12px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-avatar {
+  width: clamp(86px, 14vw, 132px);
+  height: clamp(86px, 14vw, 132px);
+  font-size: 30px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-copy {
+  justify-items: center;
+  gap: 7px;
+  text-align: center;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-name {
+  font-size: clamp(22px, 3vw, 34px);
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-stats {
+  font-size: clamp(10px, 1vw, 13px);
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-country {
+  justify-content: center;
+  gap: 8px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-flag {
+  width: 40px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="solo"] .last-ten-voter-country-name {
+  font-size: 12px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter {
+  grid-template-columns: 30px clamp(58px, 8vw, 82px) minmax(0, 1fr) clamp(70px, 9vw, 100px);
+  gap: 8px;
+  padding: 8px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter-avatar {
+  width: clamp(58px, 8vw, 78px);
+  height: clamp(58px, 8vw, 78px);
+  font-size: 22px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter-name {
+  font-size: clamp(16px, 2vw, 21px);
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter-stats {
+  font-size: clamp(9px, 1vw, 12px);
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter-flag {
+  width: 32px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="pair"] .last-ten-voter-country-name {
+  font-size: 10px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="group"] .last-ten-voter {
+  grid-template-columns: 28px clamp(50px, 6vw, 68px) minmax(0, 1fr) clamp(64px, 8vw, 90px);
+  gap: 7px;
+  padding: 6px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="group"] .last-ten-voter-avatar {
+  width: clamp(50px, 6vw, 62px);
+  height: clamp(50px, 6vw, 62px);
+  font-size: 18px;
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="group"] .last-ten-voter-name {
+  font-size: clamp(14px, 1.6vw, 18px);
+}
+.champion-announcement[data-stage="top-voters"][data-top-voter-tier="group"] .last-ten-voter-country-name {
+  font-size: 9px;
 }
 
 @media (prefers-reduced-motion: reduce) {
