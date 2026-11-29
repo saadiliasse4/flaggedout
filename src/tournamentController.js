@@ -1372,14 +1372,22 @@ export class TournamentController {
 
   renderWinner(winner) {
     if (!winner) {
-      this.elements.lastRoundWinnerFlag.removeAttribute('src');
-      this.elements.lastRoundWinnerFlag.alt = '';
-      this.elements.lastRoundWinnerName.textContent = 'WAITING FOR WINNER';
+      this.elements.previousChampionPanel.dataset.state = 'champion';
+      this.elements.previousChampionPanel.setAttribute('aria-label', 'Last round winner');
+      this.elements.previousChampionLabel.textContent = 'LAST ROUND WINNER';
+      this.elements.topVotedCount.hidden = true;
+      this.elements.previousChampionFlag.removeAttribute('src');
+      this.elements.previousChampionFlag.alt = '';
+      this.elements.previousChampionName.textContent = 'WAITING FOR WINNER';
       return;
     }
-    this.elements.lastRoundWinnerFlag.src = getFlagUrl(winner.code);
-    this.elements.lastRoundWinnerFlag.alt = `${winner.name} flag`;
-    this.elements.lastRoundWinnerName.textContent = winner.name;
+    this.elements.previousChampionPanel.dataset.state = 'champion';
+    this.elements.previousChampionPanel.setAttribute('aria-label', 'Last round winner');
+    this.elements.previousChampionLabel.textContent = 'LAST ROUND WINNER';
+    this.elements.topVotedCount.hidden = true;
+    this.elements.previousChampionFlag.src = getFlagUrl(winner.code);
+    this.elements.previousChampionFlag.alt = `${winner.name} flag`;
+    this.elements.previousChampionName.textContent = winner.name;
   }
 
   renderLeaderboard() {
@@ -1402,33 +1410,16 @@ export class TournamentController {
   }
 
   renderChampion(now = performance.now()) {
-    const spotlightActive = Boolean(
-      this.voteSpotlightCountry && now < this.voteSpotlightUntil
-    );
-    const country = spotlightActive ? this.voteSpotlightCountry : this.champion;
-    this.elements.previousChampionPanel.dataset.state = spotlightActive ? 'spotlight' : 'champion';
-    this.elements.previousChampionPanel.setAttribute(
-      'aria-label',
-      spotlightActive ? 'Top voted country' : 'Last tournament champion'
-    );
-    this.elements.previousChampionLabel.textContent = spotlightActive
-      ? 'TOP VOTED COUNTRY'
-      : 'LAST TOURNAMENT CHAMPION';
-    this.elements.topVotedCount.textContent = spotlightActive
-      ? `${this.voteSpotlightVotes} ${this.voteSpotlightVotes === 1 ? 'VOTE' : 'VOTES'}`
-      : '';
-    this.elements.topVotedCount.hidden = !spotlightActive;
+    const country = this.champion;
+    this.elements.lastRoundWinnerFlag.removeAttribute('src');
+    this.elements.lastRoundWinnerFlag.alt = '';
+    this.elements.lastRoundWinnerName.textContent = 'NO CHAMPION YET';
     if (!country) {
-      this.elements.previousChampionFlag.removeAttribute('src');
-      this.elements.previousChampionFlag.alt = '';
-      this.elements.previousChampionName.textContent = spotlightActive
-        ? ''
-        : 'NO CHAMPION YET';
       return;
     }
-    this.elements.previousChampionFlag.src = getFlagUrl(country.code);
-    this.elements.previousChampionFlag.alt = `${country.name} flag`;
-    this.elements.previousChampionName.textContent = country.name;
+    this.elements.lastRoundWinnerFlag.src = getFlagUrl(country.code);
+    this.elements.lastRoundWinnerFlag.alt = `${country.name} flag`;
+    this.elements.lastRoundWinnerName.textContent = country.name;
   }
 
   renderCountdown(now) {
