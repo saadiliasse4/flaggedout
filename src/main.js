@@ -26,6 +26,11 @@ import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } fr
 import { chooseNonRepeatingNumber, chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
 import { StringArena } from './stringArena.js';
 import { createTournamentController } from './tournamentController.js';
+import {
+  createRenderScheduler,
+  DEFAULT_RENDER_FPS,
+  isClassicSimulationActive
+} from './gameLoopScheduling.js';
 
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
@@ -148,7 +153,7 @@ let nextCycleTimer = 0;
 let lastNextCycleSecond = 0;
 const OPENING_SHOT_AIM_DURATION = 0.32;
 const OPENING_SHOT_INTERVAL = 0.18;
-const RENDER_FRAME_INTERVAL = 1 / 30;
+const renderScheduler = createRenderScheduler(DEFAULT_RENDER_FPS);
 const PORTRAIT_RENDER_WIDTH = 1080;
 const FULL_HD_RENDER_WIDTH = 1920;
 const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
@@ -362,7 +367,7 @@ function setRenderingEngine(engine) {
     if (renderer2D) renderer2D.profilingEnabled = false;
     benchmarkStatusMessage = 'Benchmark stopped because the rendering engine changed; gameplay resumed.';
     lastFrame = performance.now();
-    renderAccumulator = 0;
+    renderScheduler.reset();
   }
   stopLivePerformanceBenchmark('rendering engine changed.');
   try {
@@ -651,7 +656,7 @@ function startRendererBenchmark() {
   if (renderer2D) renderer2D.profilingEnabled = renderingEngine === 'canvas2d';
   const now = performance.now();
   lastFrame = now;
-  renderAccumulator = 0;
+  renderScheduler.reset();
   benchmarkRun = {
     engine: renderingEngine,
     resolution: `${activeCanvas.width} × ${activeCanvas.height}`,
@@ -675,7 +680,7 @@ function resumeBenchmarkGameplay() {
   if (renderer2D) renderer2D.profilingEnabled = false;
   benchmarkStatusMessage = 'Benchmark stopped; live gameplay resumed.';
   lastFrame = performance.now();
-  renderAccumulator = 0;
+  renderScheduler.reset();
   lastPerformanceRenderTime = null;
   lastPerformanceUiContext = null;
   if (state === 'PLAYING') ui.startLastWinnerAlerts();
@@ -1901,13 +1906,17 @@ function handleAction(action, enabled) {
     }
   } else if (action === 'game-mode-selected') {
     updateAppViewport();
-    renderAccumulator = 0;
+    renderScheduler.reset();
     lastFrame = performance.now();
     tournamentController?.setEnabled(enabled);
     if (enabled) {
       stopSoldierAnnouncement();
       ui.stopLastWinnerAlerts();
       eliminationAudio.stopAndClear();
+      cycleEffects?.setEnabled(false);
+      resetBattle();
+      state = 'MENU';
+      ui.setState(state);
     } else {
       stringArena?.disableSound();
       updateBackgroundMusic();
@@ -2267,7 +2276,6 @@ function removeEliminated() {
 
 let deltaTime = 0;
 let simulationDelta = 0;
-let renderAccumulator = 0;
 function animate(now) {
   requestAnimationFrame(animate);
   const updateStartedAt = performance.now();
@@ -2277,7 +2285,8 @@ function animate(now) {
   deltaTime = Math.min(actualFrameTime / 1000, 0.06);
   lastFrame = frameNow;
   const frameTime = actualFrameTime;
-  const active = state === 'PLAYING' && !benchmarkFrozen;
+  const game2Selected = ui.game2Mode.checked;
+  const active = isClassicSimulationActive(state, benchmarkFrozen, game2Selected);
   lastPhysicsUpdateTime = 0;
   lastHudUpdateTime = null;
   const gameSpeed = Number(ui.speed.value);
@@ -2338,10 +2347,10 @@ function animate(now) {
     }
   }
 
-  if (ui.game2Mode.checked) {
+  if (game2Selected) {
     tournamentController?.tick(performance.now());
     stringArena.update(deltaTime);
-    stringArena.draw();
+    if (renderScheduler.shouldRender(deltaTime)) stringArena.draw();
     lastAnimationUpdateTime = performance.now() - updateStartedAt;
   } else {
     const animationDelta = benchmarkFrozen ? 0 : active ? simulationDelta : deltaTime;
@@ -2373,9 +2382,8 @@ function animate(now) {
       shake = Math.max(0, shake - deltaTime);
     }
     lastAnimationUpdateTime = performance.now() - updateStartedAt;
-    renderAccumulator += deltaTime;
     let renderTime = 0;
-    if (renderAccumulator >= RENDER_FRAME_INTERVAL) {
+    if (renderScheduler.shouldRender(deltaTime)) {
       const shouldMeasureRender = diagnosticsOpen || state === 'PLAYING';
       const renderStarted = shouldMeasureRender ? performance.now() : 0;
       if (renderingEngine === 'webgl') renderer.render(scene, camera);
@@ -2385,7 +2393,6 @@ function animate(now) {
         renderTime = renderFinished - renderStarted;
         recordPerformanceFrame(renderStarted, renderFinished);
       }
-      renderAccumulator %= RENDER_FRAME_INTERVAL;
     }
     if (diagnosticsOpen) recordRenderDiagnostics(now, frameTime, renderTime);
   }
@@ -2471,7 +2478,7 @@ async function init() {
         }
         benchmarkFrozen = false;
         lastFrame = performance.now();
-        renderAccumulator = 0;
+        renderScheduler.reset();
       } else if (!document.hidden && state === 'PLAYING') {
         ui.startLastWinnerAlerts();
         scheduleSoldierAnnouncement();
