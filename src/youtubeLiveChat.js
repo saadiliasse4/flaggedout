@@ -161,7 +161,13 @@ export class RemoteYouTubeLiveChat {
         this.cursor = `${resultEpoch}:0`;
         result = await readMessages(this.cursor);
       }
-      for (const message of result.messages || []) this.onMessage(message);
+      const messages = result.messages || [];
+      for (let index = 0; index < messages.length; index += 1) {
+        this.onMessage(messages[index]);
+        if ((index + 1) % 50 === 0 && index + 1 < messages.length) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      }
       this.cursor = result.cursor || this.cursor;
       this.pollDelay = REMOTE_POLL_INTERVAL_MS;
       this.connecting = false;

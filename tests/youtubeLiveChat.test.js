@@ -38,12 +38,12 @@ test('reads persistent chat status and forwards new backend messages', async (t)
     messagesCursor = new URL(String(url)).searchParams.get('cursor');
     return new Response(JSON.stringify({
       cursor: 'backend-epoch:1',
-      messages: [{
-        id: 'remote-message',
+      messages: Array.from({ length: 101 }, (_, index) => ({
+        id: `remote-message-${index}`,
         text: 'Morocco',
-        username: 'Viewer',
-        voterId: 'viewer-channel'
-      }]
+        username: `Viewer ${index}`,
+        voterId: `viewer-channel-${index}`
+      }))
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   t.after(() => {
@@ -67,8 +67,10 @@ test('reads persistent chat status and forwards new backend messages', async (t)
     authorizationState: 'authorized',
     statistics
   });
-  assert.equal(received[0].id, 'remote-message');
-  assert.equal(received[0].voterId, 'viewer-channel');
+  assert.equal(received.length, 101);
+  assert.equal(received[0].id, 'remote-message-0');
+  assert.equal(received[0].voterId, 'viewer-channel-0');
+  assert.equal(received.at(-1).id, 'remote-message-100');
   assert.equal(messagesCursor, 'backend-epoch:0');
   chat.closeSession();
 });

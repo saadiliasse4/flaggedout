@@ -59,6 +59,10 @@
             activeYouTubeWorkers: result.activeYouTubeWorkers,
             activeGrpcConnections: result.activeGrpcConnections,
             pendingRetryTimers: result.pendingRetryTimers,
+            connectionDurationMs: result.connectionDurationMs,
+            retryCount: result.retryCount,
+            nextRetryAt: result.nextRetryAt,
+            lastDisconnection: result.lastDisconnection,
             statistics: result.statistics,
             lastDisconnectionReason: result.lastDisconnectionReason
           }, null, 2);

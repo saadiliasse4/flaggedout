@@ -64,7 +64,8 @@ function makeChat({
   stats = makeStats(),
   fetcher,
   streamClient = makeStreamClient(),
-  random = Math.random
+  random = Math.random,
+  retryResetAfterStableMs = 60_000
 } = {}) {
   const requests = [];
   const chat = new YouTubeChatService({
@@ -80,7 +81,8 @@ function makeChat({
     }),
     streamClient,
     stats,
-    random
+    random,
+    retryResetAfterStableMs
   });
   return { chat, requests, stats, streamClient };
 }
@@ -247,7 +249,7 @@ test('cancels a pending video lookup when STOP LIVE CHAT is pressed', async (t) 
   assert.equal(streamClient.calls.length, 0);
 });
 
-test('stops after the bounded number of transient gRPC retries', async (t) => {
+test('stops after the configured number of consecutive transient gRPC retries', async (t) => {
   const { chat } = makeChat();
   t.after(() => chat.stop());
   chat.running = true;
@@ -258,6 +260,43 @@ test('stops after the bounded number of transient gRPC retries', async (t) => {
   assert.equal(chat.running, false);
   assert.equal(chat.retryTimer, null);
   assert.match(chat.status.message, /bounded temporary retries/);
+});
+
+test('resets the bounded retry counter after a stable gRPC connection', async (t) => {
+  const { chat, streamClient } = makeChat({ retryResetAfterStableMs: 1 });
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  chat.retryAttempt = 5;
+  streamClient.calls[0].call.emit('metadata');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(chat.retryAttempt, 0);
+});
+
+test('exposes sanitized gRPC error details and retry/quota diagnostics', async (t) => {
+  const { chat, streamClient } = makeChat({ random: () => 0.5 });
+  const originalError = console.error;
+  console.error = () => {};
+  t.after(() => {
+    console.error = originalError;
+    chat.stop();
+  });
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  streamClient.calls[0].call.emit('error', Object.assign(
+    new Error('Socket closed: Bearer sensitive-access-token'),
+    { code: 14, details: 'RST_STREAM: Bearer sensitive-access-token' }
+  ));
+
+  const { lastDisconnection } = chat.statusPayload();
+  assert.equal(lastDisconnection.grpcErrorCode, 14);
+  assert.match(lastDisconnection.errorMessage, /Bearer \[redacted\]/);
+  assert.match(lastDisconnection.errorDetails, /RST_STREAM/);
+  assert.equal(lastDisconnection.retryCount, 1);
+  assert.ok(lastDisconnection.nextRetryAt);
+  assert.equal(lastDisconnection.estimatedQuotaConsumption, 6);
+  assert.equal(JSON.stringify(lastDisconnection).includes('sensitive-access-token'), false);
 });
 
 test('STOP LIVE CHAT clears a scheduled reconnect before it can open another stream', async (t) => {
@@ -328,6 +367,62 @@ test('classifies invalid credentials, disabled chat, and inactive live streaming
   assert.equal(classifyYouTubeError(new Error('liveChatDisabled')), 'broadcast-ended');
   assert.equal(classifyYouTubeError(new Error('liveStreamingNotEnabled')), 'inactive-broadcast');
   assert.equal(classifyYouTubeError(Object.assign(new Error('permission denied'), { code: 7 })), 'fatal');
+});
+
+test('refreshes an expired gRPC access token and automatically reopens the stream', async (t) => {
+  const streamClient = makeStreamClient();
+  let tokenNumber = 0;
+  const refreshRequests = [];
+  const chat = new YouTubeChatService({
+    accessTokenProvider: async (_refreshToken, forceRefresh) => {
+      refreshRequests.push(forceRefresh);
+      return {
+      token: `short-lived-token-${++tokenNumber}`,
+      expiresAt: Date.now() + 60_000
+      };
+    },
+    fetcher: async () => new Response(JSON.stringify({
+      items: [{
+        snippet: { liveBroadcastContent: 'live', liveChatId: 'active-chat' },
+        liveStreamingDetails: { activeLiveChatId: 'active-chat' }
+      }]
+    }), { status: 200 }),
+    streamClient,
+    stats: makeStats()
+  });
+  t.after(() => chat.stop());
+  chat.scheduleRetry = () => {};
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  streamClient.calls[0].call.emit('error', Object.assign(
+    new Error('Access token expired.'),
+    { code: 16 }
+  ));
+
+  assert.equal(chat.running, true);
+  assert.equal(chat.accessToken, null);
+  await chat.openStream(chat.attempt, true);
+
+  assert.equal(streamClient.calls.length, 2);
+  assert.equal(tokenNumber, 2);
+  assert.deepEqual(refreshRequests, [false, true]);
+  assert.equal(streamClient.calls[1].metadata.get('authorization')[0], 'Bearer short-lived-token-2');
+});
+
+test('stops when Google rejects the refresh token as invalid_grant', async (t) => {
+  const { chat, streamClient } = makeChat();
+  t.after(() => chat.stop());
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+
+  streamClient.calls[0].call.emit('error', Object.assign(
+    new Error('Refresh authorization was revoked.'),
+    { code: 16, oauthError: 'invalid_grant' }
+  ));
+
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+  assert.equal(chat.status.state, 'error');
+  assert.equal(chat.authorizationState, 'expired');
 });
 
 test('does not open a duplicate upstream stream for the active video', async (t) => {

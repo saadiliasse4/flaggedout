@@ -302,7 +302,11 @@ async function handleRequest(request, response) {
         activeYouTubeWorkers: status.activeYouTubeWorkers,
         activeGrpcConnections: status.activeGrpcConnections,
         pendingRetryTimers: status.pendingRetryTimers,
-        lastDisconnectionReason: status.lastDisconnectionReason
+        lastDisconnectionReason: status.lastDisconnectionReason,
+        lastDisconnection: status.lastDisconnection,
+        connectionDurationMs: status.connectionDurationMs,
+        retryCount: status.retryCount,
+        nextRetryAt: status.nextRetryAt
       }
     });
     return;

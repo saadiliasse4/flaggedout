@@ -14,6 +14,7 @@ const MAX_DISCOVERY_ATTEMPTS = 3;
 const MAX_TRANSIENT_RETRIES = 8;
 const MIN_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 5 * 60_000;
+const RETRY_RESET_AFTER_STABLE_MS = 60_000;
 
 const packageDefinition = loadSync(
   fileURLToPath(new URL('./proto/stream_list.proto', import.meta.url)),
@@ -55,6 +56,12 @@ function getErrorText(error) {
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+}
+
+function safeErrorMessage(error) {
+  return String(error?.details || error?.message || 'Unknown YouTube error')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/((?:access|refresh)_token["'=:\s]+)[^&\s,"}]+/gi, '$1[redacted]');
 }
 
 export function classifyYouTubeError(error) {
@@ -145,7 +152,8 @@ export class YouTubeChatService {
     streamClient = createYouTubeStreamClient(),
     stats = null,
     random = Math.random,
-    now = Date.now
+    now = Date.now,
+    retryResetAfterStableMs = RETRY_RESET_AFTER_STABLE_MS
   }) {
     this.accessTokenProvider = accessTokenProvider;
     this.onStatus = onStatus;
@@ -156,11 +164,13 @@ export class YouTubeChatService {
     this.stats = stats;
     this.random = random;
     this.now = now;
+    this.retryResetAfterStableMs = retryResetAfterStableMs;
     this.refreshToken = null;
     this.videoId = null;
     this.liveChatId = null;
     this.accessToken = null;
     this.accessTokenExpiresAt = 0;
+    this.forceAccessTokenRefresh = false;
     this.connectionStartedAt = 0;
     this.connectionOpenedAt = 0;
     this.nextPageToken = null;
@@ -168,6 +178,7 @@ export class YouTubeChatService {
     this.lookupController = null;
     this.accessTokenController = null;
     this.retryTimer = null;
+    this.retryResetTimer = null;
     this.running = false;
     this.attempt = 0;
     this.retryAttempt = 0;
@@ -181,6 +192,8 @@ export class YouTubeChatService {
     this.authorizationState = 'unauthorized';
     this.status = { state: 'disconnected', message: 'YouTube Live chat disconnected.' };
     this.lastDisconnectionReason = null;
+    this.lastDisconnection = null;
+    this.nextRetryAt = null;
     this.tokenRefreshGeneration = 0;
     this.streamRequestId = null;
   }
@@ -239,6 +252,12 @@ export class YouTubeChatService {
       activeGrpcConnections: this.call ? 1 : 0,
       pendingRetryTimers: this.retryTimer ? 1 : 0,
       lastDisconnectionReason: this.lastDisconnectionReason,
+      lastDisconnection: this.lastDisconnection,
+      retryCount: this.retryAttempt,
+      nextRetryAt: this.nextRetryAt,
+      connectionDurationMs: this.connectionOpenedAt
+        ? Math.max(0, this.now() - this.connectionOpenedAt)
+        : this.lastDisconnection?.connectionDurationMs || 0,
       statistics: this.stats?.snapshot(
         this.connectionOpenedAt ? Math.floor((this.now() - this.connectionOpenedAt) / 1000) : 0
       ) || {
@@ -294,6 +313,8 @@ export class YouTubeChatService {
     this.tokenRefreshGeneration += 1;
     clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    clearTimeout(this.retryResetTimer);
+    this.retryResetTimer = null;
     this.accessTokenController?.abort();
     this.accessTokenController = null;
     this.lookupController?.abort();
@@ -386,6 +407,9 @@ export class YouTubeChatService {
     this.connectionOpenedAt = 0;
     this.retryAttempt = 0;
     this.discoveryAttempt = 0;
+    this.nextRetryAt = null;
+    this.lastDisconnection = null;
+    this.forceAccessTokenRefresh = false;
     this.epoch = randomUUID();
     this.latestSequence = 0;
     this.messages = [];
@@ -435,8 +459,9 @@ export class YouTubeChatService {
       }
 
       if (!this.canRequest(5)) return;
-      const accessToken = await this.getAccessToken();
+      const accessToken = await this.getAccessToken(this.forceAccessTokenRefresh);
       if (attempt !== this.attempt || !this.running) return;
+      this.forceAccessTokenRefresh = false;
       if (!this.canRequest(5)) return;
 
       const metadata = new grpc.Metadata();
@@ -461,12 +486,36 @@ export class YouTubeChatService {
         if (attempt !== this.attempt || this.call !== call || this.streamRequestId !== streamRequestId) return;
         this.stats?.recordRequestResult?.(streamRequestId, true);
         this.streamRequestId = null;
+        clearTimeout(this.retryResetTimer);
+        this.retryResetTimer = setTimeout(() => {
+          this.retryResetTimer = null;
+          if (attempt === this.attempt && this.call === call && this.running) {
+            this.retryAttempt = 0;
+            this.discoveryAttempt = 0;
+          }
+        }, this.retryResetAfterStableMs);
+        this.retryResetTimer.unref?.();
       });
       call.on('data', (response) => this.handleStreamData(response, attempt, call));
       call.on('error', (error) => this.handleStreamError(error, attempt, call));
+      let finalStatus = null;
+      call.on('status', (status) => {
+        finalStatus = status;
+        if (status.code !== grpc.status.OK && this.call === call && attempt === this.attempt) {
+          const error = new Error(status.details || `gRPC stream ended with status ${status.code}.`);
+          error.code = status.code;
+          error.details = status.details;
+          this.handleStreamError(error, attempt, call);
+        }
+      });
       call.on('end', () => {
         if (this.call === call && attempt === this.attempt) {
-          this.handleStreamError(new Error('YouTube streaming connection ended.'), attempt, call);
+          const error = new Error(finalStatus?.details || 'YouTube streaming connection ended.');
+          if (finalStatus) {
+            error.code = finalStatus.code;
+            error.details = finalStatus.details;
+          }
+          this.handleStreamError(error, attempt, call);
         }
       });
     } catch (error) {
@@ -528,12 +577,32 @@ export class YouTubeChatService {
     if (attempt !== this.attempt || (call && this.call !== call) || !this.running) return;
     this.stats?.recordRequestResult?.(this.streamRequestId, false);
     this.streamRequestId = null;
+    const disconnectedAt = this.now();
+    const connectionDurationMs = this.connectionOpenedAt
+      ? Math.max(0, disconnectedAt - this.connectionOpenedAt)
+      : 0;
     this.call = null;
     this.connectionOpenedAt = 0;
+    clearTimeout(this.retryResetTimer);
+    this.retryResetTimer = null;
     call?.cancel();
 
     const errorType = classifyYouTubeError(error);
-    this.lastDisconnectionReason = `${errorType}: ${error.message || 'Unknown YouTube error'}`;
+    const errorMessage = safeErrorMessage({ message: error.message || 'Unknown YouTube error' });
+    const errorDetails = error.details ? safeErrorMessage({ message: error.details }) : null;
+    this.lastDisconnectionReason = `${errorType}: ${errorMessage}`;
+    this.lastDisconnection = {
+      timestamp: new Date(disconnectedAt).toISOString(),
+      reason: errorType,
+      grpcErrorCode: error.code ?? null,
+      errorMessage,
+      errorDetails,
+      connectionDurationMs,
+      retryCount: this.retryAttempt,
+      nextRetryAt: null,
+      estimatedQuotaConsumption: this.stats?.snapshot().estimatedDailyQuotaUsage ?? null
+    };
+    console.error('[YouTube Live chat] Connection failed.', this.lastDisconnection);
     if (errorType === 'quota-exceeded') {
       this.blockForQuota(`YouTube daily quota exceeded. Live chat is stopped: ${error.message}`);
       return;
@@ -547,10 +616,17 @@ export class YouTubeChatService {
       return;
     }
     if (errorType === 'authorization-expired') {
-      this.running = false;
-      this.authorizationState = 'expired';
-      this.cancelResources();
-      this.setStatus('error', 'Google authorization expired or was revoked. Reconnect from Chrome.');
+      if (error.oauthError === 'invalid_grant' || error.status === 401) {
+        this.running = false;
+        this.authorizationState = 'expired';
+        this.cancelResources();
+        this.setStatus('error', 'Google refresh authorization expired or was revoked. Reconnect from Chrome.');
+        return;
+      }
+      this.accessToken = null;
+      this.accessTokenExpiresAt = 0;
+      this.forceAccessTokenRefresh = true;
+      this.scheduleRetry(attempt, error, false);
       return;
     }
     if (errorType === 'fatal') {
@@ -569,6 +645,7 @@ export class YouTubeChatService {
       this.running = false;
       this.cancelResources();
       this.lastDisconnectionReason = 'Inactive broadcast discovery reached three attempts; manual restart required.';
+      this.nextRetryAt = null;
       this.setStatus('offline', 'Live chat is inactive. Manual restart is required after the broadcast becomes live.');
       this.discoveryAttempt = 0;
       return;
@@ -577,16 +654,36 @@ export class YouTubeChatService {
       this.running = false;
       this.cancelResources();
       this.lastDisconnectionReason = `Temporary YouTube reconnects reached ${MAX_TRANSIENT_RETRIES} attempts; manual restart required.`;
+      this.nextRetryAt = null;
       this.setStatus('error', 'YouTube streaming stopped after bounded temporary retries. Restart live chat manually.');
       return;
     }
     const baseDelay = discovering ? 15_000 : (rateLimited ? 30_000 : MIN_RETRY_DELAY_MS);
     const delay = Math.min(MAX_RETRY_DELAY_MS, baseDelay * (2 ** Math.min(count, 10)));
     const jitteredDelay = Math.round(delay * (0.8 + this.random() * 0.4));
+    const retryAt = this.now() + jitteredDelay;
+    this.nextRetryAt = retryAt;
+    if (this.lastDisconnection) {
+      this.lastDisconnection.retryCount = discovering ? this.discoveryAttempt : this.retryAttempt;
+      this.lastDisconnection.nextRetryAt = new Date(retryAt).toISOString();
+    }
     if (!discovering) this.setStatus('reconnecting', `Reconnecting to YouTube Live chat in ${Math.ceil(jitteredDelay / 1000)} seconds.`);
     else this.setStatus('connecting', `Waiting for the live chat; checking again in ${Math.ceil(jitteredDelay / 1000)} seconds.`);
+    console.warn('[YouTube Live chat] Reconnect scheduled.', {
+      reason: this.lastDisconnectionReason || safeErrorMessage(error),
+      grpcErrorCode: error?.code ?? null,
+      errorMessage: safeErrorMessage({ message: error?.message }),
+      errorDetails: error?.details
+        ? safeErrorMessage({ message: error.details })
+        : null,
+      connectionDurationMs: this.lastDisconnection?.connectionDurationMs ?? 0,
+      retryCount: this.lastDisconnection?.retryCount ?? count + 1,
+      nextRetryAt: new Date(retryAt).toISOString(),
+      estimatedQuotaConsumption: this.stats?.snapshot().estimatedDailyQuotaUsage ?? null
+    });
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
+      this.nextRetryAt = null;
       void this.openStream(attempt, !discovering);
     }, jitteredDelay);
     this.retryTimer.unref?.();
@@ -595,6 +692,7 @@ export class YouTubeChatService {
   blockForQuota(message) {
     this.stats?.markQuotaExceeded();
     this.lastDisconnectionReason = message;
+    this.nextRetryAt = null;
     this.attempt += 1;
     this.running = false;
     this.cancelResources();
@@ -605,6 +703,7 @@ export class YouTubeChatService {
   finishBroadcast(message) {
     const endedVideoId = this.videoId;
     this.lastDisconnectionReason = message;
+    this.nextRetryAt = null;
     this.attempt += 1;
     this.running = false;
     this.cancelResources();
@@ -621,6 +720,7 @@ export class YouTubeChatService {
 
   stopLiveChat(message = 'Live chat stopped. Google authorization remains saved.') {
     this.lastDisconnectionReason = message;
+    this.nextRetryAt = null;
     this.attempt += 1;
     this.running = false;
     this.stats?.recordRequestResult?.(this.streamRequestId, false);

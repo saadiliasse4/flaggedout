@@ -116,6 +116,7 @@ export class TournamentController {
     this.onVoterReveal = onVoterReveal;
     this.onSpeedBoost = onSpeedBoost;
     this.onArenaSpeedChange = onArenaSpeedChange;
+    this.votePanelRenderScheduled = false;
     this.elements = this.getElements();
     const storedSettings = loadJson(SETTINGS_KEY, {});
     this.settings = storedSettings && typeof storedSettings === 'object' && !Array.isArray(storedSettings)
@@ -604,9 +605,24 @@ export class TournamentController {
       at: voteAt
     });
     this.recentVotes.length = Math.min(this.recentVotes.length, MAX_RECENT_VOTES);
-    this.renderVotePanel();
+    this.elements.voteTotal.textContent = `${this.voteTotal} ${this.voteTotal === 1 ? 'VOTE' : 'VOTES'}`;
+    this.scheduleVotePanelRender();
     if (this.announcementStage) this.onVote();
     return true;
+  }
+
+  scheduleVotePanelRender() {
+    if (this.votePanelRenderScheduled) return;
+    this.votePanelRenderScheduled = true;
+    const render = () => {
+      this.votePanelRenderScheduled = false;
+      this.renderVotePanel();
+    };
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      globalThis.requestAnimationFrame(render);
+    } else {
+      render();
+    }
   }
 
   recordVoterActivity(voterKey, username, avatarUrl, country, at) {

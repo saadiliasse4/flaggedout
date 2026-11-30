@@ -365,6 +365,31 @@ test('renders vote leaders with zero votes and multiple active voting countries'
   }
 });
 
+test('coalesces repeated vote-panel updates into one animation-frame render', () => {
+  const callbacks = [];
+  let renderCount = 0;
+  const controller = {
+    votePanelRenderScheduled: false,
+    renderVotePanel() { renderCount += 1; }
+  };
+  const restoreAnimationFrame = installGlobal('requestAnimationFrame', (callback) => {
+    callbacks.push(callback);
+  });
+  try {
+    TournamentController.prototype.scheduleVotePanelRender.call(controller);
+    TournamentController.prototype.scheduleVotePanelRender.call(controller);
+    TournamentController.prototype.scheduleVotePanelRender.call(controller);
+
+    assert.equal(callbacks.length, 1);
+    assert.equal(renderCount, 0);
+    callbacks[0]();
+    assert.equal(renderCount, 1);
+    assert.equal(controller.votePanelRenderScheduled, false);
+  } finally {
+    restoreAnimationFrame();
+  }
+});
+
 test('votes carry into the next round, winners qualify, and a champion starts a fresh tournament', async (t) => {
   const ids = [
     'tournament-number', 'tournament-chat-mode',
