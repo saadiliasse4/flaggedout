@@ -524,10 +524,20 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.arenaSpeed, 0.9);
   elements.get('arena-speed-input').value = '0.7';
   elements.get('arena-speed-input').dispatchEvent({ type: 'input' });
+  const initialParticipants = [
+    ...controller.countries.filter(({ code }) => code === 'JP' || code === 'MA'),
+    ...controller.countries.filter(({ code }) => code !== 'JP' && code !== 'MA').slice(0, 3)
+  ];
+  assert.equal(initialParticipants.length, 5);
+  for (const country of initialParticipants) controller.votes.set(country.code, 1);
   controller.start();
 
   assert.equal(battles[0].participants.length, 5);
   assert.equal(battles[0].options.type, 'regular');
+  assert.deepEqual(
+    new Set(controller.activeParticipants.map(({ code }) => code)),
+    new Set(initialParticipants.map(({ code }) => code))
+  );
   controller.setEnabled(false);
   assert.equal(controller.receiveMessage({ id: 'inactive-vote', text: 'Morocco', username: 'Inactive' }), false);
   assert.equal(controller.receiveMessage({ id: 'inactive-speed', text: 'speed', username: 'Inactive' }), false);
@@ -614,7 +624,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.handleWinner(firstWinner), true);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'flag');
   assert.equal(announcementStages.at(-1).stage, 'flag');
-  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 3000);
+  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 4000);
   const voteSoundsBeforeFlagStage = announcementVoteSounds;
   assert.equal(controller.receiveMessage({
     id: 'flag-stage-vote', text: 'MA', username: 'Flag Stage Voter'
@@ -648,7 +658,7 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'waiting-final');
   assert.equal(controller.handleWinner(controller.activeParticipants[0]), true);
   assert.equal(controller.phase, 'final-intermission');
-  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 3000);
+  assert.equal(controller.nextActionAt - controller.announcementVotersAt, 4000);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'flag');
   controller.tick(controller.announcementVotersAt);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'voters');
@@ -854,12 +864,16 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'regular');
   assert.equal(controller.voteTotal, 0);
   assert.equal(controller.speedBoostedVoters.size, 0);
-  assert.equal(
-    controller.votedCountryByVoter.get('name:intro voter').code,
-    introParticipants[0].code
-  );
+  assert.equal(controller.votedCountryByVoter.has('name:intro voter'), false);
   assert.equal(controller.receiveMessage({
-    id: 'retained-speed', text: 'speed', username: 'Intro Voter'
+    id: 'stale-speed', text: 'speed', username: 'Intro Voter'
+  }), false);
+  assert.equal(controller.receiveMessage({
+    id: 'new-round-vote', text: introParticipants[0].name, username: 'Intro Voter'
+  }), true);
+  assert.equal(controller.votedCountryByVoter.get('name:intro voter').code, introParticipants[0].code);
+  assert.equal(controller.receiveMessage({
+    id: 'new-round-speed', text: 'speed', username: 'Intro Voter'
   }), true);
   assert.equal(speedBoosts.at(-1).country.code, introParticipants[0].code);
   assert.equal(
