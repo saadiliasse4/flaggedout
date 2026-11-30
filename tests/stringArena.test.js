@@ -3,6 +3,14 @@ import test from 'node:test';
 import { getCountries } from '../src/flags.js';
 import { StringArena } from '../src/stringArena.js';
 
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
 test('holds the selected balls at their spawn points until their entry flags land', () => {
   const countries = getCountries().slice(0, 5);
   const arena = new StringArena({ getContext: () => ({}) }, { countries });
@@ -21,6 +29,253 @@ test('holds the selected balls at their spawn points until their entry flags lan
   assert.equal(arena.introVisibleCodes.size, 0);
   arena.step(0.1);
   assert.equal(arena.elapsed, 0.1);
+});
+
+test('prepares exactly 120 strings for regular and final rounds', () => {
+  for (const countryCount of [5, 6]) {
+    const countries = getCountries().slice(0, countryCount);
+    const arena = new StringArena(
+      { getContext: () => ({}) },
+      { countries, layoutRandom: seededRandom(2026 + countryCount) }
+    );
+    arena.prepareIntro(countries);
+
+    for (const ball of arena.balls) {
+      const mainCount = ball.s.filter((string) => string.layoutGroup === 'main').length;
+      const extraCount = ball.s.filter((string) => string.layoutGroup === 'extra').length;
+      assert.equal(ball.s.length, 120);
+      assert.equal(mainCount, 120 - ball.stringLayout.extraCount);
+      assert.equal(extraCount, ball.stringLayout.extraCount);
+      assert.ok([5, 6].includes(extraCount));
+      assert.equal(ball.stringLayout.mainCount + extraCount, 120);
+      assert.equal(ball.wallStringPatterns.length, 4);
+      assert.ok(ball.stringLayout.mainSpan >= 0.266);
+      assert.ok(ball.stringLayout.mainSpan <= 1);
+      assert.ok(ball.stringLayout.densityExponent >= 0.65);
+      assert.ok(ball.stringLayout.densityExponent <= 2.2);
+      assert.ok(Math.abs(ball.stringLayout.angularOffset) <= 0.15);
+      if (ball.stringLayout.splitFan) {
+        assert.ok(ball.stringLayout.splitGap >= 0.04);
+        assert.ok(ball.stringLayout.splitGap <= 0.176);
+      }
+    }
+  }
+});
+
+test('preserves configurable string totals and varies layouts per ball and round', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena(
+    { getContext: () => ({}) },
+    {
+      countries,
+      initialStrings: 137,
+      layoutRandom: seededRandom(5519)
+    }
+  );
+  arena.prepareIntro(countries);
+  const firstRound = arena.balls.map((ball) => ball.stringLayout.signature);
+
+  assert.ok(arena.balls.every((ball) => ball.s.length === 137));
+  assert.equal(new Set(firstRound.map((signature) => JSON.stringify(signature))).size, 5);
+
+  arena.prepareIntro(countries);
+  const secondRound = arena.balls.map((ball) => ball.stringLayout.signature);
+  assert.ok(secondRound.some((signature, index) => (
+    JSON.stringify(signature) !== JSON.stringify(firstRound[index])
+  )));
+});
+
+test('rejects repeated layouts with bounded attempts and keeps bounded round history', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena(
+    { getContext: () => ({}) },
+    { countries, layoutRandom: () => 0.5 }
+  );
+
+  for (let round = 0; round < 8; round += 1) {
+    arena.prepareIntro(countries);
+    assert.ok(arena.layoutGenerationStats.maxAttemptsPerBall <= 8);
+    assert.ok(arena.layoutGenerationStats.candidateAttempts <= countries.length * 8);
+    assert.ok(arena.layoutGenerationStats.rejectedCandidates > 0);
+    assert.equal(
+      arena.layoutGenerationStats.fallbackLayouts,
+      round === 0 ? countries.length - 1 : countries.length
+    );
+    assert.ok(arena.stringLayoutHistory.length <= 4);
+    arena.finishIntro();
+  }
+
+  assert.equal(arena.stringLayoutHistory.length, 4);
+  assert.ok(arena.layoutGenerationStats.fallbackLayouts > 0);
+});
+
+test('keeps prepared anchors stable through the intro and battle transition', () => {
+  const countries = getCountries().slice(0, 5);
+  const arena = new StringArena(
+    { getContext: () => ({}) },
+    { countries, layoutRandom: seededRandom(247) }
+  );
+  arena.prepareIntro(countries);
+  const layoutSignatures = arena.balls.map((ball) => ball.stringLayout.signature);
+  const anchors = arena.balls.map((ball) => ball.s.map(({ x, y, layoutGroup }) => (
+    { x, y, layoutGroup }
+  )));
+
+  arena.finishIntro();
+  arena.step(0.01);
+
+  assert.deepEqual(arena.balls.map((ball) => ball.stringLayout.signature), layoutSignatures);
+  assert.deepEqual(
+    arena.balls.map((ball) => ball.s.map(({ x, y, layoutGroup }) => (
+      { x, y, layoutGroup }
+    ))),
+    anchors
+  );
+});
+
+test('keeps layout randomness independent from the piano random stream', () => {
+  const countries = getCountries().slice(0, 5);
+  const audioRandomA = seededRandom(701);
+  const audioRandomB = seededRandom(701);
+  const first = new StringArena(
+    { getContext: () => ({}) },
+    {
+      countries,
+      audioRandom: audioRandomA,
+      layoutRandom: seededRandom(11)
+    }
+  );
+  const second = new StringArena(
+    { getContext: () => ({}) },
+    {
+      countries,
+      audioRandom: audioRandomB,
+      layoutRandom: seededRandom(12)
+    }
+  );
+
+  first.prepareIntro(countries);
+  second.prepareIntro(countries);
+
+  assert.equal(audioRandomA(), audioRandomB());
+  assert.notDeepEqual(
+    first.balls[0].stringLayout.signature,
+    second.balls[0].stringLayout.signature
+  );
+});
+
+test('generates varied in-range melodies for each round without using gameplay randomness', () => {
+  const arena = new StringArena(
+    { getContext: () => ({}) },
+    { countries: getCountries().slice(0, 5), audioRandom: seededRandom(9142) }
+  );
+  const getNotesWithoutGameplayRandom = () => {
+    const originalRandom = Math.random;
+    Math.random = () => {
+      throw new Error('Melody generation must not consume gameplay randomness.');
+    };
+    try {
+      return Array.from({ length: 256 }, () => arena.melody.next());
+    } finally {
+      Math.random = originalRandom;
+    }
+  };
+
+  const firstRound = getNotesWithoutGameplayRandom();
+  arena.reset();
+  const nextRound = getNotesWithoutGameplayRandom();
+
+  for (const melody of [firstRound, nextRound]) {
+    assert.ok(melody.every((note) => note >= 60 && note <= 95));
+    assert.ok(new Set(melody).size >= 20);
+    assert.ok(melody.every((note, index) => index === 0 || note !== melody[index - 1]));
+    assert.notDeepEqual(melody.slice(0, 64), melody.slice(64, 128));
+  }
+  assert.notDeepEqual(firstRound, nextRound);
+});
+
+test('pre-generates and caches all 36 piano buffers before playback', async () => {
+  let audioContext;
+  class MockAudioContext {
+    constructor() {
+      audioContext = this;
+      this.sampleRate = 1000;
+      this.currentTime = 0;
+      this.state = 'suspended';
+      this.destination = {};
+      this.createdBuffers = 0;
+    }
+
+    createNode(properties = {}) {
+      return {
+        ...properties,
+        connect() { return this; },
+        disconnect() {},
+        start() {},
+        stop() {}
+      };
+    }
+
+    createDynamicsCompressor() {
+      return this.createNode({ threshold: { value: 0 }, ratio: { value: 0 } });
+    }
+
+    createGain() {
+      return this.createNode({
+        gain: {
+          value: 0,
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+          cancelScheduledValues() {},
+          setTargetAtTime() {}
+        }
+      });
+    }
+
+    createBuffer(_channels, length) {
+      this.createdBuffers += 1;
+      return { getChannelData: () => new Float32Array(length) };
+    }
+
+    createBufferSource() {
+      return this.createNode({ buffer: null, onended: null });
+    }
+
+    resume() {
+      this.state = 'running';
+      return Promise.resolve();
+    }
+  }
+
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { AudioContext: MockAudioContext }
+  });
+  const arena = new StringArena(
+    { getContext: () => ({}) },
+    { countries: getCountries().slice(0, 5), audioRandom: seededRandom(42) }
+  );
+  const originalRandom = Math.random;
+
+  try {
+    Math.random = () => {
+      throw new Error('Piano buffer generation and playback must not consume gameplay randomness.');
+    };
+    await arena.enableSound();
+    assert.equal(audioContext.createdBuffers, 36);
+    assert.deepEqual(
+      [...arena.samples.keys()],
+      Array.from({ length: 36 }, (_, index) => index + 60)
+    );
+
+    arena.play();
+    assert.equal(audioContext.createdBuffers, 36);
+  } finally {
+    Math.random = originalRandom;
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  }
 });
 
 test('draws the configured battle label inside the arena', () => {
@@ -109,11 +364,16 @@ test('reflects a wall-bound ball and releases its wall target on impact', () => 
   ball.think = 1;
   arena.elapsed = 4.5;
   arena.rand = (minimum) => minimum;
+  const layoutAttempts = arena.layoutGenerationStats.candidateAttempts;
+  const initialStringCount = ball.s.length;
+  const wallPatternCount = ball.wallStringPatterns[0].length;
 
   arena.step(0.1);
 
   assert.ok(ball.vx < 0);
   assert.equal(ball.target, null);
+  assert.equal(ball.s.length, initialStringCount + wallPatternCount);
+  assert.equal(arena.layoutGenerationStats.candidateAttempts, layoutAttempts);
 });
 
 test('adds ten percent of base speed and starts a visible boost trail', () => {

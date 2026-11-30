@@ -155,6 +155,8 @@ test('processes each eligible YouTube vote once and records delivery rejections'
   controller.votes = new Map();
   controller.voteTotal = 0;
   controller.votersByCountry = new Map();
+  controller.battleVotersByCountry = new Map();
+  controller.activeParticipants = [];
   controller.recentVotes = [];
   controller.announcementStage = null;
   controller.elements = { voteTotal: new FakeElement() };
@@ -194,7 +196,7 @@ test('hides empty winner voters and features only a single voter', () => {
   };
   const controller = {
     elements,
-    votersByCountry: new Map(),
+    battleVotersByCountry: new Map(),
     nextActionAt: 5000,
     onVoterReveal() {},
     onAnnouncementStage() {}
@@ -204,7 +206,7 @@ test('hides empty winner voters and features only a single voter', () => {
     createDocumentFragment: () => new FakeElement()
   });
   const renderWinner = (voters) => {
-    controller.votersByCountry.set(winner.code, new Map(
+    controller.battleVotersByCountry.set(winner.code, new Map(
       voters.map((voter, index) => [`voter-${index}`, voter])
     ));
     TournamentController.prototype.showWinnerAnnouncement.call(controller, winner, { now: 1000 });
@@ -214,6 +216,7 @@ test('hides empty winner voters and features only a single voter', () => {
   try {
     let rows = renderWinner([]);
     assert.equal(elements.championAnnouncement.dataset.voterCount, '0');
+    assert.equal(elements.championVoterCount.textContent, 'NO VOTERS');
     assert.equal(rows.length, 0);
 
     const soloVoter = { username: 'Solo', avatarUrl: 'https://example.com/avatar.png', votes: 1 };
@@ -273,7 +276,7 @@ test('shows ten recent voters and scales the announcement duration to the reveal
   };
   const controller = {
     elements,
-    votersByCountry: new Map(),
+    battleVotersByCountry: new Map(),
     getTopVotersLastTenMinutes: () => voters,
     renderLastTenVoters: TournamentController.prototype.renderLastTenVoters,
     onVoterReveal() {},
@@ -329,6 +332,59 @@ test('shows ten recent voters and scales the announcement duration to the reveal
   } finally {
     restoreDocument();
   }
+});
+
+test('skips the Speed King stage and resumes immediately when there are no eligible boosts', () => {
+  const country = getCountries().find(({ code }) => code === 'JP');
+  const announcement = new FakeElement();
+  announcement.dataset.stage = 'top-voters';
+  announcement.classList.add('top-voters');
+  const restartLabel = new FakeElement();
+  restartLabel.textContent = 'REVEALING TOP VOTERS';
+  let resumedAt = null;
+  let votePipelineUpdated = false;
+  let announcementStages = 0;
+  const controller = {
+    announcementStage: 'top-voters',
+    announcementHoldAt: 1000,
+    announcementCountry: country,
+    nextActionAt: 5000,
+    phase: 'champion',
+    started: true,
+    enabled: true,
+    voteSpotlightCountry: null,
+    speedBoostActivity: [{
+      voterKey: 'id:expired',
+      username: 'Expired Booster',
+      country,
+      boostPercent: 10,
+      at: Date.now() - 600_001
+    }],
+    elements: {
+      championAnnouncement: announcement,
+      championRestartLabel: restartLabel
+    },
+    getTopSpeedContributorsLastTenMinutes:
+      TournamentController.prototype.getTopSpeedContributorsLastTenMinutes,
+    updateWinnerAnnouncement: TournamentController.prototype.updateWinnerAnnouncement,
+    updateSpeedBoostAnnouncement() {},
+    updateSimulatedVoting() { votePipelineUpdated = true; },
+    renderCountdown() {},
+    startTournament(now) { resumedAt = now; },
+    onAnnouncementStage() { announcementStages += 1; }
+  };
+
+  TournamentController.prototype.tick.call(controller, 1000);
+
+  assert.equal(announcement.classNames.has('hidden'), true);
+  assert.equal(announcement.dataset.stage, 'hidden');
+  assert.equal(restartLabel.textContent, '');
+  assert.equal(controller.announcementStage, null);
+  assert.equal(controller.announcementCountry, null);
+  assert.equal(controller.nextActionAt, 1000);
+  assert.equal(resumedAt, 1000);
+  assert.equal(votePipelineUpdated, true);
+  assert.equal(announcementStages, 0);
 });
 
 test('applies a queued speed boost when its country enters the next arena', () => {
@@ -529,7 +585,13 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     ...controller.countries.filter(({ code }) => code !== 'JP' && code !== 'MA').slice(0, 3)
   ];
   assert.equal(initialParticipants.length, 5);
-  for (const country of initialParticipants) controller.votes.set(country.code, 1);
+  for (const [index, country] of initialParticipants.entries()) {
+    controller.votes.set(country.code, 1);
+    controller.votersByCountry.set(country.code, new Map([[
+      `prebattle-${country.code}`,
+      { username: `Prebattle ${index + 1}`, avatarUrl: '', votes: 1 }
+    ]]));
+  }
   controller.start();
 
   assert.equal(battles[0].participants.length, 5);
@@ -537,6 +599,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.deepEqual(
     new Set(controller.activeParticipants.map(({ code }) => code)),
     new Set(initialParticipants.map(({ code }) => code))
+  );
+  assert.ok(
+    [...controller.battleVotersByCountry.get(controller.activeParticipants[0].code).values()]
+      .some(({ username }) => username.startsWith('Prebattle '))
   );
   controller.setEnabled(false);
   assert.equal(controller.receiveMessage({ id: 'inactive-vote', text: 'Morocco', username: 'Inactive' }), false);
@@ -602,6 +668,11 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     elements.get('speed-boost-announcement').textContent,
     '@Third  +10% SPEED · JAPAN'
   );
+  assert.equal(controller.receiveMessage({
+    id: 'speed-overlay-vote', text: 'Brazil', username: 'Speed Overlay Voter'
+  }), true);
+  assert.equal(controller.recentVotes[0].username, 'Speed Overlay Voter');
+  assert.equal(elements.get('vote-total').textContent, '4 VOTES');
   controller.tick(performance.now() + 2000);
   assert.equal(
     elements.get('speed-boost-announcement').textContent,
@@ -630,6 +701,8 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     id: 'flag-stage-vote', text: 'MA', username: 'Flag Stage Voter'
   }), true);
   assert.equal(announcementVoteSounds, voteSoundsBeforeFlagStage + 1);
+  assert.equal(controller.recentVotes[0].username, 'Flag Stage Voter');
+  assert.equal(elements.get('vote-total').textContent, '5 VOTES');
   controller.tick(controller.announcementVotersAt);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'voters');
   assert.equal(announcementStages.at(-1).stage, 'voters');
@@ -645,6 +718,13 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     id: 'voter-stage-vote-2', text: 'MA', username: 'Voter Stage 2'
   }), true);
   assert.equal(announcementVoteSounds, voteSoundsBeforeAnnouncement + 2);
+  assert.equal(elements.get('vote-total').textContent, '7 VOTES');
+  assert.equal(
+    elements.get('vote-leaders').children[0].children.find(
+      (card) => card.dataset.countryCode === 'MA'
+    ).children[1].textContent,
+    '5'
+  );
   controller.tick(controller.nextActionAt + 1);
   assert.equal(controller.activeParticipants[0].code, 'MA');
   assert.equal(controller.voteTotal, 0);
@@ -660,6 +740,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.phase, 'final-intermission');
   assert.equal(controller.nextActionAt - controller.announcementVotersAt, 4000);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'flag');
+  assert.equal(controller.receiveMessage({
+    id: 'final-intermission-vote', text: 'MA', username: 'Final Intermission Voter'
+  }), true);
+  assert.equal(elements.get('vote-total').textContent, '1 VOTE');
   controller.tick(controller.announcementVotersAt);
   assert.equal(elements.get('champion-announcement').dataset.stage, 'voters');
   assert.ok(controller.finalists.some((country) => country.code === 'MA'));
@@ -709,6 +793,22 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.match(lastTenRows[0].attributes.get('aria-label'), new RegExp(champion.name));
   assert.equal(lastTenRows[0].children[2].children[1].textContent, '2 VOTES  ·  +20% SPEED');
   assert.equal(controller.handleWinner(champion), false);
+  assert.equal(controller.receiveMessage({
+    id: 'champion-overlay-vote', text: champion.name, username: 'Champion Overlay Voter'
+  }), true);
+  assert.equal(controller.phase, 'champion');
+  assert.equal(controller.recentVotes[0].username, 'Champion Overlay Voter');
+  assert.equal(elements.get('vote-total').textContent, '2 VOTES');
+  assert.equal(controller.receiveMessage({
+    id: 'champion-overlay-speed', text: 'speed', username: 'Champion Overlay Voter'
+  }), true);
+  assert.equal(
+    controller.pendingSpeedBoosts.get('name:champion overlay voter').battleId,
+    controller.activeBattleId + 1
+  );
+  assert.equal(controller.receiveMessage({
+    id: 'champion-overlay-speed-duplicate', text: 'speed', username: 'Champion Overlay Voter'
+  }), false);
 
   const revealSoundsBeforeFinal = voterRevealSounds;
   controller.tick(controller.announcementVotersAt);
@@ -726,6 +826,11 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.tick(controller.announcementHoldAt);
   assert.equal(elements.get('champion-restart-label').textContent, 'NEXT TOURNAMENT IN 3 SECONDS');
   assert.equal(elements.get('champion-announcement').dataset.stage, 'speed-king');
+  assert.equal(controller.receiveMessage({
+    id: 'speed-king-overlay-vote', text: 'Brazil', username: 'Speed King Overlay Voter'
+  }), true);
+  assert.equal(controller.recentVotes[0].username, 'Speed King Overlay Voter');
+  assert.equal(elements.get('vote-total').textContent, '3 VOTES');
   assert.equal(elements.get('speed-king-username').textContent, '@Final Voter');
   assert.equal(elements.get('speed-king-count').textContent, '2 SPEEDS');
   assert.equal(elements.get('speed-king-power').textContent, 'GIVEN: +20% BOOST POWER');
@@ -767,9 +872,9 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.tick(feedStart);
   assert.equal(controller.simulatedFeedVoteCount, 1);
   assert.equal(speedBoosts.length, speedBoostsBeforeTestFeed + 1);
-  assert.equal(controller.roundSpeedBoosts[0].username, 'AtlasFan');
+  assert.equal(controller.roundSpeedBoosts.at(-1).username, 'AtlasFan');
   assert.equal(
-    controller.roundSpeedBoosts[0].country.code,
+    controller.roundSpeedBoosts.at(-1).country.code,
     controller.activeParticipants[0].code
   );
   assert.equal(controller.recentVotes[0].username, 'AtlasFan');
@@ -782,7 +887,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   for (let voteIndex = 1; voteIndex <= 21; voteIndex += 1) {
     controller.tick(feedStart + voteIndex * 2000);
   }
-  assert.ok(controller.simulatedFeedVoteCount > 20);
+  assert.ok(
+    controller.simulatedFeedVoteCount > 20,
+    `simulated feed stopped at ${controller.simulatedFeedVoteCount} votes in ${controller.phase}`
+  );
   assert.equal(controller.simulatedFeedRunning, true);
   const votesBeforeStoppingFeed = controller.voteTotal;
   simulatedVoting.checked = false;
@@ -802,6 +910,9 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.clearVotes();
   const announcedWinner = controller.activeParticipants[0];
   const expectedVoters = [9, 8, 7, 6, 5];
+  const preBattleVoters = [
+    ...(controller.battleVotersByCountry.get(announcedWinner.code)?.values() || [])
+  ];
   for (const [voterIndex, voteCount] of expectedVoters.entries()) {
     for (let voteIndex = 0; voteIndex < voteCount; voteIndex += 1) {
       controller.receiveMessage({
@@ -813,11 +924,29 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
       });
     }
   }
+  controller.receiveMessage({
+    id: 'winner-vote-duplicate-name',
+    text: announcedWinner.name,
+    username: 'vOtEr 1',
+    voterId: 'channel-duplicate-name'
+  });
   assert.equal(controller.handleWinner(announcedWinner), true);
   assert.equal(elements.get('champion-announcement-label').textContent, 'COUNTRY WINS!');
-  assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 5 PEOPLE');
+  const expectedWinnerNames = new Set([
+    ...preBattleVoters.map(({ username }) => username.toLowerCase()),
+    ...expectedVoters.map((_, index) => `voter ${index + 1}`),
+    'voter 1'
+  ]);
+  assert.equal(
+    elements.get('champion-voter-count').textContent,
+    `VOTED BY ${expectedWinnerNames.size} PEOPLE`
+  );
   const winnerVoters = elements.get('champion-voters').children[0].children;
   assert.equal(winnerVoters.length, 4);
+  assert.equal(
+    new Set(winnerVoters.map((row) => row.children[1].children[0].textContent.toLowerCase())).size,
+    winnerVoters.length
+  );
   controller.tick(controller.announcementVotersAt);
   const revealSoundsBeforeWinnerVoters = voterRevealSounds;
   for (const voter of winnerVoters) {
@@ -826,20 +955,19 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(voterRevealSounds, revealSoundsBeforeWinnerVoters + 4);
   assert.equal(winnerVoters[0].children[0].children[0].src, avatarUrl);
   assert.equal(winnerVoters[0].children[1].children[0].textContent, '@Voter 1');
-  assert.equal(winnerVoters[0].children[1].children[1].textContent, '9 COMMENTS');
-  assert.equal(elements.get('champion-voter-more').textContent, '+ 1 MORE VOTER');
+  assert.equal(winnerVoters[0].children[1].children[1].textContent, '10 COMMENTS');
+  assert.equal(
+    elements.get('champion-voter-more').textContent,
+    `+ ${expectedWinnerNames.size - 4} MORE VOTERS`
+  );
 
+  const winnerVoterCount = elements.get('champion-voter-count').textContent;
   controller.clearVotes();
   simulatedVoting.checked = true;
   controller.showWinnerAnnouncement(announcedWinner);
-  assert.equal(elements.get('champion-voter-count').textContent, 'VOTED BY 4 PEOPLE');
+  assert.equal(elements.get('champion-voter-count').textContent, winnerVoterCount);
   const testWinnerVoters = elements.get('champion-voters').children[0].children;
-  assert.equal(testWinnerVoters.length, 4);
-  assert.deepEqual(
-    testWinnerVoters.map((row) => row.children[1].children[0].textContent),
-    ['@Test Viewer 1', '@Test Viewer 2', '@Test Viewer 3', '@Test Viewer 4']
-  );
-  assert.ok(testWinnerVoters.every((row) => row.children[1].children[1].textContent === '1 COMMENT'));
+  assert.equal(testWinnerVoters.length, Math.min(4, expectedWinnerNames.size));
 
   const introParticipants = [...controller.activeParticipants];
   assert.equal(controller.receiveMessage({
@@ -850,7 +978,16 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   controller.startArenaBattle = () => introPromise;
   controller.startBattle(introParticipants, 'regular');
   assert.equal(controller.phase, 'intro');
-  assert.equal(controller.voteTotal, 1);
+  assert.equal(controller.voteTotal, 0);
+  assert.deepEqual(
+    [...controller.battleVotersByCountry.get(introParticipants[0].code).values()]
+      .map(({ username }) => username),
+    ['Intro Voter']
+  );
+  assert.ok(
+    ![...controller.battleVotersByCountry.get(introParticipants[0].code).values()]
+      .some(({ username }) => username === 'Voter 1')
+  );
   const selectionCards = elements.get('vote-leaders').children[0].children;
   assert.deepEqual(
     selectionCards.map((card) => card.dataset.countryCode),
@@ -858,13 +995,15 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   );
   assert.equal(controller.receiveMessage({
     id: 'blocked-intro-vote', text: introParticipants[0].name, username: 'Blocked Intro Voter'
-  }), false);
+  }), true);
+  assert.equal(controller.voteTotal, 1);
   finishIntro();
   await introPromise;
   assert.equal(controller.phase, 'regular');
-  assert.equal(controller.voteTotal, 0);
+  assert.equal(controller.voteTotal, 1);
   assert.equal(controller.speedBoostedVoters.size, 0);
   assert.equal(controller.votedCountryByVoter.has('name:intro voter'), false);
+  assert.equal(controller.votedCountryByVoter.has('name:blocked intro voter'), true);
   assert.equal(controller.receiveMessage({
     id: 'stale-speed', text: 'speed', username: 'Intro Voter'
   }), false);

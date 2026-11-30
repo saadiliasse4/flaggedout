@@ -1726,7 +1726,7 @@ async function animateCountryEntry(participants) {
     console.error('Could not animate the selected countries into the arena; starting the battle normally.', error);
     cancelCountryEntryAnimations();
     stringArena.countries = participants;
-    stringArena.reset();
+    stringArena.finishIntro();
     return true;
   } finally {
     for (const card of cards) card.classList.remove('is-entering', 'is-launched');
@@ -1908,10 +1908,10 @@ function handleAction(action, enabled) {
   } else if (action === 'start-selected-game') {
     if (ui.game2Mode.checked) {
       ui.showLaunch(false);
+      enableStringArenaSound();
       if (tournamentController?.started) tournamentController.restartCurrentBattle();
       else tournamentController?.start();
       updateBackgroundMusic();
-      enableStringArenaSound();
     } else {
       startBattle();
     }

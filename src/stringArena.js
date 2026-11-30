@@ -17,8 +17,380 @@ const MAX_CATCH_UP_SECONDS = 0.6;
 const MAX_SIMULATION_BATCH_SECONDS = 0.04;
 const MAX_SIMULATION_BATCHES_PER_UPDATE = 2;
 const SIMULATION_SUBSTEPS = 4;
+const STRING_LAYOUT_MAX_ATTEMPTS = 8;
+const STRING_LAYOUT_HISTORY_ROUNDS = 4;
+const STRING_LAYOUT_CURRENT_DISTANCE = 0.12;
+const STRING_LAYOUT_RECENT_DISTANCE = 0.08;
+const PIANO_MIN_MIDI = 60;
+const PIANO_MAX_MIDI = 95;
 
 const flagImages = new Map();
+let audioRandomFallbackCounter = 0;
+let stringLayoutRandomFallbackCounter = 0;
+
+const PIANO_SCALES = Object.freeze({
+  major: [0, 2, 4, 5, 7, 9, 11],
+  naturalMinor: [0, 2, 3, 5, 7, 8, 10],
+  majorPentatonic: [0, 2, 4, 7, 9],
+  minorPentatonic: [0, 3, 5, 7, 10],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11]
+});
+
+const MELODY_CHARACTERS = Object.freeze({
+  cheerful: {
+    scales: ['major', 'majorPentatonic', 'lydian'],
+    shapes: ['ascending', 'arch', 'wave'],
+    steps: [1, 1, 2, 2, 3],
+    octaveTransitionChance: 0.08,
+    upwardChance: 0.62
+  },
+  playful: {
+    scales: ['majorPentatonic', 'minorPentatonic', 'mixolydian'],
+    shapes: ['wave', 'random-walk', 'arch'],
+    steps: [1, 1, 2, 2, 3],
+    octaveTransitionChance: 0.12,
+    upwardChance: 0.5
+  },
+  gentle: {
+    scales: ['majorPentatonic', 'naturalMinor', 'dorian'],
+    shapes: ['descending', 'arch', 'wave'],
+    steps: [1, 1, 1, 2],
+    octaveTransitionChance: 0.05,
+    upwardChance: 0.45
+  },
+  energetic: {
+    scales: ['major', 'mixolydian', 'lydian'],
+    shapes: ['ascending', 'descending', 'random-walk'],
+    steps: [1, 2, 2, 3, 3],
+    octaveTransitionChance: 0.16,
+    upwardChance: 0.58
+  }
+});
+
+function createAudioRandom() {
+  const seed = new Uint32Array(1);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(seed);
+  } else {
+    audioRandomFallbackCounter += 1;
+    seed[0] = (
+      Date.now()
+      ^ Math.floor((globalThis.performance?.now?.() || 0) * 1000)
+      ^ Math.imul(audioRandomFallbackCounter, 0x9e3779b9)
+    ) >>> 0;
+  }
+  let state = seed[0] || 0x6d2b79f5;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+}
+
+function createStringLayoutRandom() {
+  const seed = new Uint32Array(1);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(seed);
+  } else {
+    stringLayoutRandomFallbackCounter += 1;
+    seed[0] = (
+      Date.now()
+      ^ Math.floor((globalThis.performance?.now?.() || 0) * 1000)
+      ^ Math.imul(stringLayoutRandomFallbackCounter, 0x85ebca6b)
+    ) >>> 0;
+  }
+  let state = seed[0] || 0xc2b2ae35;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+}
+
+function randomInteger(random, minimum, maximum) {
+  return minimum + Math.floor(random() * (maximum - minimum + 1));
+}
+
+function chooseRandom(items, random) {
+  return items[Math.min(items.length - 1, Math.floor(random() * items.length))];
+}
+
+function createProceduralMelody(random) {
+  let root = randomInteger(random, 0, 11);
+  let phrasesUntilKeyChange = randomInteger(random, 3, 6);
+  let phraseCount = 0;
+  let lastNote = null;
+  let previousCharacter = null;
+  let phrase = [];
+  let phraseIndex = 0;
+  const recentNotes = [];
+  const characters = Object.keys(MELODY_CHARACTERS);
+
+  function generatePhrase() {
+    if (phraseCount > 0) {
+      phrasesUntilKeyChange -= 1;
+      if (phrasesUntilKeyChange <= 0) {
+        root = (root + chooseRandom([-7, -5, 5, 7], random) + 12) % 12;
+        phrasesUntilKeyChange = randomInteger(random, 3, 6);
+      }
+    }
+
+    const availableCharacters = characters.filter((character) => character !== previousCharacter);
+    const characterName = chooseRandom(availableCharacters, random);
+    previousCharacter = characterName;
+    const character = MELODY_CHARACTERS[characterName];
+    const scaleName = chooseRandom(character.scales, random);
+    const scaleIntervals = PIANO_SCALES[scaleName];
+    const scalePitches = [];
+    for (let midi = PIANO_MIN_MIDI; midi <= PIANO_MAX_MIDI; midi += 1) {
+      if (scaleIntervals.includes((midi - root + 12) % 12)) scalePitches.push(midi);
+    }
+
+    let target = lastNote;
+    if (target === null) {
+      target = randomInteger(random, 66, 84);
+    } else if (random() < character.octaveTransitionChance) {
+      const shift = random() < 0.5 ? -12 : 12;
+      const shiftedTarget = target + shift;
+      target = shiftedTarget >= PIANO_MIN_MIDI && shiftedTarget <= PIANO_MAX_MIDI
+        ? shiftedTarget
+        : target - shift;
+    }
+
+    const startingPitches = scalePitches
+      .filter((midi) => midi !== lastNote)
+      .sort((first, second) => Math.abs(first - target) - Math.abs(second - target))
+      .slice(0, 4);
+    const firstNote = chooseRandom(startingPitches, random);
+    let currentIndex = scalePitches.indexOf(firstNote);
+    const length = randomInteger(random, 5, 8);
+    const shape = chooseRandom(character.shapes, random);
+    let waveDirection = random() < 0.5 ? -1 : 1;
+    let waveLength = randomInteger(random, 2, 4);
+    phrase = [firstNote];
+
+    for (let position = 1; position < length; position += 1) {
+      let direction;
+      if (shape === 'ascending') direction = 1;
+      else if (shape === 'descending') direction = -1;
+      else if (shape === 'arch') direction = position <= Math.ceil(length / 2) ? 1 : -1;
+      else if (shape === 'wave') {
+        if (waveLength <= 0) {
+          waveDirection *= -1;
+          waveLength = randomInteger(random, 2, 4);
+        }
+        direction = waveDirection;
+        waveLength -= 1;
+      } else {
+        direction = random() < character.upwardChance ? 1 : -1;
+      }
+
+      const step = chooseRandom(character.steps, random);
+      let nextIndex = currentIndex + direction * step;
+      if (nextIndex < 0 || nextIndex >= scalePitches.length) {
+        direction *= -1;
+        nextIndex = currentIndex + direction * step;
+      }
+      if (nextIndex < 0 || nextIndex >= scalePitches.length) {
+        nextIndex = currentIndex + direction;
+      }
+
+      let nextNote = scalePitches[nextIndex];
+      const previousPhraseNote = phrase.length > 1
+        ? phrase[phrase.length - 2]
+        : recentNotes.at(-1);
+      if (nextNote === phrase.at(-1) || nextNote === previousPhraseNote) {
+        const alternatives = [-3, -2, -1, 1, 2, 3]
+          .map((offset) => currentIndex + offset)
+          .filter((index) => index >= 0 && index < scalePitches.length)
+          .map((index) => ({ index, midi: scalePitches[index] }))
+          .filter(({ midi }) => midi !== phrase.at(-1) && midi !== previousPhraseNote);
+        if (alternatives.length) {
+          const alternative = chooseRandom(alternatives, random);
+          nextIndex = alternative.index;
+          nextNote = alternative.midi;
+        }
+      }
+      phrase.push(nextNote);
+      currentIndex = nextIndex;
+    }
+
+    phraseIndex = 0;
+    phraseCount += 1;
+  }
+
+  return {
+    next() {
+      if (phraseIndex >= phrase.length) generatePhrase();
+      const note = phrase[phraseIndex++];
+      lastNote = note;
+      recentNotes.push(note);
+      if (recentNotes.length > 2) recentNotes.shift();
+      return note;
+    }
+  };
+}
+
+function createStringLayout(totalStrings, random, baseAngle) {
+  const range = (minimum, maximum) => minimum + random() * (maximum - minimum);
+  const extraCount = random() < 0.5 ? 5 : 6;
+  const mainCount = totalStrings - extraCount;
+  const baseSpan = range(0.25, 0.48);
+  const additionalSpan = range(0.02, 0.65) * 0.8;
+  const mainSpan = baseSpan + additionalSpan;
+  const densityExponent = range(0.65, 2.2);
+  const densityDirection = random() < 0.5 ? -1 : 1;
+  const orientation = random() < 0.5 ? -1 : 1;
+  const splitFan = random() < 0.44;
+  const splitGap = splitFan ? range(0.05, 0.22) * 0.8 : 0;
+  const splitRatio = splitFan ? range(0.35, 0.65) : 0.5;
+  const angularOffset = range(-0.15, 0.15);
+  const fanCenter = baseAngle + angularOffset;
+  const mainAngles = [];
+  const mainDensity = Array(12).fill(0);
+
+  for (let index = 0; index < mainCount; index += 1) {
+    const progress = mainCount > 1 ? index / (mainCount - 1) : 0.5;
+    const densityProgress = densityDirection > 0
+      ? progress ** densityExponent
+      : 1 - (1 - progress) ** densityExponent;
+    let normalized = densityProgress;
+    if (splitFan) {
+      normalized = densityProgress * (mainSpan - splitGap) / mainSpan;
+      if (densityProgress >= splitRatio) normalized += splitGap / mainSpan;
+    }
+    const position = -mainSpan / 2 + normalized * mainSpan;
+    const profilePosition = orientation > 0 ? normalized : 1 - normalized;
+    const bin = Math.min(
+      mainDensity.length - 1,
+      Math.floor(profilePosition * mainDensity.length)
+    );
+    mainDensity[bin] += 1 / mainCount;
+    mainAngles.push(fanCenter + orientation * position);
+  }
+
+  const extraSide = random() < 0.5 ? -1 : 1;
+  const extraClearance = range(0.025, 0.16);
+  const farPlacement = random() < 0.28 ? range(0.12, 0.35) : 0;
+  const extraCenterDistance = mainSpan / 2 + extraClearance + farPlacement;
+  const extraCenter = fanCenter + orientation * extraSide * extraCenterDistance;
+  const extraDirection = random() < 0.5 ? -1 : 1;
+  const extraCumulativeOffsets = [0];
+  for (let index = 1; index < extraCount; index += 1) {
+    extraCumulativeOffsets.push(
+      extraCumulativeOffsets[index - 1] + range(0.012, 0.065)
+    );
+  }
+  const extraSpread = extraCumulativeOffsets[extraCount - 1];
+  const extraMidpoint = extraSpread / 2;
+  const extraAngles = extraCumulativeOffsets.map((offset) => (
+    extraCenter
+    + extraDirection * (offset - extraMidpoint)
+    + range(-0.004, 0.004)
+  ));
+  const extraSpacing = extraCumulativeOffsets.slice(1).map((offset, index) => (
+    (offset - extraCumulativeOffsets[index] - 0.012) / (0.065 - 0.012)
+  ));
+  if (extraDirection < 0) extraSpacing.reverse();
+  const wallStringPatterns = Array.from({ length: 4 }, () => {
+    const count = random() < 0.5 ? 5 : 6;
+    const offsets = [0];
+    for (let index = 1; index < count; index += 1) {
+      offsets.push(offsets[index - 1] + range(0.012, 0.065));
+    }
+    const midpoint = offsets[count - 1] / 2;
+    const direction = random() < 0.5 ? -1 : 1;
+    return offsets.map((offset) => (
+      direction * (offset - midpoint) + range(-0.004, 0.004)
+    ));
+  });
+
+  return {
+    mainCount,
+    extraCount,
+    mainAngles,
+    extraAngles,
+    wallStringPatterns,
+    summary: {
+      totalStrings,
+      mainCount,
+      extraCount,
+      mainSpan,
+      densityExponent,
+      splitFan,
+      splitGap,
+      angularOffset,
+      extraSide,
+      extraCenterDistance,
+      extraSpread
+    },
+    signature: {
+      mainSpan: mainSpan / 1.1,
+      densityExponent: (densityExponent - 0.65) / (2.2 - 0.65),
+      densityDirection: densityDirection * orientation > 0 ? 1 : 0,
+      splitFan: splitFan ? 1 : 0,
+      splitGap: splitGap / 0.176,
+      splitRatio: (splitRatio - 0.35) / 0.3,
+      mainDensity,
+      extraCount: extraCount - 5,
+      extraSide: extraSide > 0 ? 1 : 0,
+      extraDirection: extraDirection > 0 ? 1 : 0,
+      extraCenterDistance: extraCenterDistance / 1.2,
+      extraSpread: extraSpread / 0.34,
+      extraSpacing
+    }
+  };
+}
+
+function stringLayoutDistance(first, second) {
+  const scalarKeys = [
+    'mainSpan',
+    'densityExponent',
+    'densityDirection',
+    'splitFan',
+    'splitGap',
+    'splitRatio',
+    'extraCount',
+    'extraSide',
+    'extraDirection',
+    'extraCenterDistance',
+    'extraSpread'
+  ];
+  let scalarDistance = 0;
+  for (const key of scalarKeys) {
+    scalarDistance += Math.abs(first[key] - second[key]);
+  }
+  scalarDistance /= scalarKeys.length;
+
+  let densityDistance = 0;
+  for (let index = 0; index < first.mainDensity.length; index += 1) {
+    densityDistance += Math.abs(first.mainDensity[index] - second.mainDensity[index]);
+  }
+  densityDistance *= 0.5;
+
+  const spacingCount = Math.max(first.extraSpacing.length, second.extraSpacing.length);
+  let spacingDistance = 0;
+  for (let index = 0; index < spacingCount; index += 1) {
+    spacingDistance += Math.abs(
+      (first.extraSpacing[index] ?? 0.5) - (second.extraSpacing[index] ?? 0.5)
+    );
+  }
+  spacingDistance = spacingCount ? spacingDistance / spacingCount : 0;
+
+  return scalarDistance * 0.55 + densityDistance * 0.25 + spacingDistance * 0.2;
+}
+
+function minimumStringLayoutDistance(signature, candidates) {
+  let minimum = Infinity;
+  for (const candidate of candidates) {
+    minimum = Math.min(minimum, stringLayoutDistance(signature, candidate));
+  }
+  return minimum;
+}
 
 function getCountryFlagImage(code) {
   const normalizedCode = String(code || '').toUpperCase();
@@ -191,23 +563,22 @@ function restoreBallSpeed(ball, fallbackAngle = 0) {
   ball.vy *= scale;
 }
 
-const MELODY = [
-  72, 76, 79, 76, 74, 76, 72, 67, 69, 72, 76, 81, 79, 76, 72, 69,
-  71, 74, 77, 79, 77, 74, 71, 67, 72, 76, 79, 84, 83, 79, 76, 74,
-  77, 81, 84, 81, 79, 77, 76, 72, 74, 77, 81, 86, 84, 81, 77, 74,
-  71, 74, 79, 83, 81, 79, 74, 71, 72, 76, 79, 81, 79, 76, 74, 72
-];
-
 export class StringArena {
   constructor(canvas, {
     countries = DEFAULT_COUNTRIES,
     speed = 0.45,
-    initialStrings = 90,
+    initialStrings = 120,
     onCut = () => {},
     onCollision = () => {},
     onEliminate = () => {},
-    onWinner = () => {}
+    onWinner = () => {},
+    audioRandom = createAudioRandom(),
+    layoutRandom = createStringLayoutRandom()
   } = {}) {
+    if (!Number.isInteger(initialStrings) || initialStrings < 7) {
+      throw new RangeError('initialStrings must be an integer of at least 7.');
+    }
+
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Could not create the String Arena Canvas 2D context.');
 
@@ -232,37 +603,103 @@ export class StringArena {
       introVisibleCodes: new Set(),
       samples: new Map(),
       voices: [],
-      audio: false
+      audio: false,
+      stringLayoutHistory: [],
+      currentStringLayoutSignatures: [],
+      hasBattleLayout: false
     });
-    this.reset();
+    this.audioRandom = audioRandom;
+    this.layoutRandom = layoutRandom;
+    this.reset({ newBattle: false });
   }
 
   rand(minimum, maximum) {
     return minimum + Math.random() * (maximum - minimum);
   }
 
-  anchor(ball, angle, main) {
+  randomAudio(minimum, maximum) {
+    return minimum + this.audioRandom() * (maximum - minimum);
+  }
+
+  anchor(ball, angle, main, layoutGroup) {
     ball.s.push({
-      x: 300 + 280 * Math.cos(angle),
-      y: 300 + 280 * Math.sin(angle),
+      x: this.C + this.R * Math.cos(angle),
+      y: this.C + this.R * Math.sin(angle),
       main,
+      layoutGroup,
       age: 0
     });
   }
 
   add(ball, angle) {
-    const count = Math.random() < 0.5 ? 5 : 6;
-    const angles = [0];
-    for (let index = 1; index < count; index++) {
-      angles.push(angles[index - 1] + this.rand(0.012, 0.045));
+    const patternIndex = ball.nextWallStringPattern % ball.wallStringPatterns.length;
+    const offsets = ball.wallStringPatterns[patternIndex];
+    ball.nextWallStringPattern += 1;
+    for (const offset of offsets) {
+      this.anchor(ball, angle + offset, true, 'extra');
     }
-    const midpoint = angles[count - 1] / 2;
-    for (const offset of angles) this.anchor(ball, angle + offset - midpoint, true);
   }
 
-  reset() {
+  generateNonRepeatingLayout(baseAngle, currentSignatures, recentSignatures) {
+    let selectedLayout = null;
+    let selectedScore = -Infinity;
+    let accepted = false;
+    let attempts = 0;
+
+    for (let attempt = 0; attempt < STRING_LAYOUT_MAX_ATTEMPTS; attempt += 1) {
+      attempts += 1;
+      this.layoutGenerationStats.candidateAttempts += 1;
+      const candidate = createStringLayout(
+        this.initialStrings,
+        this.layoutRandom,
+        baseAngle
+      );
+      const currentDistance = minimumStringLayoutDistance(
+        candidate.signature,
+        currentSignatures
+      );
+      const recentDistance = minimumStringLayoutDistance(
+        candidate.signature,
+        recentSignatures
+      );
+      const tooSimilar = currentDistance < STRING_LAYOUT_CURRENT_DISTANCE
+        || recentDistance < STRING_LAYOUT_RECENT_DISTANCE;
+      if (!tooSimilar) {
+        selectedLayout = candidate;
+        accepted = true;
+        break;
+      }
+
+      this.layoutGenerationStats.rejectedCandidates += 1;
+      const score = Math.min(
+        currentDistance / STRING_LAYOUT_CURRENT_DISTANCE,
+        recentDistance / STRING_LAYOUT_RECENT_DISTANCE
+      );
+      if (score > selectedScore) {
+        selectedLayout = candidate;
+        selectedScore = score;
+      }
+    }
+
+    this.layoutGenerationStats.maxAttemptsPerBall = Math.max(
+      this.layoutGenerationStats.maxAttemptsPerBall,
+      attempts
+    );
+    if (!accepted) this.layoutGenerationStats.fallbackLayouts += 1;
+    return selectedLayout;
+  }
+
+  reset({ newBattle = true } = {}) {
+    if (newBattle && this.hasBattleLayout && this.currentStringLayoutSignatures.length) {
+      this.stringLayoutHistory.push(this.currentStringLayoutSignatures);
+      if (this.stringLayoutHistory.length > STRING_LAYOUT_HISTORY_ROUNDS) {
+        this.stringLayoutHistory.shift();
+      }
+    }
+
     this.silence();
     this.cuts = 0;
+    this.melody = createProceduralMelody(this.audioRandom);
     this.collisions = 0;
     this.elapsed = 0;
     this.pendingSimulationTime = 0;
@@ -271,9 +708,17 @@ export class StringArena {
     this.eliminatedScratch.length = 0;
     this.introActive = false;
     this.introVisibleCodes.clear();
+    this.currentStringLayoutSignatures = [];
+    this.layoutGenerationStats = {
+      candidateAttempts: 0,
+      rejectedCandidates: 0,
+      fallbackLayouts: 0,
+      maxAttemptsPerBall: 0
+    };
 
     const rotation = this.rand(0, Math.PI * 2);
     const colorOffset = this.rand(0, COUNTRY_COLOR_PALETTE.length);
+    const recentSignatures = this.stringLayoutHistory.flat();
     this.balls = this.countries.map((country, index) => {
       const angle = index * Math.PI * 2 / this.countries.length + rotation;
       const direction = angle + this.rand(-0.55, 0.55);
@@ -296,16 +741,27 @@ export class StringArena {
         target: null,
         think: this.rand(0.1, 0.6)
       };
-      const count = Math.random() < 0.5 ? 5 : 6;
-      const span = this.rand(0.25, 0.48);
-      const regularStringCount = this.initialStrings - count;
-      for (let index = 0; index < regularStringCount; index++) {
-        const offset = span * index / Math.max(1, regularStringCount - 1);
-        this.anchor(ball, angle - span / 2 + offset + this.rand(-0.001, 0.001), false);
+      const layout = this.generateNonRepeatingLayout(
+        angle,
+        this.currentStringLayoutSignatures,
+        recentSignatures
+      );
+      ball.stringLayout = {
+        ...layout.summary,
+        signature: layout.signature
+      };
+      ball.wallStringPatterns = layout.wallStringPatterns;
+      ball.nextWallStringPattern = 0;
+      for (const stringAngle of layout.mainAngles) {
+        this.anchor(ball, stringAngle, false, 'main');
       }
-      this.add(ball, angle + this.rand(-0.09, 0.09));
+      for (const stringAngle of layout.extraAngles) {
+        this.anchor(ball, stringAngle, true, 'extra');
+      }
+      this.currentStringLayoutSignatures.push(layout.signature);
       return ball;
     });
+    if (newBattle) this.hasBattleLayout = true;
   }
 
   prepareIntro(countries) {
@@ -354,7 +810,10 @@ export class StringArena {
       volume.gain.value = 0.82;
       this.master.connect(volume);
       volume.connect(context.destination);
-      for (const note of new Set(MELODY)) this.piano(note);
+    }
+
+    for (let note = PIANO_MIN_MIDI; note <= PIANO_MAX_MIDI; note += 1) {
+      this.piano(note);
     }
 
     await this.ac.resume();
@@ -390,24 +849,72 @@ export class StringArena {
     const partials = [
       [1, 1, 3.4], [2, 0.45, 5.8], [3, 0.22, 9], [4, 0.13, 14],
       [5, 0.065, 21], [6, 0.028, 30], [7, 0.012, 39]
-    ];
+    ].map(([harmonic, amplitude, decay]) => {
+      const hz = frequency * harmonic * Math.sqrt(1 + 0.00009 * harmonic * harmonic);
+      const createWave = (detune) => {
+        const phaseStep = 2 * Math.PI * hz * detune / sampleRate;
+        return {
+          sine: 0,
+          cosine: 1,
+          sineStep: Math.sin(phaseStep),
+          cosineStep: Math.cos(phaseStep)
+        };
+      };
+      return {
+        amplitude,
+        envelope: 1,
+        decayStep: Math.exp(-decay / sampleRate),
+        fundamental: createWave(1),
+        lowerDetune: createWave(0.9994),
+        upperDetune: createWave(1.0007)
+      };
+    });
+    const attackStep = Math.exp(-900 / sampleRate);
+    const hammerStep = Math.exp(-230 / sampleRate);
+    let attackEnvelope = 1;
+    let hammerEnvelope = 1;
+    let time = 0;
+    const timeStep = 1 / sampleRate;
 
     for (let index = 0; index < length; index++) {
-      const time = index / sampleRate;
       let value = 0;
-      for (const [harmonic, amplitude, decay] of partials) {
-        const hz = frequency * harmonic * Math.sqrt(1 + 0.00009 * harmonic * harmonic);
-        const phase = 2 * Math.PI * hz * time;
-        value += amplitude * Math.exp(-time * decay) * (
-          0.48 * Math.sin(phase)
-          + 0.26 * Math.sin(phase * 0.9994)
-          + 0.26 * Math.sin(phase * 1.0007)
+      for (const partial of partials) {
+        const { fundamental, lowerDetune, upperDetune } = partial;
+        value += partial.amplitude * partial.envelope * (
+          0.48 * fundamental.sine
+          + 0.26 * lowerDetune.sine
+          + 0.26 * upperDetune.sine
         );
+        let nextSine =
+          fundamental.sine * fundamental.cosineStep
+          + fundamental.cosine * fundamental.sineStep;
+        fundamental.cosine =
+          fundamental.cosine * fundamental.cosineStep
+          - fundamental.sine * fundamental.sineStep;
+        fundamental.sine = nextSine;
+        nextSine =
+          lowerDetune.sine * lowerDetune.cosineStep
+          + lowerDetune.cosine * lowerDetune.sineStep;
+        lowerDetune.cosine =
+          lowerDetune.cosine * lowerDetune.cosineStep
+          - lowerDetune.sine * lowerDetune.sineStep;
+        lowerDetune.sine = nextSine;
+        nextSine =
+          upperDetune.sine * upperDetune.cosineStep
+          + upperDetune.cosine * upperDetune.sineStep;
+        upperDetune.cosine =
+          upperDetune.cosine * upperDetune.cosineStep
+          - upperDetune.sine * upperDetune.sineStep;
+        upperDetune.sine = nextSine;
+        partial.envelope *= partial.decayStep;
       }
-      const attack = 1 - Math.exp(-time * 900);
+      const attack = 1 - attackEnvelope;
       const release = Math.min(1, (1.1 - time) / 0.12);
-      const hammer = (Math.random() * 2 - 1) * 0.026 * Math.exp(-time * 230);
+      const hammer = (this.audioRandom() * 2 - 1) * 0.026 * hammerEnvelope;
       data[index] = (value * 0.46 + hammer) * attack * release;
+      attackEnvelope *= attackStep;
+      hammerEnvelope *= hammerStep;
+      time += timeStep;
     }
 
     this.samples.set(note, buffer);
@@ -415,7 +922,8 @@ export class StringArena {
   }
 
   play() {
-    const note = MELODY[this.cuts++ % MELODY.length];
+    const note = this.melody.next();
+    this.cuts += 1;
     const context = this.ac;
     if (!this.audio || !context || context.state !== 'running') return;
 
@@ -425,10 +933,12 @@ export class StringArena {
 
     const startAt = Math.max(now + 0.005, this.nextNote);
     this.nextNote = startAt + 0.055;
+    const buffer = this.samples.get(note);
+    if (!buffer) return;
     const oscillator = context.createBufferSource();
     const gain = context.createGain();
-    oscillator.buffer = this.piano(note);
-    gain.gain.setValueAtTime(this.rand(0.15, 0.19), startAt);
+    oscillator.buffer = buffer;
+    gain.gain.setValueAtTime(this.randomAudio(0.15, 0.19), startAt);
     gain.gain.exponentialRampToValueAtTime(0.035, startAt + 0.18);
     gain.gain.exponentialRampToValueAtTime(0.00001, startAt + 0.48);
     oscillator.connect(gain);

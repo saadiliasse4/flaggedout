@@ -162,6 +162,7 @@ export class TournamentController {
     this.finalists = [];
     this.votes = new Map();
     this.votersByCountry = new Map();
+    this.battleVotersByCountry = new Map();
     this.roundWins = new Map(this.countries.map((country) => [country.code, 0]));
     this.recentVotes = [];
     this.voterActivity = [];
@@ -477,7 +478,10 @@ export class TournamentController {
   }
 
   handleSpeedCommand(voterKey, username, avatarUrl = '') {
-    if (!['regular', 'intermission', 'intro', 'final-intermission', 'grand-final'].includes(this.phase)) {
+    if (![
+      'regular', 'waiting-final', 'intermission', 'intro',
+      'final-intermission', 'grand-final', 'champion'
+    ].includes(this.phase)) {
       return false;
     }
     const country = this.votedCountryByVoter.get(voterKey);
@@ -493,14 +497,14 @@ export class TournamentController {
       if (!isActive) return false;
       return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId);
     }
-    if (this.phase === 'intermission' || this.phase === 'final-intermission') {
+    if (['intermission', 'final-intermission', 'champion'].includes(this.phase)) {
       if (
         this.phase === 'final-intermission'
         && !this.finalists.some((finalist) => finalist.code === country.code)
       ) return false;
       return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId + 1);
     }
-    if (this.phase === 'regular' && !isActive) {
+    if (['regular', 'waiting-final'].includes(this.phase) && !isActive) {
       return this.queueSpeedBoost(voterKey, username, avatarUrl, country, this.activeBattleId + 1);
     }
     if (!isActive || this.onSpeedBoost(country, {
@@ -625,7 +629,10 @@ export class TournamentController {
       }
       return handled;
     }
-    if (!['regular', 'intermission', 'grand-final'].includes(this.phase)) {
+    if (![
+      'regular', 'waiting-final', 'intermission', 'intro',
+      'grand-final', 'final-intermission', 'champion'
+    ].includes(this.phase)) {
       if (diagnostics) diagnostics.messagesRejectedByPhase += 1;
       return false;
     }
@@ -652,6 +659,24 @@ export class TournamentController {
     voter.username = username;
     if (/^https:\/\//i.test(avatarUrl)) voter.avatarUrl = avatarUrl;
     voter.votes += 1;
+    if (
+      ['intro', 'regular', 'waiting-final', 'grand-final'].includes(this.phase)
+      && this.activeParticipants.some((participant) => participant.code === country.code)
+    ) {
+      let battleVoters = this.battleVotersByCountry.get(country.code);
+      if (!battleVoters) {
+        battleVoters = new Map();
+        this.battleVotersByCountry.set(country.code, battleVoters);
+      }
+      let battleVoter = battleVoters.get(voterKey);
+      if (!battleVoter) {
+        battleVoter = { username, avatarUrl: '', votes: 0 };
+        battleVoters.set(voterKey, battleVoter);
+      }
+      battleVoter.username = username;
+      if (/^https:\/\//i.test(avatarUrl)) battleVoter.avatarUrl = avatarUrl;
+      battleVoter.votes += 1;
+    }
     const voteAt = Date.now();
     this.recordVoterActivity(voterKey, username, voter.avatarUrl, country, voteAt);
     this.recentVotes.unshift({
@@ -1029,19 +1054,28 @@ export class TournamentController {
     this.announcementIsChampion = false;
     this.announcementNextLabel = '';
     this.activeParticipants = participants;
+    this.battleVotersByCountry = new Map(
+      participants.map((country) => [
+        country.code,
+        new Map(
+          [...(this.votersByCountry.get(country.code)?.entries() || [])]
+            .map(([voterKey, voter]) => [voterKey, { ...voter }])
+        )
+      ])
+    );
     this.battleType = type;
     this.phase = 'intro';
     this.activeBattleId += 1;
     this.resolvedBattleId = -1;
     this.nextActionAt = 0;
+    this.clearVotes();
+    this.votedCountryByVoter.clear();
     this.renderAll();
     const battleId = this.activeBattleId;
     const finishBattleStart = () => {
       if (this.activeBattleId !== battleId || this.phase !== 'intro') return;
       this.phase = type === 'grand-final' ? 'grand-final' : 'regular';
-      this.clearVotes();
       this.applyPendingSpeedBoosts(battleId);
-      this.votedCountryByVoter.clear();
       this.renderAll();
     };
     const skipIntro = (error) => {
@@ -1170,7 +1204,19 @@ export class TournamentController {
     nextLabel = '',
     now = performance.now()
   } = {}) {
-    const voters = [...(this.votersByCountry.get(winner.code)?.values() || [])];
+    const votersByName = new Map();
+    for (const voter of this.battleVotersByCountry.get(winner.code)?.values() || []) {
+      const usernameKey = String(voter.username || '').trim().toLowerCase();
+      if (!usernameKey) continue;
+      const existing = votersByName.get(usernameKey);
+      if (existing) {
+        existing.votes += voter.votes;
+        if (voter.avatarUrl) existing.avatarUrl = voter.avatarUrl;
+      } else {
+        votersByName.set(usernameKey, { ...voter });
+      }
+    }
+    const voters = [...votersByName.values()];
     if (this.elements.simulatedVotingInput.checked) {
       const voterNames = new Set(voters.map((voter) => voter.username.toLowerCase()));
       let testViewerNumber = 1;
@@ -1190,8 +1236,9 @@ export class TournamentController {
     this.elements.championAnnouncementFlag.src = getFlagUrl(winner.code);
     this.elements.championAnnouncementFlag.alt = `${winner.name} flag`;
     this.elements.championAnnouncementName.textContent = winner.name;
-    this.elements.championVoterCount.textContent =
-      `VOTED BY ${voters.length} ${voters.length === 1 ? 'PERSON' : 'PEOPLE'}`;
+    this.elements.championVoterCount.textContent = voters.length
+      ? `VOTED BY ${voters.length} ${voters.length === 1 ? 'PERSON' : 'PEOPLE'}`
+      : 'NO VOTERS';
     const voterRows = document.createDocumentFragment();
     for (const voter of voters.slice(0, 4)) {
       const singleVoter = voters.length === 1;
@@ -1276,6 +1323,15 @@ export class TournamentController {
     if (this.announcementStage === 'top-voters') {
       if (now >= this.announcementHoldAt) {
         const speedKing = this.getTopSpeedContributorsLastTenMinutes()[0] || null;
+        if (!speedKing) {
+          this.announcementStage = null;
+          this.announcementCountry = null;
+          this.nextActionAt = now;
+          this.elements.championAnnouncement.dataset.stage = 'hidden';
+          this.elements.championAnnouncement.classList.add('hidden');
+          this.elements.championRestartLabel.textContent = '';
+          return;
+        }
         this.renderSpeedKingAnnouncement(speedKing);
         this.announcementStage = 'speed-king';
         this.elements.championAnnouncement.dataset.stage = this.announcementStage;
