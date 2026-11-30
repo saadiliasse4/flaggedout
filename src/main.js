@@ -491,7 +491,6 @@ function recordPerformanceFrame(renderStartedAt, renderFinishedAt) {
   while (performanceFrameSamples.length > 0 && performanceFrameSamples[0].time < windowStart) {
     performanceFrameSamples.shift();
   }
-
   if (liveBenchmarkRun) {
     liveBenchmarkRun.frameIntervals.push(sample.frameTime);
     liveBenchmarkRun.callbackIntervals.push(sample.callbackInterval);
