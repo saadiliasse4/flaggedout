@@ -141,7 +141,13 @@ test('persists encrypted OAuth data to a configured token file', async (t) => {
 
 test('opens one gRPC stream and delivers each live chat message once', async (t) => {
   const { chat, requests, stats, streamClient } = makeChat();
+  const pushedMessages = [];
+  const pushedStatuses = [];
+  const unsubscribeMessages = chat.subscribeMessages((message) => pushedMessages.push(message));
+  const unsubscribeStatuses = chat.subscribeStatus((status) => pushedStatuses.push(status));
   t.after(() => chat.stop());
+  t.after(unsubscribeMessages);
+  t.after(unsubscribeStatuses);
 
   await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
 
@@ -179,6 +185,9 @@ test('opens one gRPC stream and delivers each live chat message once', async (t)
 
   assert.equal(chat.status.state, 'connected');
   assert.equal(chat.readMessages(`${chat.epoch}:0`).messages.length, 1);
+  assert.equal(pushedMessages.length, 1);
+  assert.equal(pushedMessages[0].id, 'message-1');
+  assert.ok(pushedStatuses.some(({ state }) => state === 'connected'));
   assert.equal(stats.messages, 1);
 });
 

@@ -110,6 +110,28 @@ const sessions = new YouTubeSessionManager({
   getStreamConfiguration: () => tokenData
 });
 
+function getStatusSnapshot() {
+  const status = chat.statusPayload();
+  const sessionSnapshot = sessions.snapshot();
+  return {
+    ...status,
+    ...sessionSnapshot,
+    statistics: {
+      ...status.statistics,
+      activeBrowserSessions: sessionSnapshot.activeBrowserSessions,
+      activeVotingSessions: sessionSnapshot.activeVotingSessions,
+      activeYouTubeWorkers: status.activeYouTubeWorkers,
+      activeGrpcConnections: status.activeGrpcConnections,
+      pendingRetryTimers: status.pendingRetryTimers,
+      lastDisconnectionReason: status.lastDisconnectionReason,
+      lastDisconnection: status.lastDisconnection,
+      connectionDurationMs: status.connectionDurationMs,
+      retryCount: status.retryCount,
+      nextRetryAt: status.nextRetryAt
+    }
+  };
+}
+
 function requireEnv(name) {
   const value = String(process.env[name] || '').trim();
   if (!value) throw new Error(`${name} is required.`);
@@ -141,7 +163,7 @@ function setCors(request, response) {
   if (!validOrigins.has(origin)) return false;
   response.setHeader('access-control-allow-origin', origin);
   response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
-  response.setHeader('access-control-allow-headers', 'authorization, content-type');
+  response.setHeader('access-control-allow-headers', 'authorization, content-type, last-event-id');
   response.setHeader('vary', 'Origin');
   return true;
 }
@@ -149,6 +171,86 @@ function setCors(request, response) {
 function sendJson(response, status, value) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(value));
+}
+
+function writeServerEvent(response, eventName, data, id) {
+  if (response.destroyed || response.writableEnded) return false;
+  if (id) response.write(`id: ${id}\n`);
+  response.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+  return true;
+}
+
+function startEventStream(request, response, url, sessionId) {
+  response.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-store, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no'
+  });
+  response.flushHeaders?.();
+  response.write('retry: 3000\n\n');
+
+  let closed = false;
+  let replaying = true;
+  let heartbeatTimer;
+  let lastSequence = 0;
+  const pendingMessages = [];
+  const requestedCursor = String(
+    request.headers['last-event-id'] || url.searchParams.get('cursor') || ''
+  );
+  const [requestedEpoch, rawSequence] = requestedCursor.split(':');
+  const requestedSequence = Number(rawSequence);
+  const cursor = !requestedCursor
+    ? chat.cursor()
+    : requestedEpoch === chat.epoch
+      && Number.isSafeInteger(requestedSequence)
+      && requestedSequence >= 0
+      ? `${requestedEpoch}:${requestedSequence}`
+      : `${chat.epoch}:0`;
+  lastSequence = Number(cursor.split(':')[1]);
+
+  const sendMessage = (message) => {
+    if (message.sequence <= lastSequence) return;
+    if (writeServerEvent(response, 'message', message, `${chat.epoch}:${message.sequence}`)) {
+      lastSequence = message.sequence;
+    }
+  };
+  const unsubscribeMessages = chat.subscribeMessages((message) => {
+    if (replaying) pendingMessages.push(message);
+    else sendMessage(message);
+  });
+  const unsubscribeStatus = chat.subscribeStatus(() => {
+    writeServerEvent(response, 'status', getStatusSnapshot());
+  });
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeatTimer);
+    unsubscribeMessages();
+    unsubscribeStatus();
+  };
+  response.on('close', cleanup);
+  request.on('aborted', cleanup);
+
+  writeServerEvent(response, 'ready', { cursor }, cursor);
+  writeServerEvent(response, 'status', getStatusSnapshot());
+  for (const message of chat.readMessages(cursor).messages) sendMessage(message);
+  replaying = false;
+  pendingMessages.sort((first, second) => first.sequence - second.sequence);
+  for (const message of pendingMessages) sendMessage(message);
+
+  heartbeatTimer = setInterval(() => {
+    if (response.destroyed || response.writableEnded) {
+      cleanup();
+      return;
+    }
+    if (!sessions.touchSession(sessionId)) {
+      cleanup();
+      response.end();
+      return;
+    }
+    response.write(': heartbeat\n\n');
+  }, 15_000);
 }
 
 function redirect(response, location) {
@@ -290,25 +392,30 @@ async function handleRequest(request, response) {
     return;
   }
   if (request.method === 'GET' && url.pathname === '/api/status') {
-    const status = chat.statusPayload();
-    const sessionSnapshot = sessions.snapshot();
-    sendJson(response, 200, {
-      ...status,
-      ...sessionSnapshot,
-      statistics: {
-        ...status.statistics,
-        activeBrowserSessions: sessionSnapshot.activeBrowserSessions,
-        activeVotingSessions: sessionSnapshot.activeVotingSessions,
-        activeYouTubeWorkers: status.activeYouTubeWorkers,
-        activeGrpcConnections: status.activeGrpcConnections,
-        pendingRetryTimers: status.pendingRetryTimers,
-        lastDisconnectionReason: status.lastDisconnectionReason,
-        lastDisconnection: status.lastDisconnection,
-        connectionDurationMs: status.connectionDurationMs,
-        retryCount: status.retryCount,
-        nextRetryAt: status.nextRetryAt
+    sendJson(response, 200, getStatusSnapshot());
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === '/api/events') {
+    if (request.headers.origin !== allowedOrigin) {
+      sendJson(response, 403, { error: 'Game event streams must come from the configured game origin.' });
+      return;
+    }
+    const sessionId = String(url.searchParams.get('sessionId') || '').trim();
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(sessionId)) {
+      sendJson(response, 400, { error: 'A valid game session ID is required.' });
+      return;
+    }
+    try {
+      if (!sessions.touchSession(sessionId)) {
+        sessions.updateSession(sessionId, { active: true, votingEnabled: false });
       }
-    });
+    } catch (error) {
+      sendJson(response, error.status || 500, {
+        error: error.status === 429 ? error.message : 'The game session could not be opened.'
+      });
+      return;
+    }
+    startEventStream(request, response, url, sessionId);
     return;
   }
   if (request.method === 'POST' && url.pathname === '/api/sessions/heartbeat') {

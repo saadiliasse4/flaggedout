@@ -13,6 +13,10 @@ const COUNTRY_COLOR_PALETTE = Array.from(
   (_, hue) => `hsl(${hue} 88% 62%)`
 );
 const BALL_BASE_SPEED = 150;
+const MAX_CATCH_UP_SECONDS = 0.6;
+const MAX_SIMULATION_BATCH_SECONDS = 0.04;
+const MAX_SIMULATION_BATCHES_PER_UPDATE = 2;
+const SIMULATION_SUBSTEPS = 4;
 
 const flagImages = new Map();
 
@@ -223,6 +227,7 @@ export class StringArena {
       BR: 28,
       closestResult: { x: 0, y: 0, d: 0 },
       eliminatedScratch: [],
+      pendingSimulationTime: 0,
       introActive: false,
       introVisibleCodes: new Set(),
       samples: new Map(),
@@ -260,6 +265,7 @@ export class StringArena {
     this.cuts = 0;
     this.collisions = 0;
     this.elapsed = 0;
+    this.pendingSimulationTime = 0;
     this.winner = null;
     this.fx = [];
     this.eliminatedScratch.length = 0;
@@ -689,12 +695,38 @@ export class StringArena {
   }
 
   update(delta) {
-    const safeDelta = Math.min(0.04, Math.max(0, delta));
+    const incomingDelta = Number.isFinite(delta) ? Math.max(0, delta) : 0;
     if (this.winner) {
-      this.updateEffects(safeDelta);
+      this.pendingSimulationTime = 0;
+      this.updateEffects(Math.min(MAX_CATCH_UP_SECONDS, incomingDelta));
       return;
     }
-    for (let index = 0; index < 4; index++) this.step(safeDelta / 4);
+    if (this.introActive) {
+      this.pendingSimulationTime = 0;
+      return;
+    }
+
+    this.pendingSimulationTime = Math.min(
+      MAX_CATCH_UP_SECONDS,
+      this.pendingSimulationTime + incomingDelta
+    );
+    const batchCount = Math.min(
+      MAX_SIMULATION_BATCHES_PER_UPDATE,
+      Math.max(1, Math.ceil(this.pendingSimulationTime / MAX_SIMULATION_BATCH_SECONDS))
+    );
+    const simulatedDelta = Math.min(
+      this.pendingSimulationTime,
+      batchCount * MAX_SIMULATION_BATCH_SECONDS
+    );
+    const stepDelta = simulatedDelta / (batchCount * SIMULATION_SUBSTEPS);
+    for (let batch = 0; batch < batchCount; batch++) {
+      for (let index = 0; index < SIMULATION_SUBSTEPS; index++) this.step(stepDelta);
+    }
+    this.pendingSimulationTime = Math.max(0, this.pendingSimulationTime - simulatedDelta);
+  }
+
+  clearPendingSimulationTime() {
+    this.pendingSimulationTime = 0;
   }
 
   effect(effect) {

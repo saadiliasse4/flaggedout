@@ -237,3 +237,33 @@ test('cuts a string at the same point while reusing the arena scratch result', (
     { x: 300, y: 300 }
   );
 });
+
+test('catches up delayed frames in bounded ten-millisecond substeps across updates', () => {
+  const arena = new StringArena({ getContext: () => ({}) }, { countries: getCountries().slice(0, 5) });
+  const stepDeltas = [];
+  const stepsPerUpdate = [];
+  arena.step = (delta) => stepDeltas.push(delta);
+  const updateAndRecord = (delta) => {
+    const previousStepCount = stepDeltas.length;
+    arena.update(delta);
+    stepsPerUpdate.push(stepDeltas.length - previousStepCount);
+  };
+
+  updateAndRecord(0.55);
+  for (let update = 0; update < 6; update++) updateAndRecord(0);
+
+  assert.equal(stepDeltas.length, 56);
+  assert.ok(Math.max(...stepDeltas) <= 0.01);
+  assert.ok(Math.abs(stepDeltas.reduce((total, delta) => total + delta, 0) - 0.55) < 1e-12);
+  assert.ok(Math.max(...stepsPerUpdate) <= 8);
+
+  stepDeltas.length = 0;
+  stepsPerUpdate.length = 0;
+  updateAndRecord(1);
+  for (let update = 0; update < 7; update++) updateAndRecord(0);
+
+  assert.equal(stepDeltas.length, 60);
+  assert.ok(Math.max(...stepDeltas) <= 0.01);
+  assert.ok(Math.abs(stepDeltas.reduce((total, delta) => total + delta, 0) - 0.6) < 1e-12);
+  assert.ok(Math.max(...stepsPerUpdate) <= 8);
+});

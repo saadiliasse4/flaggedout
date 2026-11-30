@@ -196,11 +196,33 @@ export class YouTubeChatService {
     this.nextRetryAt = null;
     this.tokenRefreshGeneration = 0;
     this.streamRequestId = null;
+    this.messageListeners = new Set();
+    this.statusListeners = new Set();
   }
 
   setStatus(state, message) {
     this.status = { state, message };
     this.onStatus(this.status);
+    for (const listener of this.statusListeners) {
+      try {
+        listener(this.status);
+      } catch (error) {
+        this.statusListeners.delete(listener);
+        console.error('A YouTube status-event subscriber failed and was removed.', error);
+      }
+    }
+  }
+
+  subscribeMessages(listener) {
+    if (typeof listener !== 'function') throw new TypeError('A message listener is required.');
+    this.messageListeners.add(listener);
+    return () => this.messageListeners.delete(listener);
+  }
+
+  subscribeStatus(listener) {
+    if (typeof listener !== 'function') throw new TypeError('A status listener is required.');
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
   }
 
   setAuthorization(refreshToken) {
@@ -560,6 +582,14 @@ export class YouTubeChatService {
       message.sequence = ++this.latestSequence;
       this.messages.push(message);
       this.onMessage?.(message);
+      for (const listener of this.messageListeners) {
+        try {
+          listener(message);
+        } catch (error) {
+          this.messageListeners.delete(listener);
+          console.error('A YouTube message-event subscriber failed and was removed.', error);
+        }
+      }
     }
     this.stats?.recordMessages(received);
     if (this.messages.length > MAX_QUEUED_MESSAGES) {

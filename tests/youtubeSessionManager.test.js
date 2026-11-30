@@ -67,6 +67,34 @@ test('multiple voting sessions share one stream and only the last close stops it
   manager.dispose();
 });
 
+test('touching an SSE session renews its lease without changing voting state or restarting gRPC', () => {
+  const chat = makeChat();
+  let now = 1_000;
+  const manager = new YouTubeSessionManager({
+    chat,
+    now: () => now,
+    sessionTtlMs: 30,
+    getStreamConfiguration: () => ({
+      refreshToken: 'saved-refresh-token',
+      videoId: 'abcdefghijk',
+      streamingEnabled: true
+    })
+  });
+
+  manager.updateSession('game-1', { active: true, votingEnabled: true });
+  now += 20;
+  assert.equal(manager.touchSession('game-1'), true);
+  now += 20;
+
+  assert.deepEqual(manager.snapshot(), {
+    activeBrowserSessions: 1,
+    activeVotingSessions: 1
+  });
+  assert.equal(chat.calls.length, 1);
+  assert.equal(chat.running, true);
+  manager.dispose();
+});
+
 test('a newly active voting session reconnects after the final previous session expires', async () => {
   const chat = makeChat();
   let now = 1_000;

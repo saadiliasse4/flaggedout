@@ -40,6 +40,19 @@ export class YouTubeSessionManager {
     return this.snapshot();
   }
 
+  touchSession(sessionId) {
+    const expired = this.expireSessions();
+    if (expired) {
+      this.scheduleExpiry();
+      this.reconcile();
+    }
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+    session.lastSeenAt = this.now();
+    this.scheduleExpiry();
+    return true;
+  }
+
   expireSessions() {
     const now = this.now();
     let expired = 0;

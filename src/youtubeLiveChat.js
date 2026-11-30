@@ -1,5 +1,3 @@
-const REMOTE_POLL_INTERVAL_MS = 2000;
-
 export const YOUTUBE_CHAT_BACKEND_URL = String(
   import.meta.env?.VITE_YOUTUBE_CHAT_BACKEND_URL || ''
 ).replace(/\/+$/, '');
@@ -34,16 +32,11 @@ export class RemoteYouTubeLiveChat {
     this.isRemote = true;
     this.connected = false;
     this.connecting = false;
-    this.pollingEnabled = false;
-    this.polling = false;
-    this.pollTimer = null;
+    this.streamEnabled = false;
+    this.eventSource = null;
     this.cursor = null;
-    this.pollDelay = REMOTE_POLL_INTERVAL_MS;
     this.sessionId = this.createSessionId();
     this.votingEnabled = false;
-    this.heartbeatTimer = null;
-    this.visibilityHandler = null;
-    this.pageShowHandler = null;
   }
 
   createSessionId() {
@@ -65,77 +58,64 @@ export class RemoteYouTubeLiveChat {
         cache: 'no-store',
         keepalive: true
       });
-      if (!response.ok) throw new Error(`Railway rejected the game-session heartbeat (HTTP ${response.status}).`);
-    } catch {
-      console.warn('Railway game-session heartbeat failed; it will retry on the next interval.');
+      if (!response.ok) throw new Error(`Railway rejected the game-session state update (HTTP ${response.status}).`);
+    } catch (error) {
+      console.warn('Railway game-session state update failed.', error);
     }
   }
 
-  scheduleHeartbeat() {
-    clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
-    if (!this.baseUrl) return;
-    this.heartbeatTimer = setInterval(() => {
-      void this.updateSession(this.votingEnabled);
-    }, 10_000);
-  }
-
   setVotingEnabled(enabled) {
-    this.votingEnabled = Boolean(enabled);
+    const votingEnabled = Boolean(enabled);
+    if (this.votingEnabled === votingEnabled) return;
+    this.votingEnabled = votingEnabled;
     void this.updateSession(this.votingEnabled);
   }
 
   async connect() {
-    if (this.connecting) return;
+    if (this.connecting || this.eventSource) return;
     this.connecting = true;
-    this.onStatus('connecting', 'Checking the persistent YouTube connection…', 'checking');
+    this.onStatus('connecting', 'Connecting to the persistent live event stream…', 'checking');
     if (!this.baseUrl) {
       this.connecting = false;
       this.onStatus(
         'error',
-        'Railway YouTube backend URL is missing. Direct browser polling is disabled.',
+        'Railway YouTube backend URL is missing. Direct browser access is disabled.',
         'unknown'
       );
       return;
     }
-    this.pollingEnabled = true;
-    void this.updateSession(false);
-    this.scheduleHeartbeat();
-    this.visibilityHandler = () => {
-      if (!globalThis.document?.hidden) void this.updateSession(this.votingEnabled);
-    };
-    this.pageShowHandler = () => {
-      this.scheduleHeartbeat();
-      void this.updateSession(this.votingEnabled);
-    };
-    globalThis.document?.addEventListener('visibilitychange', this.visibilityHandler);
-    globalThis.window?.addEventListener('pageshow', this.pageShowHandler);
-    await this.poll();
+    if (typeof globalThis.EventSource !== 'function') {
+      this.connecting = false;
+      this.onStatus('error', 'This browser does not support real-time live updates.', 'unknown');
+      return;
+    }
+
+    this.streamEnabled = true;
+    this.openEventStream();
   }
 
-  schedulePoll(delay = this.pollDelay) {
-    if (!this.pollingEnabled || this.pollTimer) return;
-    this.pollTimer = setTimeout(() => {
-      this.pollTimer = null;
-      void this.poll();
-    }, delay);
-  }
+  openEventStream() {
+    if (!this.streamEnabled || this.eventSource) return;
+    const EventSourceConstructor = globalThis.EventSource;
+    if (typeof EventSourceConstructor !== 'function') {
+      this.connecting = false;
+      this.onStatus('error', 'This browser does not support real-time live updates.', 'unknown');
+      return;
+    }
 
-  async poll() {
-    if (!this.pollingEnabled || this.polling) return;
-    this.polling = true;
-    try {
-      const statusResponse = await fetch(`${this.baseUrl}/api/status`, { cache: 'no-store' });
-      if (!statusResponse.ok) {
-        throw new Error(`YouTube backend returned HTTP ${statusResponse.status}.`);
-      }
-      const status = await statusResponse.json();
-      const statusEpoch = String(status.cursor || '').split(':')[0];
-      if (this.cursor === null) {
-        this.cursor = status.cursor;
-      } else if (statusEpoch && this.cursor.split(':')[0] !== statusEpoch) {
-        this.cursor = `${statusEpoch}:0`;
-      }
+    const url = new URL(`${this.baseUrl}/api/events`);
+    url.searchParams.set('sessionId', this.sessionId);
+    if (this.cursor) url.searchParams.set('cursor', this.cursor);
+    const eventSource = new EventSourceConstructor(url.toString());
+    this.eventSource = eventSource;
+    eventSource.addEventListener('ready', (event) => {
+      const payload = this.parseEvent(event, 'ready');
+      if (payload?.cursor) this.cursor = payload.cursor;
+      this.connecting = false;
+    });
+    eventSource.addEventListener('status', (event) => {
+      const status = this.parseEvent(event, 'status');
+      if (!status) return;
       this.connected = status.state === 'connected';
       this.onStatus(
         status.state,
@@ -143,74 +123,60 @@ export class RemoteYouTubeLiveChat {
         status.authorizationState || 'unknown',
         status.statistics || null
       );
-
-      const readMessages = async (cursor) => {
-        const query = new URLSearchParams({ cursor: cursor || '' });
-        const response = await fetch(`${this.baseUrl}/api/messages?${query}`, {
-          cache: 'no-store'
-        });
-        if (!response.ok) {
-          throw new Error(`YouTube backend returned HTTP ${response.status}.`);
-        }
-        return response.json();
-      };
-      let result = await readMessages(this.cursor);
-      const previousEpoch = this.cursor?.split(':')[0];
-      const resultEpoch = String(result.cursor || '').split(':')[0];
-      if (!result.messages?.length && resultEpoch && resultEpoch !== previousEpoch) {
-        this.cursor = `${resultEpoch}:0`;
-        result = await readMessages(this.cursor);
-      }
-      const messages = result.messages || [];
-      for (let index = 0; index < messages.length; index += 1) {
-        this.onMessage(messages[index]);
-        if ((index + 1) % 50 === 0 && index + 1 < messages.length) {
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-      }
-      this.cursor = result.cursor || this.cursor;
-      this.pollDelay = REMOTE_POLL_INTERVAL_MS;
+    });
+    eventSource.addEventListener('message', (event) => {
+      const message = this.parseEvent(event, 'message');
+      if (!message) return;
+      if (event.lastEventId) this.cursor = event.lastEventId;
+      this.onMessage(message);
+    });
+    eventSource.addEventListener('open', () => {
       this.connecting = false;
-    } catch (error) {
-      this.connecting = false;
+      if (this.votingEnabled) {
+        void this.updateSession(true);
+      }
+    });
+    eventSource.addEventListener('error', () => {
       this.connected = false;
-      this.pollDelay = Math.min(30_000, Math.max(REMOTE_POLL_INTERVAL_MS, this.pollDelay * 2));
+      if (eventSource.readyState === EventSourceConstructor.CLOSED) {
+        this.eventSource = null;
+        this.streamEnabled = false;
+        this.connecting = false;
+        this.onStatus('error', 'The Railway live event stream was closed.', 'unknown');
+        return;
+      }
       this.onStatus(
-        'error',
-        `Persistent YouTube service unavailable: ${error.message}`,
-        'unknown',
-        null
+        'reconnecting',
+        'Live updates are interrupted; reconnecting to Railway automatically.',
+        'unknown'
       );
-    } finally {
-      this.polling = false;
-      this.schedulePoll();
+    });
+  }
+
+  parseEvent(event, eventName) {
+    try {
+      return JSON.parse(event.data);
+    } catch (error) {
+      console.error(`Could not parse a Railway ${eventName} event.`, error);
+      return null;
     }
   }
 
   pause() {
-    this.pollingEnabled = false;
-    clearTimeout(this.pollTimer);
-    this.pollTimer = null;
+    this.streamEnabled = false;
+    this.connecting = false;
+    this.eventSource?.close();
+    this.eventSource = null;
   }
 
   resume() {
-    if (this.pollingEnabled || !this.baseUrl) return;
-    this.pollingEnabled = true;
-    this.schedulePoll(0);
+    if (this.streamEnabled || !this.baseUrl) return;
+    this.streamEnabled = true;
+    this.openEventStream();
   }
 
   closeSession() {
-    clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
     this.votingEnabled = false;
-    if (this.visibilityHandler) {
-      globalThis.document?.removeEventListener('visibilitychange', this.visibilityHandler);
-      this.visibilityHandler = null;
-    }
-    if (this.pageShowHandler) {
-      globalThis.window?.removeEventListener('pageshow', this.pageShowHandler);
-      this.pageShowHandler = null;
-    }
     this.pause();
     if (!this.baseUrl) return;
     const payload = JSON.stringify({ sessionId: this.sessionId });

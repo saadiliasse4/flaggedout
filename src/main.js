@@ -1581,7 +1581,7 @@ function waitBeforeCountryEntry(milliseconds, generation) {
   });
 }
 
-function countryEntryDestination(ball, layerBounds) {
+function countryEntryDestination(ball, layerBounds, layerScaleX, layerScaleY) {
   const canvasBounds = game2Canvas.getBoundingClientRect();
   const canvasScale = Math.min(game2Canvas.width, game2Canvas.height) / 600;
   const offsetX = (game2Canvas.width - 600 * canvasScale) / 2;
@@ -1589,16 +1589,19 @@ function countryEntryDestination(ball, layerBounds) {
   const scaleX = canvasBounds.width / game2Canvas.width;
   const scaleY = canvasBounds.height / game2Canvas.height;
   return {
-    x: canvasBounds.left + (offsetX + ball.x * canvasScale) * scaleX - layerBounds.left,
-    y: canvasBounds.top + (offsetY + ball.y * canvasScale) * scaleY - layerBounds.top,
-    size: stringArena.BR * 2 * canvasScale * Math.min(scaleX, scaleY)
+    x: (canvasBounds.left + (offsetX + ball.x * canvasScale) * scaleX - layerBounds.left) / layerScaleX,
+    y: (canvasBounds.top + (offsetY + ball.y * canvasScale) * scaleY - layerBounds.top) / layerScaleY,
+    size: stringArena.BR * 2 * canvasScale * Math.min(
+      scaleX / layerScaleX,
+      scaleY / layerScaleY
+    )
   };
 }
 
-function countryEntryFrames(sourceBounds, destination, layerBounds, index) {
+function countryEntryFrames(sourceBounds, destination, index) {
   const start = {
-    x: sourceBounds.left + sourceBounds.width / 2 - layerBounds.left,
-    y: sourceBounds.top + sourceBounds.height / 2 - layerBounds.top
+    x: sourceBounds.left + sourceBounds.width / 2,
+    y: sourceBounds.top + sourceBounds.height / 2
   };
   const dx = destination.x - start.x;
   const dy = destination.y - start.y;
@@ -1643,6 +1646,8 @@ async function animateCountryEntry(participants) {
   try {
     const list = document.getElementById('vote-leaders');
     const layerBounds = countryEntryLayer.getBoundingClientRect();
+    const layerScaleX = layerBounds.width / countryEntryLayer.offsetWidth;
+    const layerScaleY = layerBounds.height / countryEntryLayer.offsetHeight;
     for (const [index, country] of participants.entries()) {
       if (generation !== countryEntryGeneration) return false;
       const card = [...list.children].find((candidate) =>
@@ -1653,20 +1658,26 @@ async function animateCountryEntry(participants) {
       if (!card || !sourceFlag || !ball) {
         throw new Error(`Could not find the selection card or arena spawn for ${country.name}.`);
       }
-      const sourceBounds = sourceFlag.getBoundingClientRect();
-      if (!sourceBounds.width || !sourceBounds.height) {
+      const sourceRect = sourceFlag.getBoundingClientRect();
+      if (!sourceRect.width || !sourceRect.height) {
         throw new Error(`The selection card for ${country.name} is not visible.`);
       }
+      const sourceBounds = {
+        left: (sourceRect.left - layerBounds.left) / layerScaleX,
+        top: (sourceRect.top - layerBounds.top) / layerScaleY,
+        width: sourceRect.width / layerScaleX,
+        height: sourceRect.height / layerScaleY
+      };
       cards.push(card);
       card.classList.add('is-entering');
       window.setTimeout(() => card.classList.remove('is-entering'), 440);
       if (!await waitBeforeCountryEntry(115, generation)) return false;
 
-      const destination = countryEntryDestination(ball, layerBounds);
+      const destination = countryEntryDestination(ball, layerBounds, layerScaleX, layerScaleY);
       const flight = document.createElement('div');
       flight.className = 'country-entry-flight';
-      flight.style.left = `${sourceBounds.left - layerBounds.left}px`;
-      flight.style.top = `${sourceBounds.top - layerBounds.top}px`;
+      flight.style.left = `${sourceBounds.left}px`;
+      flight.style.top = `${sourceBounds.top}px`;
       flight.style.width = `${sourceBounds.width}px`;
       flight.style.height = `${sourceBounds.height}px`;
       flight.style.setProperty('--entry-color', ball.color);
@@ -1680,7 +1691,7 @@ async function animateCountryEntry(participants) {
       playCountryEntryWhoosh();
 
       const flightAnimation = flight.animate(
-        countryEntryFrames(sourceBounds, destination, layerBounds, index),
+        countryEntryFrames(sourceBounds, destination, index),
         { duration: 420, fill: 'forwards' }
       );
       if (!await waitForCountryEntryAnimation(flightAnimation, generation)) return false;
@@ -2349,10 +2360,11 @@ function animate(now) {
 
   if (game2Selected) {
     tournamentController?.tick(performance.now());
-    stringArena.update(deltaTime);
+    stringArena.update(actualFrameTime / 1000);
     if (renderScheduler.shouldRender(deltaTime)) stringArena.draw();
     lastAnimationUpdateTime = performance.now() - updateStartedAt;
   } else {
+    stringArena.clearPendingSimulationTime();
     const animationDelta = benchmarkFrozen ? 0 : active ? simulationDelta : deltaTime;
     arena.update(animationDelta, state !== 'PLAYING' && state !== 'VICTORY');
     soldier.update(animationDelta, elapsed, active);
@@ -2468,6 +2480,7 @@ async function init() {
     ui.setState('MENU');
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stringArena.clearPendingSimulationTime();
       if (document.hidden && state === 'PLAYING') {
         ui.stopLastWinnerAlerts();
         stopLivePerformanceBenchmark('page was backgrounded; run again while visible.');
