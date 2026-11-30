@@ -23,11 +23,18 @@ function makeStats() {
     requests: [],
     reconnections: 0,
     messages: 0,
+    retries: 0,
+    deliveryCounters: {},
     canRequest() { return !this.blocked; },
     recordRequest(method, units) { this.requests.push({ method, units }); },
     async flush() {},
     recordReconnection() { this.reconnections += 1; },
+    recordRetry() { this.retries += 1; },
     recordMessages(count) { this.messages += count; },
+    recordMessageDelivery(counter, count = 1) {
+      this.deliveryCounters[counter] = (this.deliveryCounters[counter] || 0) + count;
+    },
+    recordMessageDeliveryLatency() {},
     markQuotaExceeded() { this.blocked = true; },
     isQuotaBlocked() { return this.blocked; },
     snapshot() {
@@ -66,6 +73,7 @@ function makeChat({
   fetcher,
   streamClient = makeStreamClient(),
   random = Math.random,
+  now = Date.now,
   retryResetAfterStableMs = 60_000
 } = {}) {
   const requests = [];
@@ -83,6 +91,7 @@ function makeChat({
     streamClient,
     stats,
     random,
+    now,
     retryResetAfterStableMs
   });
   return { chat, requests, stats, streamClient };
@@ -479,12 +488,9 @@ test('resumes gRPC streaming from the last page token without replaying duplicat
   assert.equal(stats.messages, 2);
 });
 
-test('treats a gRPC OK status followed by end as normal completion and resumes its page token', async (t) => {
-  const { chat, streamClient } = makeChat({ random: () => 0.5 });
+test('resumes normal gRPC completions promptly without consuming failure retries', async (t) => {
+  const { chat, stats, streamClient } = makeChat({ random: () => 0.5 });
   t.after(() => chat.stop());
-  const originalError = console.error;
-  console.error = () => {};
-  t.after(() => { console.error = originalError; });
 
   await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
   const firstCall = streamClient.calls[0].call;
@@ -496,22 +502,104 @@ test('treats a gRPC OK status followed by end as normal completion and resumes i
   assert.equal(chat.lastDisconnection.grpcErrorCode, 0);
   assert.match(chat.lastDisconnectionReason, /normal-completion/);
   assert.equal(chat.status.state, 'reconnecting');
-  assert.equal(chat.retryAttempt, 1);
+  assert.equal(chat.retryAttempt, 0);
+  assert.equal(stats.retries, 0);
   assert.ok(chat.retryTimer);
+  assert.ok(chat.retryTimer._idleTimeout > 0);
+  assert.ok(chat.retryTimer._idleTimeout <= 1_000);
 
   clearTimeout(chat.retryTimer);
   chat.retryTimer = null;
-  await chat.openStream(chat.attempt, true);
+  await chat.openStream(chat.attempt, true, true);
   assert.equal(streamClient.calls.length, 2);
   assert.equal(streamClient.calls[1].request.pageToken, 'resume-token');
+  assert.equal(stats.deliveryCounters.normalStreamCompletions, 1);
+  assert.equal(stats.deliveryCounters.normalStreamResumptions, 1);
+  assert.equal(stats.deliveryCounters.resumptionsWithPageToken, 1);
 
   chat.retryAttempt = 8;
   streamClient.calls[1].call.emit('status', { code: 0, details: '' });
   streamClient.calls[1].call.emit('end');
+  assert.equal(chat.running, true);
+  assert.equal(chat.retryAttempt, 0);
+  assert.equal(chat.status.state, 'reconnecting');
+  assert.ok(chat.retryTimer);
+  assert.equal(stats.retries, 0);
+});
+
+test('normal stream resumption remains blocked by the persistent quota guard', async (t) => {
+  const { chat, stats, streamClient } = makeChat();
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  const call = streamClient.calls[0].call;
+  call.emit('status', { code: 0, details: '' });
+  call.emit('end');
+  assert.ok(chat.retryTimer);
+
+  clearTimeout(chat.retryTimer);
+  chat.retryTimer = null;
+  stats.blocked = true;
+  await chat.openStream(chat.attempt, true, true);
+
+  assert.equal(streamClient.calls.length, 1);
   assert.equal(chat.running, false);
-  assert.equal(chat.retryTimer, null);
-  assert.equal(chat.status.state, 'error');
-  assert.match(chat.status.message, /bounded temporary retries/);
+  assert.equal(chat.status.state, 'quota_exceeded');
+});
+
+test('does not add a resume delay after a normally completed long-lived stream', async (t) => {
+  let timestamp = Date.now();
+  const { chat, streamClient } = makeChat({ now: () => timestamp });
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  timestamp += 10_500;
+  const call = streamClient.calls[0].call;
+  call.emit('status', { code: 0, details: '' });
+  call.emit('end');
+
+  assert.ok(chat.retryTimer);
+  assert.ok(chat.retryTimer._idleTimeout <= 1);
+  assert.match(chat.status.message, /resuming immediately/);
+});
+
+test('counts gRPC deliveries, duplicates, stale messages, and replay-buffer loss', async (t) => {
+  const { chat, stats, streamClient } = makeChat();
+  t.after(() => chat.stop());
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  const call = streamClient.calls[0].call;
+  call.emit('data', {
+    items: [
+      { id: 'unique', snippet: { displayMessage: 'Morocco' } },
+      { id: 'unique', snippet: { displayMessage: 'Morocco' } },
+      {
+        id: 'stale',
+        snippet: {
+          displayMessage: 'Morocco',
+          publishedAt: new Date(Date.now() - 10_000).toISOString()
+        }
+      },
+      {}
+    ]
+  });
+  call.emit('data', {
+    items: Array.from({ length: 1_001 }, (_, index) => ({
+      id: `backlog-${index}`,
+      snippet: { displayMessage: 'Canada' }
+    }))
+  });
+
+  const replay = chat.readMessages(`${chat.epoch}:0`);
+  assert.equal(replay.replayGap, true);
+  assert.equal(replay.oldestAvailableSequence, 3);
+  assert.equal(stats.deliveryCounters.grpcResponses, 2);
+  assert.equal(stats.deliveryCounters.grpcItemsReceived, 1_005);
+  assert.equal(stats.deliveryCounters.grpcItemsWithoutId, 1);
+  assert.equal(stats.deliveryCounters.grpcDuplicatesFiltered, 1);
+  assert.equal(stats.deliveryCounters.grpcMessagesFilteredAsStale, 1);
+  assert.equal(stats.deliveryCounters.grpcMessagesQueued, 1_002);
+  assert.equal(stats.deliveryCounters.messageBufferEvictions, 2);
 });
 
 test('stops and blocks retries when YouTube reports daily quota exhaustion', async (t) => {

@@ -4,6 +4,36 @@ import { dirname } from 'node:path';
 
 export const DAILY_QUOTA_LIMIT = 8_000;
 
+const MESSAGE_DELIVERY_COUNTERS = [
+  'grpcResponses',
+  'grpcItemsReceived',
+  'grpcItemsWithoutId',
+  'grpcDuplicatesFiltered',
+  'grpcMessagesFilteredAsStale',
+  'grpcMessagesQueued',
+  'messageBufferEvictions',
+  'normalStreamCompletions',
+  'normalStreamResumptions',
+  'resumptionsWithPageToken',
+  'resumptionsWithoutPageToken',
+  'sseConnections',
+  'sseMessagesSent',
+  'sseMessagesReplayed',
+  'sseCursorGaps',
+  'sseBackpressureEvents'
+];
+
+function createMessageDeliveryDiagnostics() {
+  return {
+    ...Object.fromEntries(MESSAGE_DELIVERY_COUNTERS.map((counter) => [counter, 0])),
+    youtubeToGrpcLatencyMs: { samples: 0, total: 0, maximum: 0, latest: null },
+    grpcToSseLatencyMs: { samples: 0, total: 0, maximum: 0, latest: null },
+    lastGrpcMessageAt: null,
+    lastSseMessageAt: null,
+    lastSseCursorGapAt: null
+  };
+}
+
 function getPacificDateKey(timestamp) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles',
@@ -30,6 +60,7 @@ function createSessionDiagnostics(startedAt, videoId) {
     reconnections: 0,
     retryCount: 0,
     messagesReceived: 0,
+    messageDelivery: createMessageDeliveryDiagnostics(),
     connectionDurationMs: 0,
     connectionStartedAt: null,
     lastRequestAt: null,
@@ -51,7 +82,32 @@ function copySessionDiagnostics(session, now) {
     requestResultsByMethod: Object.fromEntries(
       Object.entries(session.requestResultsByMethod).map(([method, result]) => [method, { ...result }])
     ),
+    messageDelivery: {
+      ...session.messageDelivery,
+      youtubeToGrpcLatencyMs: { ...session.messageDelivery.youtubeToGrpcLatencyMs },
+      grpcToSseLatencyMs: { ...session.messageDelivery.grpcToSseLatencyMs }
+    },
     lastDisconnection: session.lastDisconnection ? { ...session.lastDisconnection } : null
+  };
+}
+
+function normalizeSessionDiagnostics(session) {
+  if (!session) return null;
+  const messageDelivery = createMessageDeliveryDiagnostics();
+  return {
+    ...session,
+    messageDelivery: {
+      ...messageDelivery,
+      ...session.messageDelivery,
+      youtubeToGrpcLatencyMs: {
+        ...messageDelivery.youtubeToGrpcLatencyMs,
+        ...session.messageDelivery?.youtubeToGrpcLatencyMs
+      },
+      grpcToSseLatencyMs: {
+        ...messageDelivery.grpcToSseLatencyMs,
+        ...session.messageDelivery?.grpcToSseLatencyMs
+      }
+    }
   };
 }
 
@@ -132,8 +188,8 @@ export class YouTubeApiStats {
       failedRequests: saved.failedRequests || 0,
       requestResultsByMethod: saved.requestResultsByMethod || {},
       sessionDiagnostics: {
-        current: saved.sessionDiagnostics?.current || null,
-        previous: saved.sessionDiagnostics?.previous || null
+        current: normalizeSessionDiagnostics(saved.sessionDiagnostics?.current),
+        previous: normalizeSessionDiagnostics(saved.sessionDiagnostics?.previous)
       }
     };
     this.rollDay();
@@ -326,6 +382,37 @@ export class YouTubeApiStats {
     if (this.state.sessionDiagnostics.current) {
       this.state.sessionDiagnostics.current.messagesReceived += count;
     }
+    this.scheduleWrite();
+  }
+
+  recordMessageDelivery(counter, count = 1) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return;
+    if (!MESSAGE_DELIVERY_COUNTERS.includes(counter)) {
+      throw new Error(`Unknown YouTube message-delivery counter: ${counter}`);
+    }
+    current.messageDelivery[counter] += count;
+    const now = new Date(this.now()).toISOString();
+    if (counter === 'grpcMessagesQueued') current.messageDelivery.lastGrpcMessageAt = now;
+    if (counter === 'sseMessagesSent') current.messageDelivery.lastSseMessageAt = now;
+    if (counter === 'sseCursorGaps') current.messageDelivery.lastSseCursorGapAt = now;
+    this.scheduleWrite();
+  }
+
+  recordMessageDeliveryLatency(stage, latencyMs) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current || !Number.isFinite(latencyMs) || latencyMs < 0) return;
+    const latencyKey = stage === 'youtube-to-grpc'
+      ? 'youtubeToGrpcLatencyMs'
+      : stage === 'grpc-to-sse'
+        ? 'grpcToSseLatencyMs'
+        : null;
+    if (!latencyKey) throw new Error(`Unknown YouTube message-delivery latency stage: ${stage}`);
+    const latency = current.messageDelivery[latencyKey];
+    latency.samples += 1;
+    latency.total += latencyMs;
+    latency.maximum = Math.max(latency.maximum, latencyMs);
+    latency.latest = latencyMs;
     this.scheduleWrite();
   }
 

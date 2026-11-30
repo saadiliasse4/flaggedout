@@ -82,11 +82,14 @@ test('renders Railway gRPC streaming statistics', () => {
     connectionDurationMs: 1200,
     retryCount: 1,
     currentSessionDiagnostics: {
+      id: 'session-1',
       totalRequests: 3,
       reconnections: 1,
       messagesReceived: 5,
-      retryCount: 1
+      retryCount: 1,
+      messageDelivery: { grpcMessagesQueued: 5 }
     },
+    browserDeliveryDiagnostics: { sseMessagesReceived: 4 },
     previousSessionDiagnostics: { totalRequests: 8, endReason: 'Manual stop' },
     dailyApiQuotaUsage: { estimatedDailyQuotaUsage: 37, dailyQuotaLimit: 8_000 },
     lifetimeStatistics: { totalRequests: 12, reconnections: 2, messagesReceived: 45 }
@@ -99,6 +102,11 @@ test('renders Railway gRPC streaming statistics', () => {
   const controller = {
     elements,
     youtubeChat: { isRemote: true },
+    messageDeliverySessionId: 'old-session',
+    messageDeliveryDiagnostics: {
+      votesProcessed: 7,
+      voteDeliveryLatencyMs: { samples: 1, total: 25, maximum: 25, latest: 25 }
+    },
     renderYouTubeApiStatistics: TournamentController.prototype.renderYouTubeApiStatistics,
     renderChatMode() {}
   };
@@ -116,9 +124,59 @@ test('renders Railway gRPC streaming statistics', () => {
   assert.equal(currentSession.connectionState, 'Connected');
   assert.equal(currentSession.totalRequests, 3);
   assert.equal(currentSession.currentConnectionDurationMs, 1200);
+  assert.equal(currentSession.messageDeliveryDiagnostics.backend.grpcMessagesQueued, 5);
+  assert.deepEqual(currentSession.messageDeliveryDiagnostics.browser, { sseMessagesReceived: 4 });
+  assert.equal(currentSession.messageDeliveryDiagnostics.voteProcessing.votesProcessed, 0);
   assert.equal(JSON.parse(elements.youtubeApiPreviousSession.textContent).endReason, 'Manual stop');
   assert.equal(JSON.parse(elements.youtubeApiDailyQuota.textContent).estimatedDailyQuotaUsage, 37);
   assert.equal(JSON.parse(elements.youtubeApiLifetimeStatistics.textContent).totalRequests, 12);
+});
+
+test('processes each eligible YouTube vote once and records delivery rejections', () => {
+  const controller = Object.create(TournamentController.prototype);
+  controller.messageDeliveryDiagnostics = {
+    messagesDeliveredToController: 0,
+    messagesWithoutId: 0,
+    duplicateMessagesRejected: 0,
+    messagesIgnoredWhileDisabled: 0,
+    messagesRejectedByPhase: 0,
+    messagesRejectedByContent: 0,
+    votesProcessed: 0,
+    speedCommandsProcessed: 0,
+    speedCommandsRejected: 0,
+    voteDeliveryLatencyMs: { samples: 0, total: 0, maximum: 0, latest: null },
+    lastVoteProcessedAt: null
+  };
+  controller.enabled = true;
+  controller.phase = 'regular';
+  controller.seenMessageIds = new Set();
+  controller.countries = getCountries();
+  controller.votedCountryByVoter = new Map();
+  controller.votes = new Map();
+  controller.voteTotal = 0;
+  controller.votersByCountry = new Map();
+  controller.recentVotes = [];
+  controller.announcementStage = null;
+  controller.elements = { voteTotal: new FakeElement() };
+  controller.scheduleVotePanelRender = () => {};
+  controller.recordVoterActivity = () => {};
+
+  const message = {
+    id: 'youtube-message-1',
+    text: 'Morocco',
+    voterId: 'viewer-1',
+    receivedAt: new Date(Date.now() - 10).toISOString()
+  };
+  assert.equal(controller.receiveMessage(message), true);
+  assert.equal(controller.receiveMessage(message), false);
+  assert.equal(controller.receiveMessage({ id: 'not-a-vote', text: 'hello' }), false);
+
+  assert.equal(controller.voteTotal, 1);
+  assert.equal(controller.elements.voteTotal.textContent, '1 VOTE');
+  assert.equal(controller.messageDeliveryDiagnostics.votesProcessed, 1);
+  assert.equal(controller.messageDeliveryDiagnostics.duplicateMessagesRejected, 1);
+  assert.equal(controller.messageDeliveryDiagnostics.messagesRejectedByContent, 1);
+  assert.equal(controller.messageDeliveryDiagnostics.voteDeliveryLatencyMs.samples, 1);
 });
 
 test('hides empty winner voters and features only a single voter', () => {
@@ -485,6 +543,10 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(announcementVoteSounds, 0);
   assert.equal(elements.get('vote-total').textContent, '1 VOTE');
   assert.equal(controller.receiveMessage({ id: 'vote-1', text: 'Morocco', username: 'First' }), false);
+  assert.equal(controller.messageDeliveryDiagnostics.messagesDeliveredToController, 5);
+  assert.equal(controller.messageDeliveryDiagnostics.messagesIgnoredWhileDisabled, 2);
+  assert.equal(controller.messageDeliveryDiagnostics.duplicateMessagesRejected, 1);
+  assert.equal(controller.messageDeliveryDiagnostics.votesProcessed, 1);
   const avatarUrl = 'https://yt3.googleusercontent.com/viewer-avatar';
   assert.equal(controller.receiveMessage({
     id: 'vote-2', text: 'MA', username: 'Second', avatarUrl

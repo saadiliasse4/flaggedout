@@ -95,26 +95,48 @@ test('forwards live SSE status and messages without polling the backend', async 
     state: 'connected',
     message: 'Connected to YouTube Live chat.',
     authorizationState: 'authorized',
-    statistics: { messagesReceived: 45 }
+    statistics: {
+      messagesReceived: 45,
+      currentSessionDiagnostics: { id: 'session-1' }
+    }
   });
   const message = {
     id: 'message-1',
     text: 'Morocco',
     username: 'Viewer',
-    voterId: 'viewer-channel'
+    voterId: 'viewer-channel',
+    receivedAt: new Date(Date.now() - 25).toISOString()
   };
   source.dispatch('message', message, 'backend-epoch:1');
+  source.dispatch('status', {
+    state: 'connected',
+    message: 'Connected to YouTube Live chat.',
+    authorizationState: 'authorized',
+    statistics: {
+      messagesReceived: 45,
+      currentSessionDiagnostics: { id: 'session-1' }
+    }
+  });
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(chat.connected, true);
   assert.deepEqual(received, [message]);
-  assert.deepEqual(statuses.at(-1), {
-    state: 'connected',
-    message: 'Connected to YouTube Live chat.',
-    authorizationState: 'authorized',
-    statistics: { messagesReceived: 45 }
-  });
+  assert.equal(statuses.at(-1).state, 'connected');
+  assert.equal(statuses.at(-1).message, 'Connected to YouTube Live chat.');
+  assert.equal(statuses.at(-1).authorizationState, 'authorized');
+  assert.equal(statuses.at(-1).statistics.messagesReceived, 45);
+  assert.equal(statuses.at(-1).statistics.browserDeliveryDiagnostics.sseMessagesReceived, 1);
+  assert.equal(statuses.at(-1).statistics.browserDeliveryDiagnostics.serverToBrowserLatencyMs.samples, 1);
   assert.equal(chat.cursor, 'backend-epoch:1');
+  source.dispatch('status', {
+    state: 'connected',
+    message: 'New diagnostics session.',
+    authorizationState: 'authorized',
+    statistics: {
+      currentSessionDiagnostics: { id: 'session-2' }
+    }
+  });
+  assert.equal(statuses.at(-1).statistics.browserDeliveryDiagnostics.sseMessagesReceived, 0);
   assert.ok(requests.every(({ url }) =>
     !url.endsWith('/api/status') && !url.includes('/api/messages')
   ));

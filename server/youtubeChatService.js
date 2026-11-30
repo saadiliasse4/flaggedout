@@ -15,6 +15,7 @@ const MAX_TRANSIENT_RETRIES = 8;
 const MIN_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 5 * 60_000;
 const RETRY_RESET_AFTER_STABLE_MS = 60_000;
+const MIN_STREAM_REQUEST_INTERVAL_MS = 1_000;
 
 const packageDefinition = loadSync(
   fileURLToPath(new URL('./proto/stream_list.proto', import.meta.url)),
@@ -173,6 +174,7 @@ export class YouTubeChatService {
     this.forceAccessTokenRefresh = false;
     this.connectionStartedAt = 0;
     this.connectionOpenedAt = 0;
+    this.lastStreamStartedAt = 0;
     this.nextPageToken = null;
     this.call = null;
     this.lookupController = null;
@@ -467,7 +469,7 @@ export class YouTubeChatService {
     this.lastDisconnection = null;
   }
 
-  async openStream(attempt, isReconnect) {
+  async openStream(attempt, isReconnect, isNormalResume = false) {
     if (attempt !== this.attempt || !this.running) return;
     try {
       if (!this.liveChatId) {
@@ -523,9 +525,16 @@ export class YouTubeChatService {
       await this.persistQuotaReservation();
       this.streamRequestId = streamRequestId;
       if (isReconnect) this.stats?.recordReconnection();
+      if (isNormalResume) {
+        this.stats?.recordMessageDelivery?.('normalStreamResumptions');
+        this.stats?.recordMessageDelivery?.(
+          this.nextPageToken ? 'resumptionsWithPageToken' : 'resumptionsWithoutPageToken'
+        );
+      }
       const call = this.streamClient.streamList(request, metadata);
       this.call = call;
       this.connectionOpenedAt = this.now();
+      this.lastStreamStartedAt = this.connectionOpenedAt;
       this.stats?.recordConnectionStart?.(this.connectionOpenedAt);
       this.setStatus('connected', 'Connected to YouTube Live chat using gRPC streaming.');
       call.once?.('metadata', () => {
@@ -611,37 +620,90 @@ export class YouTubeChatService {
       estimatedQuotaConsumption: this.stats?.snapshot().estimatedDailyQuotaUsage ?? null
     };
     this.stats?.recordDisconnection?.(this.lastDisconnectionReason, this.lastDisconnection);
-    this.scheduleRetry(attempt, error, false);
+    this.stats?.recordMessageDelivery?.('normalStreamCompletions');
+    this.retryAttempt = 0;
+    this.discoveryAttempt = 0;
+    this.scheduleNormalResume(attempt);
+  }
+
+  scheduleNormalResume(attempt) {
+    if (attempt !== this.attempt || !this.running || this.retryTimer) return;
+    const delay = Math.max(
+      0,
+      this.lastStreamStartedAt + MIN_STREAM_REQUEST_INTERVAL_MS - this.now()
+    );
+    const retryAt = this.now() + delay;
+    this.nextRetryAt = retryAt;
+    if (this.lastDisconnection) {
+      this.lastDisconnection.retryCount = 0;
+      this.lastDisconnection.nextRetryAt = new Date(retryAt).toISOString();
+      this.stats?.updateSessionDisconnection?.({
+        retryCount: 0,
+        nextRetryAt: this.lastDisconnection.nextRetryAt
+      });
+    }
+    const message = delay
+      ? `YouTube completed the stream normally; resuming in ${Math.ceil(delay / 1000)} second.`
+      : 'YouTube completed the stream normally; resuming immediately.';
+    this.setStatus('reconnecting', message);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.nextRetryAt = null;
+      void this.openStream(attempt, true, true);
+    }, delay);
+    this.retryTimer.unref?.();
   }
 
   handleStreamData(response, attempt, call) {
     if (attempt !== this.attempt || this.call !== call || !this.running) return;
+    const items = response.items || [];
+    this.stats?.recordMessageDelivery?.('grpcResponses');
+    this.stats?.recordMessageDelivery?.('grpcItemsReceived', items.length);
     if (response.nextPageToken) {
       this.nextPageToken = response.nextPageToken;
       this.pageTokensByChatId.set(this.liveChatId, response.nextPageToken);
     }
 
     let received = 0;
-    for (const item of response.items || []) {
-      if (!item.id || this.seenIds.has(item.id)) continue;
+    const receivedAt = this.now();
+    for (const item of items) {
+      if (!item.id) {
+        this.stats?.recordMessageDelivery?.('grpcItemsWithoutId');
+        continue;
+      }
+      if (this.seenIds.has(item.id)) {
+        this.stats?.recordMessageDelivery?.('grpcDuplicatesFiltered');
+        continue;
+      }
       this.seenIds.add(item.id);
       if (this.seenIds.size > MAX_SEEN_MESSAGES) {
         this.seenIds.delete(this.seenIds.values().next().value);
       }
-      received += 1;
       const message = {
         id: item.id,
         text: item.snippet?.displayMessage || item.snippet?.textMessageDetails?.messageText || '',
         username: item.authorDetails?.displayName || 'YouTube viewer',
         voterId: item.authorDetails?.channelId || '',
         avatarUrl: item.authorDetails?.profileImageUrl || '',
-        publishedAt: item.snippet?.publishedAt || ''
+        publishedAt: item.snippet?.publishedAt || '',
+        receivedAt: new Date(receivedAt).toISOString()
       };
       const publishedAt = Date.parse(message.publishedAt);
       if (this.connectionStartedAt && Number.isFinite(publishedAt)
-        && publishedAt < this.connectionStartedAt) continue;
+        && publishedAt < this.connectionStartedAt) {
+        this.stats?.recordMessageDelivery?.('grpcMessagesFilteredAsStale');
+        continue;
+      }
+      if (Number.isFinite(publishedAt)) {
+        this.stats?.recordMessageDeliveryLatency?.(
+          'youtube-to-grpc',
+          Math.max(0, receivedAt - publishedAt)
+        );
+      }
       message.sequence = ++this.latestSequence;
       this.messages.push(message);
+      received += 1;
+      this.stats?.recordMessageDelivery?.('grpcMessagesQueued');
       this.onMessage?.(message);
       for (const listener of this.messageListeners) {
         try {
@@ -654,7 +716,9 @@ export class YouTubeChatService {
     }
     this.stats?.recordMessages(received);
     if (this.messages.length > MAX_QUEUED_MESSAGES) {
-      this.messages.splice(0, this.messages.length - MAX_QUEUED_MESSAGES);
+      const evicted = this.messages.length - MAX_QUEUED_MESSAGES;
+      this.messages.splice(0, evicted);
+      this.stats?.recordMessageDelivery?.('messageBufferEvictions', evicted);
     }
 
     if (response.offlineAt) {
@@ -895,10 +959,21 @@ export class YouTubeChatService {
   readMessages(cursorValue) {
     const [epoch, rawSequence] = String(cursorValue || '').split(':');
     const sequence = Number(rawSequence);
+    const oldestAvailableSequence = this.messages[0]?.sequence || this.latestSequence + 1;
     if (epoch !== this.epoch || !Number.isSafeInteger(sequence) || sequence < 0) {
-      return { messages: [], cursor: this.cursor() };
+      return {
+        messages: [],
+        cursor: this.cursor(),
+        replayGap: false,
+        oldestAvailableSequence
+      };
     }
     const messages = this.messages.filter((message) => message.sequence > sequence);
-    return { messages, cursor: this.cursor() };
+    return {
+      messages,
+      cursor: this.cursor(),
+      replayGap: sequence < oldestAvailableSequence - 1,
+      oldestAvailableSequence
+    };
   }
 }

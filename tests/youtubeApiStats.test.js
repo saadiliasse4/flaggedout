@@ -12,9 +12,13 @@ test('persists request totals and quota counters across restarts', async (t) => 
   const now = () => Date.parse('2025-01-01T12:00:00Z');
   const first = new YouTubeApiStats({ filePath, now });
 
+  first.beginSession({ videoId: 'live-video' });
   first.recordRequest('liveChatMessages.streamList', 5);
   first.recordReconnection();
   first.recordMessages(3);
+  first.recordMessageDelivery('grpcResponses', 2);
+  first.recordMessageDelivery('grpcMessagesQueued', 3);
+  first.recordMessageDeliveryLatency('youtube-to-grpc', 125);
   await first.flush();
 
   const restored = new YouTubeApiStats({ filePath, now });
@@ -28,6 +32,9 @@ test('persists request totals and quota counters across restarts', async (t) => 
   assert.equal(snapshot.reconnections, 1);
   assert.equal(snapshot.messagesReceived, 3);
   assert.equal(snapshot.connectionUptimeSeconds, 42);
+  assert.equal(snapshot.currentSessionDiagnostics.messageDelivery.grpcResponses, 2);
+  assert.equal(snapshot.currentSessionDiagnostics.messageDelivery.grpcMessagesQueued, 3);
+  assert.equal(snapshot.currentSessionDiagnostics.messageDelivery.youtubeToGrpcLatencyMs.latest, 125);
 });
 
 test('blocks requests at the quota limit and resets daily usage at Pacific midnight', async (t) => {

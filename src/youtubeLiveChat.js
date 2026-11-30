@@ -2,6 +2,14 @@ export const YOUTUBE_CHAT_BACKEND_URL = String(
   import.meta.env?.VITE_YOUTUBE_CHAT_BACKEND_URL || ''
 ).replace(/\/+$/, '');
 
+function createDeliveryDiagnostics() {
+  return {
+    sseMessagesReceived: 0,
+    serverToBrowserLatencyMs: { samples: 0, total: 0, maximum: 0, latest: null },
+    lastSseMessageAt: null
+  };
+}
+
 export function parseYouTubeVideoId(value) {
   const input = String(value || '').trim();
   if (/^[\w-]{11}$/.test(input)) return input;
@@ -37,6 +45,15 @@ export class RemoteYouTubeLiveChat {
     this.cursor = null;
     this.sessionId = this.createSessionId();
     this.votingEnabled = false;
+    this.diagnosticsSessionId = null;
+    this.deliveryDiagnostics = createDeliveryDiagnostics();
+  }
+
+  deliveryDiagnosticsSnapshot() {
+    return {
+      ...this.deliveryDiagnostics,
+      serverToBrowserLatencyMs: { ...this.deliveryDiagnostics.serverToBrowserLatencyMs }
+    };
   }
 
   createSessionId() {
@@ -117,18 +134,40 @@ export class RemoteYouTubeLiveChat {
       const status = this.parseEvent(event, 'status');
       if (!status) return;
       this.connected = status.state === 'connected';
+      const sessionId = status.statistics?.currentSessionDiagnostics?.id;
+      if (sessionId && sessionId !== this.diagnosticsSessionId) {
+        this.diagnosticsSessionId = sessionId;
+        this.deliveryDiagnostics = createDeliveryDiagnostics();
+      }
+      const statistics = status.statistics
+        ? {
+          ...status.statistics,
+          browserDeliveryDiagnostics: this.deliveryDiagnosticsSnapshot()
+        }
+        : null;
       this.onStatus(
         status.state,
         status.message,
         status.authorizationState || 'unknown',
-        status.statistics || null
+        statistics
       );
     });
     eventSource.addEventListener('message', (event) => {
       const message = this.parseEvent(event, 'message');
       if (!message) return;
-      if (event.lastEventId) this.cursor = event.lastEventId;
+      this.deliveryDiagnostics.sseMessagesReceived += 1;
+      this.deliveryDiagnostics.lastSseMessageAt = new Date().toISOString();
+      const receivedAt = Date.parse(message.receivedAt);
+      if (Number.isFinite(receivedAt)) {
+        const latency = Math.max(0, Date.now() - receivedAt);
+        const serverLatency = this.deliveryDiagnostics.serverToBrowserLatencyMs;
+        serverLatency.samples += 1;
+        serverLatency.total += latency;
+        serverLatency.maximum = Math.max(serverLatency.maximum, latency);
+        serverLatency.latest = latency;
+      }
       this.onMessage(message);
+      if (event.lastEventId) this.cursor = event.lastEventId;
     });
     eventSource.addEventListener('open', () => {
       this.connecting = false;

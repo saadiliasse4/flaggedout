@@ -174,10 +174,14 @@ function sendJson(response, status, value) {
 }
 
 function writeServerEvent(response, eventName, data, id) {
-  if (response.destroyed || response.writableEnded) return false;
-  if (id) response.write(`id: ${id}\n`);
-  response.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
-  return true;
+  if (response.destroyed || response.writableEnded) {
+    return { written: false, backpressured: false };
+  }
+  const eventId = id ? `id: ${id}\n` : '';
+  const backpressured = !response.write(
+    `${eventId}event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`
+  );
+  return { written: true, backpressured };
 }
 
 function startEventStream(request, response, url, sessionId) {
@@ -210,11 +214,19 @@ function startEventStream(request, response, url, sessionId) {
   lastSequence = Number(cursor.split(':')[1]);
 
   const sendMessage = (message) => {
-    if (message.sequence <= lastSequence) return;
-    if (writeServerEvent(response, 'message', message, `${chat.epoch}:${message.sequence}`)) {
-      lastSequence = message.sequence;
+    if (message.sequence <= lastSequence) return false;
+    const result = writeServerEvent(response, 'message', message, `${chat.epoch}:${message.sequence}`);
+    if (!result.written) return false;
+    lastSequence = message.sequence;
+    apiStats.recordMessageDelivery('sseMessagesSent');
+    if (result.backpressured) apiStats.recordMessageDelivery('sseBackpressureEvents');
+    const receivedAt = Date.parse(message.receivedAt);
+    if (Number.isFinite(receivedAt)) {
+      apiStats.recordMessageDeliveryLatency('grpc-to-sse', Math.max(0, Date.now() - receivedAt));
     }
+    return true;
   };
+  apiStats.recordMessageDelivery('sseConnections');
   const unsubscribeMessages = chat.subscribeMessages((message) => {
     if (replaying) pendingMessages.push(message);
     else sendMessage(message);
@@ -233,11 +245,15 @@ function startEventStream(request, response, url, sessionId) {
   request.on('aborted', cleanup);
 
   writeServerEvent(response, 'ready', { cursor }, cursor);
-  writeServerEvent(response, 'status', getStatusSnapshot());
-  for (const message of chat.readMessages(cursor).messages) sendMessage(message);
+  const replay = chat.readMessages(cursor);
+  if (replay.replayGap) apiStats.recordMessageDelivery('sseCursorGaps');
+  for (const message of replay.messages) {
+    if (sendMessage(message)) apiStats.recordMessageDelivery('sseMessagesReplayed');
+  }
   replaying = false;
   pendingMessages.sort((first, second) => first.sequence - second.sequence);
   for (const message of pendingMessages) sendMessage(message);
+  writeServerEvent(response, 'status', getStatusSnapshot());
 
   heartbeatTimer = setInterval(() => {
     if (response.destroyed || response.writableEnded) {

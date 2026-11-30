@@ -30,6 +30,21 @@ const WINNER_ANNOUNCEMENT_MS = WINNER_FLAG_REVEAL_MS + WINNER_VOTER_DISPLAY_MS;
 const SIMULATED_FEED_INTERVAL_MS = 2000;
 const SIMULATED_FEED_COUNTRY_CYCLE = 21;
 const SIMULATED_SPEED_BOOST_INTERVAL = 4;
+function createVoteDeliveryDiagnostics() {
+  return {
+    messagesDeliveredToController: 0,
+    messagesWithoutId: 0,
+    duplicateMessagesRejected: 0,
+    messagesIgnoredWhileDisabled: 0,
+    messagesRejectedByPhase: 0,
+    messagesRejectedByContent: 0,
+    votesProcessed: 0,
+    speedCommandsProcessed: 0,
+    speedCommandsRejected: 0,
+    voteDeliveryLatencyMs: { samples: 0, total: 0, maximum: 0, latest: null },
+    lastVoteProcessedAt: null
+  };
+}
 const SIMULATED_VOTER_NAMES = [
   'AtlasFan', 'PixelPilot', 'WorldWatcher', 'NorthStar', 'ArenaAce',
   'MapExplorer', 'CometCrew', 'BallWatcher', 'GlobalVote', 'SunnyFan',
@@ -171,6 +186,8 @@ export class TournamentController {
     this.announcementIsChampion = false;
     this.announcementNextLabel = '';
     this.seenMessageIds = new Set();
+    this.messageDeliverySessionId = null;
+    this.messageDeliveryDiagnostics = createVoteDeliveryDiagnostics();
     this.simulatedMessageCounter = 0;
     this.simulatedFeedEnabled = false;
     this.simulatedFeedRunning = false;
@@ -378,6 +395,13 @@ export class TournamentController {
         ? JSON.stringify(value, null, 2)
         : emptyMessage;
     };
+    const diagnosticsSessionId = statistics?.currentSessionDiagnostics?.id;
+    if (this.messageDeliveryDiagnostics
+      && diagnosticsSessionId
+      && diagnosticsSessionId !== this.messageDeliverySessionId) {
+      this.messageDeliverySessionId = diagnosticsSessionId;
+      this.messageDeliveryDiagnostics = createVoteDeliveryDiagnostics();
+    }
     const currentSession = statistics?.currentSessionDiagnostics
       ? {
         ...statistics.currentSessionDiagnostics,
@@ -387,7 +411,17 @@ export class TournamentController {
         activeGrpcConnections: statistics.activeGrpcConnections,
         pendingRetryTimers: statistics.pendingRetryTimers,
         currentConnectionDurationMs: statistics.connectionDurationMs,
-        consecutiveRetryCount: statistics.retryCount
+        consecutiveRetryCount: statistics.retryCount,
+        messageDeliveryDiagnostics: {
+          backend: statistics.currentSessionDiagnostics.messageDelivery || null,
+          browser: statistics.browserDeliveryDiagnostics || null,
+          voteProcessing: this.messageDeliveryDiagnostics
+            ? {
+              ...this.messageDeliveryDiagnostics,
+              voteDeliveryLatencyMs: { ...this.messageDeliveryDiagnostics.voteDeliveryLatencyMs }
+            }
+            : null
+        }
       }
       : null;
 
@@ -560,9 +594,23 @@ export class TournamentController {
   }
 
   receiveMessage(message) {
-    if (!this.enabled) return false;
+    const diagnostics = message?.source === 'simulated'
+      ? null
+      : this.messageDeliveryDiagnostics;
+    if (diagnostics) diagnostics.messagesDeliveredToController += 1;
+    if (!this.enabled) {
+      if (diagnostics) diagnostics.messagesIgnoredWhileDisabled += 1;
+      return false;
+    }
     const id = String(message?.id || '');
-    if (!this.rememberMessage(id)) return false;
+    if (!id) {
+      if (diagnostics) diagnostics.messagesWithoutId += 1;
+      return false;
+    }
+    if (!this.rememberMessage(id)) {
+      if (diagnostics) diagnostics.duplicateMessagesRejected += 1;
+      return false;
+    }
 
     const username = String(message.username || 'YouTube viewer').trim() || 'YouTube viewer';
     const avatarUrl = String(message.avatarUrl || '');
@@ -570,12 +618,23 @@ export class TournamentController {
     const voterKey = voterId ? `id:${voterId}` : `name:${username.toLowerCase()}`;
     const isSpeedCommand = String(message.text || '').trim().toLowerCase() === 'speed';
     if (isSpeedCommand) {
-      return this.handleSpeedCommand(voterKey, username, avatarUrl);
+      const handled = this.handleSpeedCommand(voterKey, username, avatarUrl);
+      if (diagnostics) {
+        if (handled) diagnostics.speedCommandsProcessed += 1;
+        else diagnostics.speedCommandsRejected += 1;
+      }
+      return handled;
     }
-    if (!['regular', 'intermission', 'grand-final'].includes(this.phase)) return false;
+    if (!['regular', 'intermission', 'grand-final'].includes(this.phase)) {
+      if (diagnostics) diagnostics.messagesRejectedByPhase += 1;
+      return false;
+    }
 
     const country = matchCountryVote(message.text, this.countries);
-    if (!country) return false;
+    if (!country) {
+      if (diagnostics) diagnostics.messagesRejectedByContent += 1;
+      return false;
+    }
 
     this.votedCountryByVoter.set(voterKey, country);
     this.votes.set(country.code, (this.votes.get(country.code) || 0) + 1);
@@ -605,6 +664,19 @@ export class TournamentController {
     this.elements.voteTotal.textContent = `${this.voteTotal} ${this.voteTotal === 1 ? 'VOTE' : 'VOTES'}`;
     this.scheduleVotePanelRender();
     if (this.announcementStage) this.onVote();
+    if (diagnostics) {
+      diagnostics.votesProcessed += 1;
+      diagnostics.lastVoteProcessedAt = new Date(voteAt).toISOString();
+      const receivedAt = Date.parse(message.receivedAt);
+      if (Number.isFinite(receivedAt)) {
+        const latency = Math.max(0, voteAt - receivedAt);
+        const voteLatency = diagnostics.voteDeliveryLatencyMs;
+        voteLatency.samples += 1;
+        voteLatency.total += latency;
+        voteLatency.maximum = Math.max(voteLatency.maximum, latency);
+        voteLatency.latest = latency;
+      }
+    }
     return true;
   }
 
@@ -853,7 +925,8 @@ export class TournamentController {
     return this.receiveMessage({
       id: `simulated-${Date.now()}-${this.simulatedMessageCounter}`,
       text: country.name,
-      username: username || this.elements.simulatedUsernameInput.value.trim() || 'TestViewer'
+      username: username || this.elements.simulatedUsernameInput.value.trim() || 'TestViewer',
+      source: 'simulated'
     });
   }
 
@@ -891,7 +964,8 @@ export class TournamentController {
       if (this.receiveMessage({
         id: `test-speed-${Date.now()}-${this.simulatedMessageCounter}`,
         text: 'speed',
-        username
+        username,
+        source: 'simulated'
       })) {
         this.elements.simulatedUsernameInput.value = username;
         this.elements.simulatedCountryInput.value = country.code;
@@ -1347,7 +1421,8 @@ export class TournamentController {
         return this.receiveMessage({
           id: `simulated-speed-${Date.now()}-${this.simulatedMessageCounter}`,
           text: 'speed',
-          username
+          username,
+          source: 'simulated'
         });
       };
       if (!sendSpeedCommand() && !this.speedBoostedVoters.has(`name:${username.toLowerCase()}`)) {

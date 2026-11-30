@@ -89,13 +89,16 @@ YouTube API quota error does not mean you need to authorize Google again. The
 backend opens at most one `liveChatMessages.streamList` gRPC connection per
 single Railway process and receives messages on that stream; it never falls
 back to repeatedly calling `liveChatMessages.list`. The initial `videos.list`
-lookup costs 1 quota unit, and each stream
-connection costs 5 units. Reconnections cost another 5 units each. Browser
-clients check Railway for messages every two seconds; those checks do not call
-the YouTube API. A gRPC stream that ends with status `OK` is treated as normal
-server completion and resumes from its latest `nextPageToken`; like transient
-failures, these resumptions use bounded retries and remain subject to the
-persistent quota budget.
+lookup costs 1 quota unit, and each stream connection costs 5 units.
+Reconnections cost another 5 units each. Browser clients receive messages over
+a persistent SSE connection; no polling request is made to YouTube. A gRPC
+stream that ends with status `OK` is treated as normal server completion and
+resumes from its latest `nextPageToken`, enforcing at least one second between
+stream requests without adding delay to the observed 10.5-second streams. It
+does not consume the consecutive-failure retry budget. Actual connection
+failures retain exponential backoff and bounded retries. Every new
+`streamList` call is reserved against the persistent quota budget before it is
+opened.
 
 The game's **YouTube API Statistics** panel shows active browser and voting
 sessions, workers, gRPC connections, retry timers, requests per minute and by
@@ -108,7 +111,24 @@ Diagnostics are separated into current-session, previous-session, daily quota,
 and lifetime sections. STOP and DISCONNECT archive and clear the current
 session; starting manually begins a clean session. Automatic reconnects remain
 in the same session. Session resets never change daily quota protection or
-lifetime totals.
+lifetime totals. Message-delivery diagnostics count gRPC responses and items,
+missing IDs, duplicates, stale-message filters, replay-buffer evictions,
+normal stream completions/resumptions, SSE sends/replays/cursor gaps and
+backpressure, browser receipt latency, and game-level vote rejection reasons.
+Use these counters to identify the last pipeline stage reached by a message.
+
+Google documents `liveChatMessages.streamList` as costing 5 quota units per
+call. Eight 10.5-second streams therefore account for about 40 units, in
+addition to the initial `videos.list` lookup. The backend's 8,000-unit daily
+safety cap remains authoritative and blocks further requests when reached.
+If stream completions continue every 10.5 seconds, immediate resumption would
+consume roughly 41,000 units over a full day; the safety cap would stop the
+stream after about 4.7 hours of continuous activity. Maintaining
+all-day coverage at that completion rate would require more quota or slower
+reconnection, which necessarily creates longer message-delivery gaps.
+Verify actual project usage in Google Cloud Console's YouTube Data API quota
+metrics; backend counters report estimated reservations, not Google's
+server-side billed usage.
 Inactive broadcast discovery is limited to three attempts; transient stream
 retries are bounded. Quota exhaustion blocks retries for the rest of the
 Pacific-time quota day. The backend reserves and persists estimated quota
