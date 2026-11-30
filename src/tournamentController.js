@@ -436,8 +436,8 @@ export class TournamentController {
       statistics?.dailyApiQuotaUsage || {
         dailyRequests: statistics?.dailyRequests || 0,
         estimatedDailyQuotaUsage: statistics?.estimatedDailyQuotaUsage || 0,
-        dailyQuotaLimit: statistics?.dailyQuotaLimit ?? 8_000,
-        remainingEstimatedQuota: statistics?.remainingEstimatedQuota ?? 8_000,
+        dailyQuotaLimit: statistics?.dailyQuotaLimit ?? 10_000,
+        remainingEstimatedQuota: statistics?.remainingEstimatedQuota ?? 10_000,
         quotaBlocked: Boolean(statistics?.quotaBlocked)
       },
       'Daily quota diagnostics unavailable.'

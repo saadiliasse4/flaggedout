@@ -119,11 +119,11 @@ Use these counters to identify the last pipeline stage reached by a message.
 
 Google documents `liveChatMessages.streamList` as costing 5 quota units per
 call. Eight 10.5-second streams therefore account for about 40 units, in
-addition to the initial `videos.list` lookup. The backend's 8,000-unit daily
+addition to the initial `videos.list` lookup. The backend's 10,000-unit daily
 safety cap remains authoritative and blocks further requests when reached.
 If stream completions continue every 10.5 seconds, immediate resumption would
 consume roughly 41,000 units over a full day; the safety cap would stop the
-stream after about 4.7 hours of continuous activity. Maintaining
+stream after about 5.8 hours of continuous activity. Maintaining
 all-day coverage at that completion rate would require more quota or slower
 reconnection, which necessarily creates longer message-delivery gaps.
 Verify actual project usage in Google Cloud Console's YouTube Data API quota
@@ -132,8 +132,8 @@ server-side billed usage.
 Inactive broadcast discovery is limited to three attempts; transient stream
 retries are bounded. Quota exhaustion blocks retries for the rest of the
 Pacific-time quota day. The backend reserves and persists estimated quota
-before each YouTube API request and blocks at 8,000 units, leaving a 2,000-unit
-buffer below Google's default 10,000-unit daily quota. Quota state is stored as
+before each YouTube API request and blocks at 10,000 units, matching Google's
+default 10,000-unit daily quota. Quota state is stored as
 `/data/youtube-api-stats.json` beside the encrypted token on the Railway
 persistent volume. If the quota state cannot be loaded or persisted, requests
 fail closed.

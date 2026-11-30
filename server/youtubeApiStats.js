@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-export const DAILY_QUOTA_LIMIT = 8_000;
+export const DAILY_QUOTA_LIMIT = 10_000;
 
 const MESSAGE_DELIVERY_COUNTERS = [
   'grpcResponses',

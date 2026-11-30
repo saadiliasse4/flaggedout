@@ -91,7 +91,7 @@ test('renders Railway gRPC streaming statistics', () => {
     },
     browserDeliveryDiagnostics: { sseMessagesReceived: 4 },
     previousSessionDiagnostics: { totalRequests: 8, endReason: 'Manual stop' },
-    dailyApiQuotaUsage: { estimatedDailyQuotaUsage: 37, dailyQuotaLimit: 8_000 },
+    dailyApiQuotaUsage: { estimatedDailyQuotaUsage: 37, dailyQuotaLimit: 10_000 },
     lifetimeStatistics: { totalRequests: 12, reconnections: 2, messagesReceived: 45 }
   };
   const elements = Object.fromEntries([

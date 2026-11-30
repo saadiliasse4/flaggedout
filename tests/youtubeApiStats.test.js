@@ -38,7 +38,7 @@ test('persists request totals and quota counters across restarts', async (t) => 
 });
 
 test('blocks requests at the quota limit and resets daily usage at Pacific midnight', async (t) => {
-  assert.equal(DAILY_QUOTA_LIMIT, 8_000);
+  assert.equal(DAILY_QUOTA_LIMIT, 10_000);
   const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-stats-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filePath = join(directory, 'stats.json');
@@ -58,6 +58,29 @@ test('blocks requests at the quota limit and resets daily usage at Pacific midni
   assert.equal(nextDay.remainingEstimatedQuota, DAILY_QUOTA_LIMIT);
   assert.equal(nextDay.totalRequests, 2);
   await stats.flush();
+});
+
+test('preserves existing daily usage when applying the raised quota limit', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-raised-quota-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, 'stats.json');
+  const now = () => Date.parse('2025-01-01T12:00:00Z');
+  const previous = new YouTubeApiStats({ filePath, now });
+  previous.recordRequest('liveChatMessages.streamList', 8_500);
+  await previous.flush();
+
+  const restored = new YouTubeApiStats({ filePath, now });
+  await restored.load();
+  const snapshot = restored.snapshot();
+
+  assert.equal(snapshot.estimatedDailyQuotaUsage, 8_500);
+  assert.equal(snapshot.dailyQuotaLimit, 10_000);
+  assert.equal(snapshot.remainingEstimatedQuota, 1_500);
+  assert.equal(restored.canRequest(1_500), true);
+
+  restored.recordRequest('liveChatMessages.streamList', 1_500);
+  assert.equal(restored.canRequest(1), false);
+  assert.equal(restored.isQuotaBlocked(), true);
 });
 
 test('reports request outcomes, recent rate, endpoint totals, and the last request reason', () => {
