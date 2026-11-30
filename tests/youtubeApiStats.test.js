@@ -77,3 +77,79 @@ test('reports request outcomes, recent rate, endpoint totals, and the last reque
   assert.equal(snapshot.lastRequestAt, timestamp);
   assert.equal(snapshot.lastRequestReason, 'Reconnect gRPC stream');
 });
+
+test('archives and resets session diagnostics without resetting quota or lifetime totals', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-session-stats-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const stats = new YouTubeApiStats({
+    filePath: join(directory, 'stats.json'),
+    now: () => Date.parse('2025-01-01T12:00:00Z')
+  });
+
+  stats.beginSession({ videoId: 'first-video' });
+  const requestId = stats.recordRequest('liveChatMessages.streamList', DAILY_QUOTA_LIMIT);
+  stats.recordRequestResult(requestId, false);
+  stats.recordReconnection();
+  stats.recordRetry();
+  stats.recordMessages(4);
+  const timestamp = Date.parse('2025-01-01T12:00:00Z');
+  stats.recordConnectionStart(timestamp);
+  stats.recordConnectionEnd(2_500);
+  stats.recordDisconnection('transient: test failure', {
+    timestamp: new Date(timestamp + 3_500).toISOString(),
+    errorMessage: 'test failure'
+  });
+  stats.endSession({ endedAt: timestamp + 4_000, reason: 'Manual stop' });
+  stats.beginSession({ startedAt: timestamp + 5_000, videoId: 'second-video' });
+
+  const snapshot = stats.snapshot();
+  assert.equal(snapshot.currentSessionDiagnostics.totalRequests, 0);
+  assert.equal(snapshot.currentSessionDiagnostics.retryCount, 0);
+  assert.equal(snapshot.currentSessionDiagnostics.connectionDurationMs, 0);
+  assert.equal(snapshot.currentSessionDiagnostics.lastDisconnectionReason, null);
+  assert.equal(snapshot.previousSessionDiagnostics.endReason, 'Manual stop');
+  assert.equal(snapshot.previousSessionDiagnostics.totalRequests, 1);
+  assert.equal(snapshot.previousSessionDiagnostics.failedRequests, 1);
+  assert.equal(snapshot.previousSessionDiagnostics.messagesReceived, 4);
+  assert.equal(snapshot.previousSessionDiagnostics.retryCount, 1);
+  assert.equal(snapshot.previousSessionDiagnostics.connectionDurationMs, 2_500);
+  assert.equal(snapshot.previousSessionDiagnostics.lastDisconnectionReason, 'transient: test failure');
+  assert.equal(snapshot.dailyApiQuotaUsage.estimatedDailyQuotaUsage, DAILY_QUOTA_LIMIT);
+  assert.equal(snapshot.lifetimeStatistics.totalRequests, 1);
+  assert.equal(snapshot.lifetimeStatistics.reconnections, 1);
+  assert.equal(snapshot.lifetimeStatistics.messagesReceived, 4);
+  assert.equal(stats.canRequest(1), false);
+
+  await stats.flush();
+  const restored = new YouTubeApiStats({
+    filePath: join(directory, 'stats.json'),
+    now: () => Date.parse('2025-01-01T12:00:00Z')
+  });
+  await restored.load();
+  assert.equal(restored.snapshot().currentSessionDiagnostics.totalRequests, 0);
+  assert.equal(restored.snapshot().previousSessionDiagnostics.endReason, 'Manual stop');
+  assert.equal(restored.snapshot().estimatedDailyQuotaUsage, DAILY_QUOTA_LIMIT);
+});
+
+test('archives an interrupted session on restart without counting downtime as connection duration', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-interrupted-session-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, 'stats.json');
+  const startedAt = Date.parse('2025-01-01T12:00:00Z');
+  const firstProcess = new YouTubeApiStats({ filePath, now: () => startedAt });
+  firstProcess.beginSession({ startedAt, videoId: 'live-video' });
+  firstProcess.recordConnectionStart(startedAt);
+  firstProcess.recordRequest('liveChatMessages.streamList', 5);
+  await firstProcess.flush();
+
+  const restartedAt = startedAt + 60_000;
+  const restarted = new YouTubeApiStats({ filePath, now: () => restartedAt });
+  await restarted.load();
+  const snapshot = restarted.snapshot();
+
+  assert.equal(snapshot.currentSessionDiagnostics, null);
+  assert.equal(snapshot.previousSessionDiagnostics.endReason, 'Backend restarted while the YouTube connection was active.');
+  assert.equal(snapshot.previousSessionDiagnostics.connectionDurationMs, 0);
+  assert.equal(snapshot.previousSessionDiagnostics.lastDisconnection.reason, 'backend-restarted');
+  assert.equal(snapshot.estimatedDailyQuotaUsage, 5);
+});

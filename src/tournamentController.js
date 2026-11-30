@@ -221,14 +221,8 @@ export class TournamentController {
       'youtube-client-id-input', 'youtube-video-id-input', 'youtube-connect-button',
       'youtube-disconnect-button', 'youtube-connection-status', 'youtube-backend-mode',
       'youtube-backend-admin-link', 'youtube-setup-note', 'youtube-backend-auth-status',
-      'youtube-api-method', 'youtube-api-state', 'youtube-api-total-requests',
-      'youtube-api-quota-used', 'youtube-api-quota-remaining', 'youtube-api-reconnections',
-      'youtube-api-messages', 'youtube-api-uptime',
-      'youtube-api-browser-sessions', 'youtube-api-voting-sessions',
-      'youtube-api-workers', 'youtube-api-grpc-connections',
-      'youtube-api-pending-retries', 'youtube-api-requests-per-minute',
-      'youtube-api-requests-by-endpoint', 'youtube-api-request-results',
-      'youtube-api-last-request', 'youtube-api-last-disconnection',
+      'youtube-api-current-session', 'youtube-api-previous-session',
+      'youtube-api-daily-quota', 'youtube-api-lifetime-statistics',
       'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
       'simulated-vote-button', 'simulated-speed-boost-button',
       'arena-speed-input', 'arena-speed-value', 'speed-king-announcement',
@@ -379,47 +373,50 @@ export class TournamentController {
       disconnected: 'Stopped',
       error: 'Error'
     };
-    const value = (number) => Number.isFinite(number) ? number.toLocaleString() : '—';
-    const uptime = Math.max(0, Number(statistics?.connectionUptimeSeconds) || 0);
-    const hours = Math.floor(uptime / 3600);
-    const minutes = Math.floor((uptime % 3600) / 60);
-    const seconds = uptime % 60;
+    const renderJson = (element, value, emptyMessage) => {
+      element.textContent = value
+        ? JSON.stringify(value, null, 2)
+        : emptyMessage;
+    };
+    const currentSession = statistics?.currentSessionDiagnostics
+      ? {
+        ...statistics.currentSessionDiagnostics,
+        connectionMethod: statistics.connectionMethod || 'gRPC Streaming',
+        connectionState: stateLabels[state] || state,
+        activeYouTubeWorkers: statistics.activeYouTubeWorkers,
+        activeGrpcConnections: statistics.activeGrpcConnections,
+        pendingRetryTimers: statistics.pendingRetryTimers,
+        currentConnectionDurationMs: statistics.connectionDurationMs,
+        consecutiveRetryCount: statistics.retryCount
+      }
+      : null;
 
-    this.elements.youtubeApiMethod.textContent = statistics?.connectionMethod || 'gRPC Streaming';
-    this.elements.youtubeApiState.textContent = stateLabels[state] || state;
-    this.elements.youtubeApiTotalRequests.textContent = value(statistics?.totalRequests);
-    this.elements.youtubeApiQuotaUsed.textContent =
-      `${value(statistics?.estimatedDailyQuotaUsage)} / ${value(statistics?.dailyQuotaLimit)} units`;
-    this.elements.youtubeApiQuotaRemaining.textContent =
-      `${value(statistics?.remainingEstimatedQuota)} units`;
-    this.elements.youtubeApiReconnections.textContent = value(statistics?.reconnections);
-    this.elements.youtubeApiMessages.textContent = value(statistics?.messagesReceived);
-    this.elements.youtubeApiUptime.textContent =
-      `${hours}h ${minutes}m ${seconds}s`;
-    this.elements.youtubeApiBrowserSessions.textContent =
-      value(statistics?.activeBrowserSessions);
-    this.elements.youtubeApiVotingSessions.textContent =
-      value(statistics?.activeVotingSessions);
-    this.elements.youtubeApiWorkers.textContent =
-      value(statistics?.activeYouTubeWorkers);
-    this.elements.youtubeApiGrpcConnections.textContent =
-      value(statistics?.activeGrpcConnections);
-    this.elements.youtubeApiPendingRetries.textContent =
-      value(statistics?.pendingRetryTimers);
-    this.elements.youtubeApiRequestsPerMinute.textContent =
-      value(statistics?.requestsPerMinute);
-    const endpointEntries = Object.entries(statistics?.requestsByMethod || {});
-    this.elements.youtubeApiRequestsByEndpoint.textContent = endpointEntries.length
-      ? endpointEntries.map(([method, count]) => `${method}: ${value(count)}`).join(' · ')
-      : '—';
-    this.elements.youtubeApiRequestResults.textContent =
-      `${value(statistics?.successfulRequests)} / ${value(statistics?.failedRequests)}`;
-    const lastRequestAt = Number(statistics?.lastRequestAt);
-    this.elements.youtubeApiLastRequest.textContent = Number.isFinite(lastRequestAt) && lastRequestAt > 0
-      ? `${new Date(lastRequestAt).toLocaleString()} · ${statistics?.lastRequestReason || 'unspecified'}`
-      : '—';
-    this.elements.youtubeApiLastDisconnection.textContent =
-      statistics?.lastDisconnectionReason || '—';
+    renderJson(this.elements.youtubeApiCurrentSession, currentSession, 'No active session.');
+    renderJson(
+      this.elements.youtubeApiPreviousSession,
+      statistics?.previousSessionDiagnostics,
+      'No previous session.'
+    );
+    renderJson(
+      this.elements.youtubeApiDailyQuota,
+      statistics?.dailyApiQuotaUsage || {
+        dailyRequests: statistics?.dailyRequests || 0,
+        estimatedDailyQuotaUsage: statistics?.estimatedDailyQuotaUsage || 0,
+        dailyQuotaLimit: statistics?.dailyQuotaLimit ?? 8_000,
+        remainingEstimatedQuota: statistics?.remainingEstimatedQuota ?? 8_000,
+        quotaBlocked: Boolean(statistics?.quotaBlocked)
+      },
+      'Daily quota diagnostics unavailable.'
+    );
+    renderJson(
+      this.elements.youtubeApiLifetimeStatistics,
+      statistics?.lifetimeStatistics || {
+        totalRequests: statistics?.totalRequests || 0,
+        reconnections: statistics?.reconnections || 0,
+        messagesReceived: statistics?.messagesReceived || 0
+      },
+      'Lifetime statistics unavailable.'
+    );
   }
 
   renderChatMode() {

@@ -499,6 +499,8 @@ async function handleRequest(request, response) {
       await saveTokenData(tokenStorePath, encryptionKey, updatedTokenData);
       if (generation !== streamAdminGeneration) return;
       tokenData = updatedTokenData;
+      chat.beginManualSession(videoId);
+      await apiStats.flush();
       sessions.reconcile();
     });
     sendJson(response, 200, {
@@ -515,6 +517,7 @@ async function handleRequest(request, response) {
     }
     const generation = ++streamAdminGeneration;
     chat.stopLiveChat('Live chat stopped by administrator. Google authorization and live URL remain saved.');
+    await apiStats.flush();
     const updatedTokenData = tokenData
       ? {
         refreshToken: tokenData.refreshToken,
@@ -543,6 +546,7 @@ async function handleRequest(request, response) {
     let revocationFailed = false;
     const generation = ++streamAdminGeneration;
     chat.stop('YouTube authorization revoked and disconnected.');
+    await apiStats.flush();
     await runStreamOperation(async () => {
       refreshToken = tokenData?.refreshToken;
       if (generation !== streamAdminGeneration) return;

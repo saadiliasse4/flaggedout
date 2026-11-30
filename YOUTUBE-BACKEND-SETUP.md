@@ -73,12 +73,12 @@ Add this Vercel environment variable:
 VITE_YOUTUBE_CHAT_BACKEND_URL=https://your-service.up.railway.app
 ```
 
-Redeploy Vercel. The game registers a unique browser session and sends a
-Railway-only heartbeat every 10 seconds. Sessions expire after 30 seconds
-without a heartbeat; closing the last active game session stops the upstream
-stream. The admin dashboard does not register as a game session. The game
-checks Railway for authorization and new chat messages automatically. In the
-game's settings, use **CONNECT GOOGLE** to open
+Redeploy Vercel. The game registers a unique browser session. The Railway SSE
+connection renews the session lease every 15 seconds; sessions expire after 30
+seconds without a heartbeat. Closing the last active game session stops the
+upstream stream. The admin dashboard does not register as a game session. The
+game checks Railway for authorization and new chat messages automatically. In
+the game's settings, use **CONNECT GOOGLE** to open
 the Railway manager in desktop Chrome. After authorization, the settings show
 Google as authorized; use **CHANGE LIVE CHAT** to open the manager and set or
 change the live URL there. Enter the `ADMIN_SECRET` in the manager and choose
@@ -92,7 +92,10 @@ back to repeatedly calling `liveChatMessages.list`. The initial `videos.list`
 lookup costs 1 quota unit, and each stream
 connection costs 5 units. Reconnections cost another 5 units each. Browser
 clients check Railway for messages every two seconds; those checks do not call
-the YouTube API.
+the YouTube API. A gRPC stream that ends with status `OK` is treated as normal
+server completion and resumes from its latest `nextPageToken`; like transient
+failures, these resumptions use bounded retries and remain subject to the
+persistent quota budget.
 
 The game's **YouTube API Statistics** panel shows active browser and voting
 sessions, workers, gRPC connections, retry timers, requests per minute and by
@@ -101,6 +104,11 @@ request and its reason, connection state, and last disconnection reason. Use
 **STOP LIVE CHAT** in the Railway manager to stop API activity while preserving
 Google authorization and the saved live URL. A stopped stream remains disabled
 across Railway restarts until **START / CHANGE LIVE CHAT** is explicitly used.
+Diagnostics are separated into current-session, previous-session, daily quota,
+and lifetime sections. STOP and DISCONNECT archive and clear the current
+session; starting manually begins a clean session. Automatic reconnects remain
+in the same session. Session resets never change daily quota protection or
+lifetime totals.
 Inactive broadcast discovery is limited to three attempts; transient stream
 retries are bounded. Quota exhaustion blocks retries for the rest of the
 Pacific-time quota day. The backend reserves and persists estimated quota

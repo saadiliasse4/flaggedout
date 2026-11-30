@@ -1793,10 +1793,9 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 .youtube-backend-mode .secondary-button { justify-content: center; text-decoration: none; }
 .youtube-api-statistics { border-top: 1px solid rgba(151, 185, 218, .16); padding-top: 8px; }
 .youtube-api-statistics summary { color: #a9bfd5; cursor: pointer; font: 8px/1.5 'DM Mono', monospace; }
-.youtube-api-statistics dl { display: grid; gap: 5px; margin: 8px 0 0; }
-.youtube-api-statistics dl div { display: flex; justify-content: space-between; gap: 12px; }
-.youtube-api-statistics dt { color: #7e91a6; font: 8px/1.4 'DM Mono', monospace; }
-.youtube-api-statistics dd { margin: 0; color: #d7e5f2; font: 8px/1.4 'DM Mono', monospace; text-align: right; }
+.youtube-api-diagnostics-section { margin-top: 10px; }
+.youtube-api-diagnostics-section h3 { margin: 0 0 5px; color: #a9bfd5; font: 8px/1.5 'DM Mono', monospace; }
+.youtube-api-diagnostics-section pre { max-height: 160px; overflow: auto; margin: 0; padding: 8px; border-radius: 6px; background: rgba(7, 17, 22, .7); color: #d7e5f2; font: 7px/1.5 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .youtube-setting[hidden], .youtube-connection-buttons .secondary-button[hidden] { display: none; }
 .simulated-voting-setting { grid-column: 1 / -1; }
 .simulated-voting-setting input[type="checkbox"] { width: auto; min-height: auto; }

@@ -15,6 +15,46 @@ function getPacificDateKey(timestamp) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function createSessionDiagnostics(startedAt, videoId) {
+  return {
+    id: randomBytes(16).toString('hex'),
+    startedAt: new Date(startedAt).toISOString(),
+    endedAt: null,
+    endReason: null,
+    videoId,
+    totalRequests: 0,
+    requestsByMethod: {},
+    successfulRequests: 0,
+    failedRequests: 0,
+    requestResultsByMethod: {},
+    reconnections: 0,
+    retryCount: 0,
+    messagesReceived: 0,
+    connectionDurationMs: 0,
+    connectionStartedAt: null,
+    lastRequestAt: null,
+    lastRequestReason: null,
+    lastDisconnectionReason: null,
+    lastDisconnection: null
+  };
+}
+
+function copySessionDiagnostics(session, now) {
+  if (!session) return null;
+  const activeDuration = session.connectionStartedAt === null
+    ? 0
+    : Math.max(0, now - session.connectionStartedAt);
+  return {
+    ...session,
+    connectionDurationMs: session.connectionDurationMs + activeDuration,
+    requestsByMethod: { ...session.requestsByMethod },
+    requestResultsByMethod: Object.fromEntries(
+      Object.entries(session.requestResultsByMethod).map(([method, result]) => [method, { ...result }])
+    ),
+    lastDisconnection: session.lastDisconnection ? { ...session.lastDisconnection } : null
+  };
+}
+
 function initialState(dateKey) {
   return {
     dateKey,
@@ -29,7 +69,11 @@ function initialState(dateKey) {
     lastRequestReason: null,
     reconnections: 0,
     messagesReceived: 0,
-    quotaBlockedDate: null
+    quotaBlockedDate: null,
+    sessionDiagnostics: {
+      current: null,
+      previous: null
+    }
   };
 }
 
@@ -68,6 +112,16 @@ export class YouTubeApiStats {
       || (saved.failedRequests !== undefined && !Number.isSafeInteger(saved.failedRequests))
       || (saved.requestResultsByMethod !== undefined
         && (!saved.requestResultsByMethod || typeof saved.requestResultsByMethod !== 'object'))
+      || (saved.sessionDiagnostics !== undefined && (
+        !saved.sessionDiagnostics
+        || typeof saved.sessionDiagnostics !== 'object'
+        || (saved.sessionDiagnostics.current !== undefined
+          && saved.sessionDiagnostics.current !== null
+          && typeof saved.sessionDiagnostics.current !== 'object')
+        || (saved.sessionDiagnostics.previous !== undefined
+          && saved.sessionDiagnostics.previous !== null
+          && typeof saved.sessionDiagnostics.previous !== 'object')
+      ))
     ) {
       throw new Error('Saved YouTube API statistics have an invalid format.');
     }
@@ -76,9 +130,32 @@ export class YouTubeApiStats {
       ...saved,
       successfulRequests: saved.successfulRequests || 0,
       failedRequests: saved.failedRequests || 0,
-      requestResultsByMethod: saved.requestResultsByMethod || {}
+      requestResultsByMethod: saved.requestResultsByMethod || {},
+      sessionDiagnostics: {
+        current: saved.sessionDiagnostics?.current || null,
+        previous: saved.sessionDiagnostics?.previous || null
+      }
     };
     this.rollDay();
+    const interruptedSession = this.state.sessionDiagnostics.current;
+    if (interruptedSession?.connectionStartedAt !== null
+      && interruptedSession?.connectionStartedAt !== undefined) {
+      const restartedAt = this.now();
+      const reason = 'Backend restarted while the YouTube connection was active.';
+      interruptedSession.connectionStartedAt = null;
+      interruptedSession.lastDisconnectionReason = reason;
+      interruptedSession.lastDisconnection = {
+        timestamp: new Date(restartedAt).toISOString(),
+        reason: 'backend-restarted',
+        grpcErrorCode: null,
+        errorMessage: reason,
+        errorDetails: null,
+        connectionDurationMs: 0,
+        retryCount: interruptedSession.retryCount,
+        nextRetryAt: null
+      };
+      this.endSession({ endedAt: restartedAt, reason });
+    }
   }
 
   rollDay() {
@@ -88,10 +165,81 @@ export class YouTubeApiStats {
       ...initialState(dateKey),
       totalRequests: this.state.totalRequests,
       reconnections: this.state.reconnections,
-      messagesReceived: this.state.messagesReceived
+      messagesReceived: this.state.messagesReceived,
+      sessionDiagnostics: this.state.sessionDiagnostics
     };
     this.scheduleWrite();
     return true;
+  }
+
+  beginSession({ startedAt = this.now(), videoId = null } = {}) {
+    this.rollDay();
+    if (this.state.sessionDiagnostics.current) {
+      this.endSession({
+        endedAt: startedAt,
+        reason: 'Replaced by a newly started YouTube session.'
+      });
+    }
+    this.state.sessionDiagnostics.current = createSessionDiagnostics(startedAt, videoId);
+    this.scheduleWrite();
+    return this.state.sessionDiagnostics.current.id;
+  }
+
+  ensureSession(options) {
+    if (!this.state.sessionDiagnostics.current) this.beginSession(options);
+    return this.state.sessionDiagnostics.current?.id || null;
+  }
+
+  endSession({ endedAt = this.now(), reason = 'YouTube session ended.' } = {}) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return null;
+    if (current.connectionStartedAt !== null) {
+      current.connectionDurationMs += Math.max(0, endedAt - current.connectionStartedAt);
+      current.connectionStartedAt = null;
+    }
+    current.endedAt = new Date(endedAt).toISOString();
+    current.endReason = reason;
+    this.state.sessionDiagnostics.previous = current;
+    this.state.sessionDiagnostics.current = null;
+    this.scheduleWrite();
+    return current.id;
+  }
+
+  recordConnectionStart(startedAt = this.now()) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return;
+    current.connectionStartedAt = startedAt;
+    this.scheduleWrite();
+  }
+
+  recordConnectionEnd(durationMs) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return;
+    current.connectionDurationMs += Math.max(0, durationMs);
+    current.connectionStartedAt = null;
+    this.scheduleWrite();
+  }
+
+  recordRetry() {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return;
+    current.retryCount += 1;
+    this.scheduleWrite();
+  }
+
+  recordDisconnection(reason, details) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current) return;
+    current.lastDisconnectionReason = reason;
+    current.lastDisconnection = details ? { ...details } : null;
+    this.scheduleWrite();
+  }
+
+  updateSessionDisconnection(details) {
+    const current = this.state.sessionDiagnostics.current;
+    if (!current || !current.lastDisconnection) return;
+    current.lastDisconnection = { ...current.lastDisconnection, ...details };
+    this.scheduleWrite();
   }
 
   canRequest(units) {
@@ -110,7 +258,14 @@ export class YouTubeApiStats {
     this.state.requestsByMethod[method] = (this.state.requestsByMethod[method] || 0) + 1;
     this.state.lastRequestAt = now;
     this.state.lastRequestReason = reason;
-    const event = { id, at: now, method, result: null };
+    const currentSession = this.state.sessionDiagnostics.current;
+    const event = { id, at: now, method, result: null, sessionId: currentSession?.id || null };
+    if (currentSession) {
+      currentSession.totalRequests += 1;
+      currentSession.requestsByMethod[method] = (currentSession.requestsByMethod[method] || 0) + 1;
+      currentSession.lastRequestAt = now;
+      currentSession.lastRequestReason = reason;
+    }
     this.requestEvents.push(event);
     this.pendingRequests.set(id, event);
     this.pruneRequestEvents(now);
@@ -124,6 +279,19 @@ export class YouTubeApiStats {
     this.pendingRequests.delete(id);
     event.result = succeeded ? 'success' : 'failure';
     const methodResults = this.state.requestResultsByMethod[event.method] || { succeeded: 0, failed: 0 };
+    const requestSession = [
+      this.state.sessionDiagnostics.current,
+      this.state.sessionDiagnostics.previous
+    ].find((session) => session?.id === event.sessionId);
+    if (requestSession) {
+      if (succeeded) requestSession.successfulRequests += 1;
+      else requestSession.failedRequests += 1;
+      const sessionResults = requestSession.requestResultsByMethod[event.method]
+        || { succeeded: 0, failed: 0 };
+      if (succeeded) sessionResults.succeeded += 1;
+      else sessionResults.failed += 1;
+      requestSession.requestResultsByMethod[event.method] = sessionResults;
+    }
     if (succeeded) {
       this.state.successfulRequests += 1;
       methodResults.succeeded += 1;
@@ -145,6 +313,9 @@ export class YouTubeApiStats {
   recordReconnection() {
     this.rollDay();
     this.state.reconnections += 1;
+    if (this.state.sessionDiagnostics.current) {
+      this.state.sessionDiagnostics.current.reconnections += 1;
+    }
     this.scheduleWrite();
   }
 
@@ -152,6 +323,9 @@ export class YouTubeApiStats {
     if (count <= 0) return;
     this.rollDay();
     this.state.messagesReceived += count;
+    if (this.state.sessionDiagnostics.current) {
+      this.state.sessionDiagnostics.current.messagesReceived += count;
+    }
     this.scheduleWrite();
   }
 
@@ -169,6 +343,36 @@ export class YouTubeApiStats {
 
   snapshot(connectionUptimeSeconds = 0) {
     this.rollDay();
+    const now = this.now();
+    const currentSessionDiagnostics = copySessionDiagnostics(
+      this.state.sessionDiagnostics.current,
+      now
+    );
+    const previousSessionDiagnostics = copySessionDiagnostics(
+      this.state.sessionDiagnostics.previous,
+      now
+    );
+    const dailyApiQuotaUsage = {
+      dailyRequests: this.state.dailyRequests,
+      requestsByMethod: { ...this.state.requestsByMethod },
+      successfulRequests: this.state.successfulRequests,
+      failedRequests: this.state.failedRequests,
+      requestResultsByMethod: Object.fromEntries(
+        Object.entries(this.state.requestResultsByMethod).map(([method, result]) => [method, { ...result }])
+      ),
+      lastRequestAt: this.state.lastRequestAt,
+      lastRequestReason: this.state.lastRequestReason,
+      requestsPerMinute: (this.pruneRequestEvents(now), this.requestEvents.length),
+      estimatedDailyQuotaUsage: this.state.dailyQuotaUnits,
+      dailyQuotaLimit: DAILY_QUOTA_LIMIT,
+      remainingEstimatedQuota: Math.max(0, DAILY_QUOTA_LIMIT - this.state.dailyQuotaUnits),
+      quotaBlocked: this.isQuotaBlocked()
+    };
+    const lifetimeStatistics = {
+      totalRequests: this.state.totalRequests,
+      reconnections: this.state.reconnections,
+      messagesReceived: this.state.messagesReceived
+    };
     return {
       connectionMethod: 'gRPC Streaming',
       totalRequests: this.state.totalRequests,
@@ -188,7 +392,11 @@ export class YouTubeApiStats {
       reconnections: this.state.reconnections,
       messagesReceived: this.state.messagesReceived,
       connectionUptimeSeconds,
-      quotaBlocked: this.isQuotaBlocked()
+      quotaBlocked: dailyApiQuotaUsage.quotaBlocked,
+      currentSessionDiagnostics,
+      previousSessionDiagnostics,
+      dailyApiQuotaUsage,
+      lifetimeStatistics
     };
   }
 

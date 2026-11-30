@@ -76,24 +76,25 @@ test('shows saved Google authorization independently of the live-chat error', ()
 test('renders Railway gRPC streaming statistics', () => {
   const statistics = {
     connectionMethod: 'gRPC Streaming',
-    totalRequests: 12,
-    estimatedDailyQuotaUsage: 37,
-    dailyQuotaLimit: 8_000,
-    remainingEstimatedQuota: 9963,
-    reconnections: 2,
-    messagesReceived: 45,
-    connectionUptimeSeconds: 3661
+    activeYouTubeWorkers: 1,
+    activeGrpcConnections: 1,
+    pendingRetryTimers: 0,
+    connectionDurationMs: 1200,
+    retryCount: 1,
+    currentSessionDiagnostics: {
+      totalRequests: 3,
+      reconnections: 1,
+      messagesReceived: 5,
+      retryCount: 1
+    },
+    previousSessionDiagnostics: { totalRequests: 8, endReason: 'Manual stop' },
+    dailyApiQuotaUsage: { estimatedDailyQuotaUsage: 37, dailyQuotaLimit: 8_000 },
+    lifetimeStatistics: { totalRequests: 12, reconnections: 2, messagesReceived: 45 }
   };
   const elements = Object.fromEntries([
     'youtubeConnectionStatus', 'youtubeBackendAuthStatus', 'youtubeBackendAdminLink',
-    'youtubeApiMethod', 'youtubeApiState', 'youtubeApiTotalRequests',
-    'youtubeApiQuotaUsed', 'youtubeApiQuotaRemaining', 'youtubeApiReconnections',
-    'youtubeApiMessages', 'youtubeApiUptime',
-    'youtubeApiBrowserSessions', 'youtubeApiVotingSessions',
-    'youtubeApiWorkers', 'youtubeApiGrpcConnections',
-    'youtubeApiPendingRetries', 'youtubeApiRequestsPerMinute',
-    'youtubeApiRequestsByEndpoint', 'youtubeApiRequestResults',
-    'youtubeApiLastRequest', 'youtubeApiLastDisconnection'
+    'youtubeApiCurrentSession', 'youtubeApiPreviousSession',
+    'youtubeApiDailyQuota', 'youtubeApiLifetimeStatistics'
   ].map((key) => [key, new FakeElement()]));
   const controller = {
     elements,
@@ -110,14 +111,14 @@ test('renders Railway gRPC streaming statistics', () => {
     statistics
   );
 
-  assert.equal(elements.youtubeApiMethod.textContent, 'gRPC Streaming');
-  assert.equal(elements.youtubeApiState.textContent, 'Connected');
-  assert.equal(elements.youtubeApiTotalRequests.textContent, '12');
-  assert.equal(elements.youtubeApiQuotaUsed.textContent.replace(/\s/g, ''), '37/8000units');
-  assert.equal(elements.youtubeApiQuotaRemaining.textContent.replace(/[^0-9]/g, ''), '9963');
-  assert.equal(elements.youtubeApiReconnections.textContent, '2');
-  assert.equal(elements.youtubeApiMessages.textContent, '45');
-  assert.equal(elements.youtubeApiUptime.textContent, '1h 1m 1s');
+  const currentSession = JSON.parse(elements.youtubeApiCurrentSession.textContent);
+  assert.equal(currentSession.connectionMethod, 'gRPC Streaming');
+  assert.equal(currentSession.connectionState, 'Connected');
+  assert.equal(currentSession.totalRequests, 3);
+  assert.equal(currentSession.currentConnectionDurationMs, 1200);
+  assert.equal(JSON.parse(elements.youtubeApiPreviousSession.textContent).endReason, 'Manual stop');
+  assert.equal(JSON.parse(elements.youtubeApiDailyQuota.textContent).estimatedDailyQuotaUsage, 37);
+  assert.equal(JSON.parse(elements.youtubeApiLifetimeStatistics.textContent).totalRequests, 12);
 });
 
 test('hides empty winner voters and features only a single voter', () => {
@@ -412,15 +413,9 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
     'simulated-voting-input', 'simulated-country-input', 'simulated-username-input',
     'simulated-vote-button', 'simulated-speed-boost-button',
     'youtube-backend-mode', 'youtube-backend-admin-link', 'youtube-setup-note',
-    'youtube-backend-auth-status', 'youtube-api-method', 'youtube-api-state',
-    'youtube-api-total-requests', 'youtube-api-quota-used',
-    'youtube-api-quota-remaining', 'youtube-api-reconnections',
-    'youtube-api-messages', 'youtube-api-uptime',
-    'youtube-api-browser-sessions', 'youtube-api-voting-sessions',
-    'youtube-api-workers', 'youtube-api-grpc-connections',
-    'youtube-api-pending-retries', 'youtube-api-requests-per-minute',
-    'youtube-api-requests-by-endpoint', 'youtube-api-request-results',
-    'youtube-api-last-request', 'youtube-api-last-disconnection'
+    'youtube-backend-auth-status', 'youtube-api-current-session',
+    'youtube-api-previous-session', 'youtube-api-daily-quota',
+    'youtube-api-lifetime-statistics'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement()]));
   const storage = new Map();

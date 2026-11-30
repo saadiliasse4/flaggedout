@@ -277,26 +277,22 @@
                     <a class="secondary-button" id="youtube-backend-admin-link" href="#" target="_blank" rel="noopener noreferrer">CONNECT GOOGLE</a>
                     <details class="youtube-api-statistics" id="youtube-api-statistics">
                       <summary>YOUTUBE API STATISTICS</summary>
-                      <dl>
-                        <div><dt>Connection method</dt><dd id="youtube-api-method">gRPC Streaming</dd></div>
-                        <div><dt>Connection status</dt><dd id="youtube-api-state">Checking</dd></div>
-                        <div><dt>Total API requests</dt><dd id="youtube-api-total-requests">0</dd></div>
-                        <div><dt>Estimated daily quota usage</dt><dd id="youtube-api-quota-used">0 / 8,000 units</dd></div>
-                        <div><dt>Remaining estimated quota</dt><dd id="youtube-api-quota-remaining">8,000 units</dd></div>
-                        <div><dt>Reconnections</dt><dd id="youtube-api-reconnections">0</dd></div>
-                        <div><dt>Messages received</dt><dd id="youtube-api-messages">0</dd></div>
-                        <div><dt>Connection uptime</dt><dd id="youtube-api-uptime">0s</dd></div>
-                        <div><dt>Active browser sessions</dt><dd id="youtube-api-browser-sessions">0</dd></div>
-                        <div><dt>Active voting sessions</dt><dd id="youtube-api-voting-sessions">0</dd></div>
-                        <div><dt>Active YouTube workers</dt><dd id="youtube-api-workers">0</dd></div>
-                        <div><dt>Active gRPC connections</dt><dd id="youtube-api-grpc-connections">0</dd></div>
-                        <div><dt>Pending retry timers</dt><dd id="youtube-api-pending-retries">0</dd></div>
-                        <div><dt>Requests per minute</dt><dd id="youtube-api-requests-per-minute">0</dd></div>
-                        <div><dt>Requests by endpoint</dt><dd id="youtube-api-requests-by-endpoint">—</dd></div>
-                        <div><dt>Successful / failed requests</dt><dd id="youtube-api-request-results">0 / 0</dd></div>
-                        <div><dt>Last request</dt><dd id="youtube-api-last-request">—</dd></div>
-                        <div><dt>Last disconnection reason</dt><dd id="youtube-api-last-disconnection">—</dd></div>
-                      </dl>
+                      <section class="youtube-api-diagnostics-section">
+                        <h3>Current Session Diagnostics</h3>
+                        <pre id="youtube-api-current-session">No active session.</pre>
+                      </section>
+                      <section class="youtube-api-diagnostics-section">
+                        <h3>Previous Session Diagnostics</h3>
+                        <pre id="youtube-api-previous-session">No previous session.</pre>
+                      </section>
+                      <section class="youtube-api-diagnostics-section">
+                        <h3>Daily API Quota Usage</h3>
+                        <pre id="youtube-api-daily-quota">Loading…</pre>
+                      </section>
+                      <section class="youtube-api-diagnostics-section">
+                        <h3>Lifetime Statistics</h3>
+                        <pre id="youtube-api-lifetime-statistics">Loading…</pre>
+                      </section>
                     </details>
                   </div>
                 </div>

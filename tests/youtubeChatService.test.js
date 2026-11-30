@@ -12,6 +12,7 @@ import {
   loadTokenData,
   saveTokenData
 } from '../server/tokenStore.js';
+import { YouTubeApiStats } from '../server/youtubeApiStats.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -478,6 +479,41 @@ test('resumes gRPC streaming from the last page token without replaying duplicat
   assert.equal(stats.messages, 2);
 });
 
+test('treats a gRPC OK status followed by end as normal completion and resumes its page token', async (t) => {
+  const { chat, streamClient } = makeChat({ random: () => 0.5 });
+  t.after(() => chat.stop());
+  const originalError = console.error;
+  console.error = () => {};
+  t.after(() => { console.error = originalError; });
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  const firstCall = streamClient.calls[0].call;
+  firstCall.emit('data', { nextPageToken: 'resume-token', items: [] });
+  firstCall.emit('status', { code: 0, details: '' });
+  firstCall.emit('end');
+
+  assert.equal(chat.lastDisconnection.reason, 'normal-completion');
+  assert.equal(chat.lastDisconnection.grpcErrorCode, 0);
+  assert.match(chat.lastDisconnectionReason, /normal-completion/);
+  assert.equal(chat.status.state, 'reconnecting');
+  assert.equal(chat.retryAttempt, 1);
+  assert.ok(chat.retryTimer);
+
+  clearTimeout(chat.retryTimer);
+  chat.retryTimer = null;
+  await chat.openStream(chat.attempt, true);
+  assert.equal(streamClient.calls.length, 2);
+  assert.equal(streamClient.calls[1].request.pageToken, 'resume-token');
+
+  chat.retryAttempt = 8;
+  streamClient.calls[1].call.emit('status', { code: 0, details: '' });
+  streamClient.calls[1].call.emit('end');
+  assert.equal(chat.running, false);
+  assert.equal(chat.retryTimer, null);
+  assert.equal(chat.status.state, 'error');
+  assert.match(chat.status.message, /bounded temporary retries/);
+});
+
 test('stops and blocks retries when YouTube reports daily quota exhaustion', async (t) => {
   const { chat, stats, streamClient } = makeChat();
   t.after(() => chat.stop());
@@ -538,4 +574,59 @@ test('stopping live chat preserves Google authorization and cancels its stream',
   assert.equal(chat.running, false);
   assert.equal(chat.authorizationState, 'authorized');
   assert.equal(chat.status.state, 'authorized');
+});
+
+test('manual stop archives diagnostics and a new manual session starts clean without resetting quota', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'flaggedout-youtube-manual-session-'));
+  const stats = new YouTubeApiStats({ filePath: join(directory, 'stats.json') });
+  const originalError = console.error;
+  console.error = () => {};
+  const { chat, streamClient } = makeChat({ stats });
+  t.after(async () => {
+    chat.stop();
+    console.error = originalError;
+    await stats.flush();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  await chat.start({ refreshToken: 'refresh-token', videoId: 'abcdefghijk' });
+  const sessionId = stats.snapshot().currentSessionDiagnostics.id;
+  streamClient.calls[0].call.emit('data', {
+    items: [{ id: 'session-message', snippet: { displayMessage: 'hello' } }]
+  });
+  streamClient.calls[0].call.emit('error', new Error('Temporary stream interruption.'));
+
+  clearTimeout(chat.retryTimer);
+  chat.retryTimer = null;
+  chat.nextRetryAt = null;
+  await chat.openStream(chat.attempt, true);
+  assert.equal(stats.snapshot().currentSessionDiagnostics.id, sessionId);
+  assert.equal(stats.snapshot().currentSessionDiagnostics.retryCount, 1);
+  streamClient.calls[1].call.emit('error', new Error('Another temporary interruption.'));
+  assert.equal(stats.snapshot().currentSessionDiagnostics.id, sessionId);
+  assert.equal(stats.snapshot().currentSessionDiagnostics.retryCount, 2);
+  assert.equal(stats.snapshot().currentSessionDiagnostics.reconnections, 1);
+
+  const quotaBeforeStop = stats.snapshot().estimatedDailyQuotaUsage;
+  const lifetimeBeforeStop = stats.snapshot().lifetimeStatistics;
+  chat.stopLiveChat('Manual stop');
+
+  const stopped = chat.statusPayload();
+  assert.equal(stopped.lastDisconnectionReason, null);
+  assert.equal(stopped.lastDisconnection, null);
+  assert.equal(stopped.retryCount, 0);
+  assert.equal(stopped.statistics.currentSessionDiagnostics, null);
+  assert.equal(stopped.statistics.previousSessionDiagnostics.endReason, 'Manual stop');
+  assert.equal(stopped.statistics.previousSessionDiagnostics.retryCount, 2);
+  assert.equal(stopped.statistics.previousSessionDiagnostics.messagesReceived, 1);
+
+  chat.beginManualSession('second-video');
+  const restarted = chat.statusPayload();
+  assert.equal(restarted.statistics.currentSessionDiagnostics.totalRequests, 0);
+  assert.equal(restarted.statistics.currentSessionDiagnostics.messagesReceived, 0);
+  assert.equal(restarted.statistics.currentSessionDiagnostics.retryCount, 0);
+  assert.equal(restarted.statistics.currentSessionDiagnostics.lastDisconnectionReason, null);
+  assert.equal(restarted.statistics.previousSessionDiagnostics.endReason, 'Manual stop');
+  assert.equal(restarted.statistics.estimatedDailyQuotaUsage, quotaBeforeStop);
+  assert.deepEqual(restarted.statistics.lifetimeStatistics, lifetimeBeforeStop);
 });
