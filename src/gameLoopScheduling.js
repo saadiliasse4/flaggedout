@@ -21,6 +21,6 @@ export function createRenderScheduler(targetFps = DEFAULT_RENDER_FPS) {
   };
 }
 
-export function isClassicSimulationActive(state, benchmarkFrozen, game2Selected) {
-  return state === 'PLAYING' && !benchmarkFrozen && !game2Selected;
+export function isClassicSimulationActive(state, benchmarkFrozen, gameMode) {
+  return state === 'PLAYING' && !benchmarkFrozen && gameMode === 'game1';
 }

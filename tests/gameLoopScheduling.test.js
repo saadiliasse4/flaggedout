@@ -53,8 +53,9 @@ test('supports an explicit render FPS target', () => {
 });
 
 test('only the selected game simulation is considered active', () => {
-  assert.equal(isClassicSimulationActive('PLAYING', false, false), true);
-  assert.equal(isClassicSimulationActive('PLAYING', false, true), false);
-  assert.equal(isClassicSimulationActive('MENU', false, false), false);
-  assert.equal(isClassicSimulationActive('PLAYING', true, false), false);
+  assert.equal(isClassicSimulationActive('PLAYING', false, 'game1'), true);
+  assert.equal(isClassicSimulationActive('PLAYING', false, 'game2'), false);
+  assert.equal(isClassicSimulationActive('PLAYING', false, 'game3'), false);
+  assert.equal(isClassicSimulationActive('MENU', false, 'game1'), false);
+  assert.equal(isClassicSimulationActive('PLAYING', true, 'game1'), false);
 });

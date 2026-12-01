@@ -25,7 +25,9 @@ import { createShootingStars } from './shootingStars.js';
 import { chooseRandomShotCount, getSafeShotCount, selectDistinctShotTargets } from './shotSelection.js';
 import { chooseNonRepeatingNumber, chooseNonRepeatingValue, isRandomingEnabled } from './randoming.js';
 import { StringArena } from './stringArena.js';
+import { StringArena as Game3StringArena } from './game3StringArena.js';
 import { createTournamentController } from './tournamentController.js';
+import { createGame3TournamentController } from './game3TournamentController.js';
 import {
   createRenderScheduler,
   DEFAULT_RENDER_FPS,
@@ -35,6 +37,7 @@ import {
 const canvas = document.getElementById('game-canvas');
 const canvas2DCanvas = document.getElementById('game-canvas-2d');
 const game2Canvas = document.getElementById('game-2-arena-canvas');
+const game3Canvas = document.getElementById('game-3-arena-canvas');
 const countryEntryLayer = document.getElementById('country-entry-layer');
 const app = document.getElementById('app');
 const gameViewZoomInput = document.getElementById('game-view-zoom');
@@ -71,12 +74,14 @@ scene.fog = new THREE.FogExp2(0x000000, 0.025);
 let renderer;
 let renderer2D = null;
 let stringArena;
+let game3Arena;
 let renderingEngine = 'webgl';
 let physics;
 let arena;
 let soldier;
 let effects;
 let tournamentController;
+let game3TournamentController;
 const camera2D = new THREE.OrthographicCamera(-7, 7, 7, -7, 0.1, 60);
 camera2D.position.set(0, 24, 0);
 camera2D.up.set(0, 0, -1);
@@ -128,6 +133,8 @@ let announcementEffectsPreloaded = false;
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
   tournamentController?.closeYouTubeSession();
+  stringArena?.disableSound();
+  game3Arena?.disableSound();
   dynamicAudioEngine?.dispose();
   loudnessMonitor?.dispose();
   physics?.dispose();
@@ -160,6 +167,30 @@ const MAX_SUPERSAMPLING_PIXEL_RATIO = 2;
 const MOBILE_LAYOUT_WIDTH = 375;
 const MOBILE_ARENA_FRAME_WIDTH = 14.7;
 const diagnosticResolutionOptions = new Set([1, 0.5]);
+
+function isGame1Selected() {
+  return ui.getGameMode() === 'game1';
+}
+
+function isGame2Selected() {
+  return ui.getGameMode() === 'game2';
+}
+
+function isGame3Selected() {
+  return ui.getGameMode() === 'game3';
+}
+
+function isTournamentGameSelected() {
+  return !isGame1Selected();
+}
+
+function getSelectedStringArena() {
+  return isGame3Selected() ? game3Arena : stringArena;
+}
+
+function getSelectedTournamentController() {
+  return isGame3Selected() ? game3TournamentController : tournamentController;
+}
 
 function getShotInterval(baseInterval) {
   if (!isRandomingEnabled()) return baseInterval;
@@ -838,12 +869,17 @@ function setRenderResolution() {
 function resize() {
   if (!renderer) return;
   updateAppViewport();
-  if (app.dataset.layout === 'reference-portrait' && ui.game2Mode.checked && game2Canvas) {
+  if (
+    app.dataset.layout === 'reference-portrait'
+    && isTournamentGameSelected()
+    && game2Canvas
+  ) {
     const portraitScale = window.innerWidth / MOBILE_LAYOUT_WIDTH;
     const nativeArenaSize = Math.round(600 * portraitScale);
-    if (game2Canvas.width !== nativeArenaSize || game2Canvas.height !== nativeArenaSize) {
-      game2Canvas.width = nativeArenaSize;
-      game2Canvas.height = nativeArenaSize;
+    const activeCanvas = isGame3Selected() ? game3Canvas : game2Canvas;
+    if (activeCanvas.width !== nativeArenaSize || activeCanvas.height !== nativeArenaSize) {
+      activeCanvas.width = nativeArenaSize;
+      activeCanvas.height = nativeArenaSize;
     }
   }
   const { width, height } = getCanvasLayoutSize();
@@ -1327,7 +1363,7 @@ function updateBackgroundMusic() {
   const musicFile = ui.getBackgroundMusicFile();
   if (!isRandomingEnabled()) uploadedMusicVolumeScale = 1;
   const musicCanPlay = (state === 'PLAYING' || state === 'VICTORY')
-    && !ui.game2Mode.checked && soundEnabled
+    && isGame1Selected() && soundEnabled
     && settings.backgroundMusic && settings.musicVolume > 0 && settings.masterVolume > 0;
   const masterMusicVolume = settings.musicVolume * settings.masterVolume;
   if (!musicFile && isRandomingEnabled()) {
@@ -1639,12 +1675,15 @@ function countryEntryFrames(sourceBounds, destination, index) {
   });
 }
 
-async function animateCountryEntry(participants) {
+async function animateCountryEntry(participants, {
+  arena = stringArena,
+  voteLeadersId = 'vote-leaders'
+} = {}) {
   const generation = cancelCountryEntryAnimations();
-  stringArena.prepareIntro(participants);
+  arena.prepareIntro(participants);
   const cards = [];
   try {
-    const list = document.getElementById('vote-leaders');
+    const list = document.getElementById(voteLeadersId);
     const layerBounds = countryEntryLayer.getBoundingClientRect();
     const layerScaleX = layerBounds.width / countryEntryLayer.offsetWidth;
     const layerScaleY = layerBounds.height / countryEntryLayer.offsetHeight;
@@ -1654,7 +1693,7 @@ async function animateCountryEntry(participants) {
         candidate.dataset.countryCode === country.code
       );
       const sourceFlag = card?.querySelector('.vote-leader-flag');
-      const ball = stringArena.balls.find((candidate) => candidate.code === country.code);
+      const ball = arena.balls.find((candidate) => candidate.code === country.code);
       if (!card || !sourceFlag || !ball) {
         throw new Error(`Could not find the selection card or arena spawn for ${country.name}.`);
       }
@@ -1696,8 +1735,8 @@ async function animateCountryEntry(participants) {
       );
       if (!await waitForCountryEntryAnimation(flightAnimation, generation)) return false;
 
-      stringArena.revealIntroBall(country.code);
-      tournamentController?.onCountryEnteredArena(country.code);
+      arena.revealIntroBall(country.code);
+      if (arena === stringArena) tournamentController?.onCountryEnteredArena(country.code);
       const ripple = document.createElement('span');
       ripple.className = 'country-entry-ripple';
       ripple.style.left = `${destination.x - destination.size / 2}px`;
@@ -1719,14 +1758,14 @@ async function animateCountryEntry(participants) {
     }
 
     if (generation !== countryEntryGeneration) return false;
-    stringArena.finishIntro();
+    arena.finishIntro();
     return true;
   } catch (error) {
     if (generation !== countryEntryGeneration) return false;
     console.error('Could not animate the selected countries into the arena; starting the battle normally.', error);
     cancelCountryEntryAnimations();
-    stringArena.countries = participants;
-    stringArena.finishIntro();
+    arena.countries = participants;
+    arena.finishIntro();
     return true;
   } finally {
     for (const card of cards) card.classList.remove('is-entering', 'is-launched');
@@ -1895,8 +1934,9 @@ function resetBattle() {
 }
 
 function enableStringArenaSound() {
-  if (!stringArena || !soundEnabled || !ui.game2Mode.checked) return;
-  stringArena.enableSound().catch((error) => {
+  const arena = getSelectedStringArena();
+  if (!arena || !soundEnabled || !isTournamentGameSelected()) return;
+  arena.enableSound().catch((error) => {
     console.error('Could not enable String Arena sound.', error);
     ui.showToast('String Arena sound could not start.');
   });
@@ -1904,9 +1944,16 @@ function enableStringArenaSound() {
 
 function handleAction(action, enabled) {
   if (action === 'start') {
-    if (!ui.game2Mode.checked) startBattle();
+    if (isGame1Selected()) startBattle();
   } else if (action === 'start-selected-game') {
-    if (ui.game2Mode.checked) {
+    if (isGame3Selected()) {
+      ui.showLaunch(false);
+      tournamentController?.setExternalVotingEnabled(true);
+      if (game3TournamentController?.started) game3TournamentController.restartCurrentBattle();
+      else game3TournamentController?.start();
+      enableStringArenaSound();
+      updateBackgroundMusic();
+    } else if (isGame2Selected()) {
       ui.showLaunch(false);
       enableStringArenaSound();
       if (tournamentController?.started) tournamentController.restartCurrentBattle();
@@ -1919,8 +1966,15 @@ function handleAction(action, enabled) {
     updateAppViewport();
     renderScheduler.reset();
     lastFrame = performance.now();
-    tournamentController?.setEnabled(enabled);
-    if (enabled) {
+    cancelCountryEntryAnimations();
+    stringArena?.clearPendingSimulationTime();
+    stringArena?.disableSound();
+    game3Arena?.disableSound();
+    tournamentController?.setEnabled(enabled !== 'game1');
+    game3TournamentController?.setEnabled(enabled === 'game3');
+    if (enabled === 'game3') game3TournamentController?.activate();
+    else if (enabled === 'game2') tournamentController?.loadSettingsIntoForm();
+    if (enabled !== 'game1') {
       stopSoldierAnnouncement();
       ui.stopLastWinnerAlerts();
       eliminationAudio.stopAndClear();
@@ -1954,9 +2008,9 @@ function handleAction(action, enabled) {
     ui.toggleSound(soundEnabled);
     updateAudioVolumes();
     updateBackgroundMusic();
-    if (ui.game2Mode.checked) {
+    if (isTournamentGameSelected()) {
       if (soundEnabled) enableStringArenaSound();
-      else stringArena?.disableSound();
+      else getSelectedStringArena()?.disableSound();
     }
     if (soundEnabled) {
       unlockGameAudio();
@@ -1992,7 +2046,7 @@ function handleAction(action, enabled) {
       else ui.stopLastWinnerAlerts();
     }
   } else if (action === 'show-announcements-setting') {
-    tournamentController?.setShowAnnouncements(enabled);
+    if (isGame2Selected()) tournamentController?.setShowAnnouncements(enabled);
   } else if (action === 'performance-stats') {
     performanceStatsEnabled = enabled;
     lastPerformanceStatsUpdate = 0;
@@ -2298,8 +2352,8 @@ function animate(now) {
   deltaTime = Math.min(actualFrameTime / 1000, 0.06);
   lastFrame = frameNow;
   const frameTime = actualFrameTime;
-  const game2Selected = ui.game2Mode.checked;
-  const active = isClassicSimulationActive(state, benchmarkFrozen, game2Selected);
+  const gameMode = ui.getGameMode();
+  const active = isClassicSimulationActive(state, benchmarkFrozen, gameMode);
   lastPhysicsUpdateTime = 0;
   lastHudUpdateTime = null;
   const gameSpeed = Number(ui.speed.value);
@@ -2360,10 +2414,11 @@ function animate(now) {
     }
   }
 
-  if (game2Selected) {
-    tournamentController?.tick(performance.now());
-    stringArena.update(actualFrameTime / 1000);
-    if (renderScheduler.shouldRender(deltaTime)) stringArena.draw();
+  if (gameMode !== 'game1') {
+    getSelectedTournamentController()?.tick(performance.now());
+    const activeArena = getSelectedStringArena();
+    activeArena?.update(actualFrameTime / 1000);
+    if (renderScheduler.shouldRender(deltaTime)) activeArena?.draw();
     lastAnimationUpdateTime = performance.now() - updateStartedAt;
   } else {
     stringArena.clearPendingSimulationTime();
@@ -2446,8 +2501,22 @@ async function init() {
         tournamentController?.handleWinner(ball);
       }
     });
+    game3Arena = new Game3StringArena(game3Canvas, {
+      onCollision: playArenaCollisionSound,
+      onEliminate: (ball) => {
+        playArenaEliminationSound();
+        ui.status.textContent = `${ball.name} eliminated in the String Arena`;
+      },
+      onWinner: (ball) => {
+        ui.status.textContent = ball
+          ? `${ball.name} won the String Arena`
+          : 'String Arena ended in a draw';
+        game3TournamentController?.handleWinner(ball);
+      }
+    });
     tournamentController = createTournamentController({
       countries: getCountries(),
+      isActive: isGame2Selected,
       showAnnouncements: ui.getSettings().showAnnouncements,
       startBattle: async (participants, { skipIntro = false, type = 'regular' } = {}) => {
         stringArena.setBattleLabel(type === 'grand-final' ? 'GRAND FINAL' : '');
@@ -2463,17 +2532,65 @@ async function init() {
         }
       },
       onAnnouncementStage: (stage) => {
+        if (!isGame2Selected()) return;
         if (stage === 'flag') playRoundWinnerRing();
         else if (stage === 'speed-king') playSpeedKingAnnouncementSound();
         else if (stage === 'speed-king-dismiss') playSpeedKingDismissalSound();
       },
-      onVote: playIncomingVoteSound,
-      onVoterReveal: playVoterBubblePop,
-      onSpeedBoost: (country, { boostPercent }) =>
-        stringArena?.applySpeedBoost(country.code, boostPercent) ?? false,
+      onVote: () => {
+        if (isGame2Selected()) playIncomingVoteSound();
+      },
+      onVoterReveal: () => {
+        if (isGame2Selected()) playVoterBubblePop();
+      },
+      onSpeedBoost: (country, { boostPercent }) => isGame2Selected()
+        ? stringArena?.applySpeedBoost(country.code, boostPercent) ?? false
+        : false,
       onArenaSpeedChange: (speed) => {
-        stringArena.speed = speed;
+        if (isGame2Selected()) stringArena.speed = speed;
       }
+    });
+    game3TournamentController = createGame3TournamentController({
+      countries: getCountries(),
+      isActive: isGame3Selected,
+      startBattle: async (participants, { skipIntro = false, type = 'regular' } = {}) => {
+        game3Arena.setBattleLabel(type === 'grand-final' ? 'GRAND FINAL' : '');
+        if (skipIntro || !ui.getSettings().showAnnouncements) {
+          cancelCountryEntryAnimations();
+          game3Arena.countries = participants;
+          game3Arena.reset();
+          return;
+        }
+        if (await animateCountryEntry(participants, {
+          arena: game3Arena,
+          voteLeadersId: 'game3-vote-leaders'
+        })) {
+          await new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 90)));
+          if (ui.getSettings().showAnnouncements) playCycleStartSound();
+        }
+      },
+      onAnnouncementStage: (stage) => {
+        if (!isGame3Selected()) return;
+        if (stage === 'flag') playRoundWinnerRing();
+        else if (stage === 'speed-king') playSpeedKingAnnouncementSound();
+        else if (stage === 'speed-king-dismiss') playSpeedKingDismissalSound();
+      },
+      onVote: () => {
+        if (isGame3Selected()) playIncomingVoteSound();
+      },
+      onVoterReveal: () => {
+        if (isGame3Selected()) playVoterBubblePop();
+      },
+      onSpeedBoost: (country, { boostPercent }) => isGame3Selected()
+        ? game3Arena?.applySpeedBoost(country.code, boostPercent) ?? false
+        : false,
+      onArenaSpeedChange: (speed) => {
+        if (isGame3Selected()) game3Arena.speed = speed;
+      }
+    });
+    tournamentController.setIncomingMessageHandler((message) => {
+      if (!isGame3Selected()) return null;
+      return game3TournamentController?.receiveMessage(message) ?? false;
     });
     setRenderingEngine(ui.getRenderingEnginePreference());
     configureRenderDiagnostics();

@@ -10,6 +10,7 @@ export function createUI(onAction) {
   const gameModeSelection = byId('game-mode-selection');
   const chooseGame1Button = byId('choose-game-1');
   const chooseGame2Button = byId('choose-game-2');
+  const chooseGame3Button = byId('choose-game-3');
   const changeGameButton = byId('change-game-button');
   let launchCountdownTimer;
   let settingsVisible = false;
@@ -20,6 +21,7 @@ export function createUI(onAction) {
     launch: byId('launch-overlay'), settingsBackdrop: byId('settings-backdrop'),
     launchCountdown: byId('launch-countdown'),
     game2Mode: byId('game-2-mode-input'),
+    game3Mode: byId('game-3-mode-input'),
     gear: byId('settings-gear'), hud: byId('hud'), victoryPanel: byId('victory-panel'), winnerConfetti: byId('winner-confetti'),
     count: byId('count-input'), interval: byId('interval-input'), openingShots: byId('opening-shots-input'), appearanceShots: byId('appearance-shots-input'), accuracy: byId('accuracy-input'),
     randomShotMode: byId('random-shot-mode-input'),
@@ -203,15 +205,24 @@ export function createUI(onAction) {
       }
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
-      if (typeof savedSettings.game2Mode === 'boolean') ui.game2Mode.checked = savedSettings.game2Mode;
+      if (['game1', 'game2', 'game3'].includes(savedSettings.gameMode)) {
+        ui.game2Mode.checked = savedSettings.gameMode === 'game2';
+        ui.game3Mode.checked = savedSettings.gameMode === 'game3';
+      } else if (savedSettings.game3Mode === true) {
+        ui.game2Mode.checked = false;
+        ui.game3Mode.checked = true;
+      } else if (typeof savedSettings.game2Mode === 'boolean') {
+        ui.game2Mode.checked = savedSettings.game2Mode;
+        ui.game3Mode.checked = false;
+      }
       if (savedSettings.renderingEngine === 'canvas2d') renderingEnginePreference = 'canvas2d';
     }
   } catch (error) {
     console.error('Could not load saved game settings.', error);
   }
   function applyGameMode() {
-    const game2Enabled = ui.game2Mode.checked;
-    ui.app.dataset.gameMode = game2Enabled ? 'game2' : 'game1';
+    ui.gameMode = ui.game3Mode.checked ? 'game3' : ui.game2Mode.checked ? 'game2' : 'game1';
+    ui.app.dataset.gameMode = ui.gameMode;
   }
   function showGameModeSelection(open) {
     if (open && !ui.settingsBackdrop.classList.contains('hidden')) showSettings(false);
@@ -220,14 +231,15 @@ export function createUI(onAction) {
     gameModeSelection.setAttribute('aria-hidden', String(!open));
     if (open) chooseGame1Button.focus();
   }
-  function selectGameMode(game2Enabled) {
+  function selectGameMode(gameMode) {
     const gameWasStarted = ui.app.classList.contains('started');
     clearInterval(launchCountdownTimer);
-    ui.game2Mode.checked = game2Enabled;
+    ui.game2Mode.checked = gameMode === 'game2';
+    ui.game3Mode.checked = gameMode === 'game3';
     applyGameMode();
     saveSettings();
     showGameModeSelection(false);
-    onAction('game-mode-selected', game2Enabled);
+    onAction('game-mode-selected', gameMode);
     if (gameWasStarted) onAction('start-selected-game');
     else showSettings(true);
     if (gameWasStarted) {
@@ -282,7 +294,9 @@ export function createUI(onAction) {
         audioProfile: 5,
         soundEnabled,
         renderingEngine: renderingEnginePreference,
-        game2Mode: ui.game2Mode.checked
+        gameMode: ui.gameMode,
+        game2Mode: ui.gameMode === 'game2',
+        game3Mode: ui.gameMode === 'game3'
       }));
     } catch (error) {
       console.error('Could not save game settings to this browser.', error);
@@ -368,8 +382,9 @@ export function createUI(onAction) {
     clearInterval(launchCountdownTimer);
     onAction('start');
   });
-  chooseGame1Button.addEventListener('click', () => selectGameMode(false));
-  chooseGame2Button.addEventListener('click', () => selectGameMode(true));
+  chooseGame1Button.addEventListener('click', () => selectGameMode('game1'));
+  chooseGame2Button.addEventListener('click', () => selectGameMode('game2'));
+  chooseGame3Button.addEventListener('click', () => selectGameMode('game3'));
   changeGameButton.addEventListener('click', () => showGameModeSelection(true));
   byId('start-selected-game').addEventListener('click', () => {
     showSettings(false);
@@ -378,7 +393,7 @@ export function createUI(onAction) {
   ui.gear.addEventListener('click', () => {
     settingsTrigger = ui.gear;
     showSettings(true);
-    if (ui.game2Mode.checked && soundEnabled) onAction('game2-audio-unlock');
+    if (ui.gameMode !== 'game1' && soundEnabled) onAction('game2-audio-unlock');
   });
   ui.settingsCta.addEventListener('click', () => {
     settingsTrigger = ui.settingsCta;
@@ -1050,6 +1065,7 @@ export function createUI(onAction) {
       playButton.disabled = false;
       chooseGame1Button.disabled = false;
       chooseGame2Button.disabled = false;
+      chooseGame3Button.disabled = false;
     },
     loadMusicFile,
     getBackgroundMusicFile() { return backgroundMusicFile?.blob || null; },
@@ -1059,6 +1075,7 @@ export function createUI(onAction) {
       if (!settingsVisible) return 'closed';
       return performanceStatsVisible ? 'statistics' : 'settings';
     },
+    getGameMode() { return ui.gameMode; },
     getRenderingEnginePreference() { return renderingEnginePreference; },
     setRenderingEngine(engine) {
       renderingEnginePreference = engine;

@@ -172,6 +172,11 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
 .game-mode-option-string .game-mode-option-arrow { color: #f1c968; }
 .game-mode-option-string:hover:not(:disabled),
 .game-mode-option-string:focus-visible { border-color: #f1c968; background: rgba(36, 29, 10, .72); }
+.game-mode-option-original { border-color: rgba(99, 232, 255, .4); }
+.game-mode-option-original .game-mode-option-index,
+.game-mode-option-original .game-mode-option-arrow { color: var(--cyan); }
+.game-mode-option-original:hover:not(:disabled),
+.game-mode-option-original:focus-visible { border-color: var(--cyan); background: rgba(8, 34, 46, .78); }
 .game-interface-group { position: absolute; inset: 0; transform: translateY(var(--game-view-offset-y, 0%)) scale(var(--game-view-scale, 1)); transform-origin: center; }
 .render-diagnostics {
   position: fixed;
@@ -269,7 +274,8 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
   .game-prompt strong span:first-child { text-shadow: 0 1px 2px rgba(255,255,255,.12); }
 }
 .game-cta { display: none; }
-.game2-arena-canvas {
+.game2-arena-canvas,
+.game3-arena-canvas {
   position: absolute;
   z-index: 0;
   top: 50%;
@@ -281,6 +287,7 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
   pointer-events: none;
 }
 #app[data-game-mode="game2"] .game2-arena-canvas { display: block; }
+#app[data-game-mode="game3"] .game3-arena-canvas { display: block; }
 .country-entry-layer {
   position: absolute;
   z-index: 4;
@@ -344,12 +351,18 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
   from { opacity: .85; transform: scale(.2); }
   to { opacity: 0; transform: scale(2.4); }
 }
-#app[data-game-mode="game2"] .launch-overlay { display: none; }
-#app[data-game-mode="game2"] .game-interface-group > :not(.game-brand):not(.settings-gear):not(.tournament-dashboard):not(.settings-backdrop) { display: none !important; }
-#app[data-game-mode="game2"] .game-canvas-group { display: none !important; }
-#app[data-game-mode="game2"] .game-interface-group { transform: none; }
-#app[data-game-mode="game2"] .game-brand { display: none; }
-#app[data-game-mode="game2"] .game-screen { background: #000; }
+#app[data-game-mode="game2"] .launch-overlay,
+#app[data-game-mode="game3"] .launch-overlay { display: none; }
+#app[data-game-mode="game2"] .game-interface-group > :not(.game-brand):not(.settings-gear):not(.tournament-dashboard):not(.settings-backdrop),
+#app[data-game-mode="game3"] .game-interface-group > :not(.game-brand):not(.settings-gear):not(.tournament-dashboard):not(.settings-backdrop) { display: none !important; }
+#app[data-game-mode="game2"] .game-canvas-group,
+#app[data-game-mode="game3"] .game-canvas-group { display: none !important; }
+#app[data-game-mode="game2"] .game-interface-group,
+#app[data-game-mode="game3"] .game-interface-group { transform: none; }
+#app[data-game-mode="game2"] .game-brand,
+#app[data-game-mode="game3"] .game-brand { display: none; }
+#app[data-game-mode="game2"] .game-screen,
+#app[data-game-mode="game3"] .game-screen { background: #000; }
 #app[data-game-mode="game2"] .settings-gear {
   display: grid;
   top: calc(8px + env(safe-area-inset-top));
@@ -358,7 +371,16 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
   opacity: .78;
   pointer-events: auto;
 }
-#app[data-game-mode="game2"] .settings-gear svg {
+#app[data-game-mode="game3"] .settings-gear {
+  display: grid;
+  top: calc(8px + env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  bottom: auto;
+  opacity: .78;
+  pointer-events: auto;
+}
+#app[data-game-mode="game2"] .settings-gear svg,
+#app[data-game-mode="game3"] .settings-gear svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -368,7 +390,9 @@ main { position: absolute; z-index: 2; inset: 0; display: grid; place-items: cen
   stroke-width: 1.7;
 }
 #app[data-game-mode="game2"] .shooting-stars,
-#app[data-game-mode="game2"] .victory-panel { display: none !important; }
+#app[data-game-mode="game2"] .victory-panel,
+#app[data-game-mode="game3"] .shooting-stars,
+#app[data-game-mode="game3"] .victory-panel { display: none !important; }
 #app.started .settings-gear { opacity: .78; pointer-events: auto; }
 .settings-gear:hover, .settings-gear[aria-expanded="true"] { opacity: 1; border-color: rgba(99,232,255,.65); background: rgba(16,35,49,.94); }
 .settings-gear[aria-expanded="true"] { transform: rotate(30deg); }
@@ -920,14 +944,19 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   .settings-gear { top: calc(8px + env(safe-area-inset-top)); }
 }
 
-#app[data-game-mode="game2"] .game2-arena-canvas {
+#app[data-game-mode="game2"] .game2-arena-canvas,
+#app[data-game-mode="game3"] .game3-arena-canvas {
   z-index: 1;
   top: 56.5%;
   width: min(96vw, 49vh, 900px);
 }
 #app[data-game-mode="game2"] [data-settings-mode="game1"],
+#app[data-game-mode="game3"] [data-settings-mode="game1"],
 #app[data-game-mode="game1"] [data-settings-mode="game2"] { display: none !important; }
 #app[data-game-mode="game1"] .tournament-dashboard { display: none !important; }
+#app[data-game-mode="game3"] .game-interface-group > .tournament-dashboard:not(#game3-tournament-dashboard) { display: none !important; }
+#app:not([data-game-mode="game3"]) #game3-tournament-dashboard { display: none !important; }
+#app[data-game-mode="game3"] #game3-tournament-dashboard { display: grid; }
 #app .change-game-button {
   width: 100%;
   min-height: 32px;
@@ -936,7 +965,8 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   color: #bfeefa;
   font-size: 8px;
 }
-#app[data-game-mode="game2"] .tournament-dashboard {
+#app[data-game-mode="game2"] .tournament-dashboard,
+#app[data-game-mode="game3"] .tournament-dashboard {
   --panel-bg: rgba(5, 9, 17, .9);
   position: absolute;
   z-index: 2;
@@ -1832,9 +1862,12 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
 }
 
 @media (max-width: 480px), (min-width: 481px) and (max-aspect-ratio: 4/5) {
-  #app[data-game-mode="game2"] .settings-gear { right: max(8px, env(safe-area-inset-right)); }
-  #app[data-game-mode="game2"] .tournament-dashboard { inset: 0 0 10px; border-radius: 12px; }
-  #app[data-game-mode="game2"] .game2-arena-canvas { top: 55.5%; width: min(100vw, 51vh, 900px); }
+  #app[data-game-mode="game2"] .settings-gear,
+  #app[data-game-mode="game3"] .settings-gear { right: max(8px, env(safe-area-inset-right)); }
+  #app[data-game-mode="game2"] .tournament-dashboard,
+  #app[data-game-mode="game3"] .tournament-dashboard { inset: 0 0 10px; border-radius: 12px; }
+  #app[data-game-mode="game2"] .game2-arena-canvas,
+  #app[data-game-mode="game3"] .game3-arena-canvas { top: 55.5%; width: min(100vw, 51vh, 900px); }
   #app[data-game-mode="game1"]:not(.started) .settings-gear {
     top: calc(8px + env(safe-area-inset-top));
     right: max(8px, env(safe-area-inset-right));
@@ -2059,11 +2092,13 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid
   transform-origin: top left;
   background: #000;
 }
-#app[data-layout="reference-portrait"][data-game-mode="game2"] .tournament-dashboard {
+#app[data-layout="reference-portrait"][data-game-mode="game2"] .tournament-dashboard,
+#app[data-layout="reference-portrait"][data-game-mode="game3"] .tournament-dashboard {
   inset: 0 0 10px;
   border-radius: 12px;
 }
-#app[data-layout="reference-portrait"][data-game-mode="game2"] .game2-arena-canvas {
+#app[data-layout="reference-portrait"][data-game-mode="game2"] .game2-arena-canvas,
+#app[data-layout="reference-portrait"][data-game-mode="game3"] .game3-arena-canvas {
   top: 55.5%;
   left: 50%;
   width: min(51cqh, 100cqw, 340px);

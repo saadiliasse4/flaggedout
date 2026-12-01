@@ -115,6 +115,7 @@ export class TournamentController {
   constructor({
     countries,
     startBattle,
+    isActive = () => true,
     onAnnouncementStage = () => {},
     onVote = () => {},
     onVoterReveal = () => {},
@@ -127,6 +128,8 @@ export class TournamentController {
       throw new Error(`The tournament requires at least ${REGULAR_COUNTRY_COUNT} available countries.`);
     }
     this.startArenaBattle = startBattle;
+    this.isActive = isActive;
+    this.incomingMessageHandler = null;
     this.onAnnouncementStage = onAnnouncementStage;
     this.onVote = onVote;
     this.onVoterReveal = onVoterReveal;
@@ -287,6 +290,7 @@ export class TournamentController {
 
   bindSettings() {
     this.elements.tournamentDurationInput.addEventListener('change', () => {
+      if (!this.isActive()) return;
       this.durationMinutes = clampInteger(this.elements.tournamentDurationInput.value, 1, 180, 10);
       this.elements.tournamentDurationInput.value = String(this.durationMinutes);
       this.saveSettings();
@@ -296,11 +300,13 @@ export class TournamentController {
       }
     });
     this.elements.grandFinalCountInput.addEventListener('change', () => {
+      if (!this.isActive()) return;
       this.grandFinalCount = clampInteger(this.elements.grandFinalCountInput.value, 1, 6, 6);
       this.elements.grandFinalCountInput.value = String(this.grandFinalCount);
       this.saveSettings();
     });
     this.elements.arenaSpeedInput.addEventListener('input', () => {
+      if (!this.isActive()) return;
       this.arenaSpeed = clampNumber(this.elements.arenaSpeedInput.value, 0.2, 0.9, 0.45);
       this.elements.arenaSpeedInput.value = String(this.arenaSpeed);
       this.elements.arenaSpeedValue.textContent = `${this.arenaSpeed.toFixed(2)}x`;
@@ -469,6 +475,11 @@ export class TournamentController {
       this.elements.tournamentChatMode.textContent = 'CHAT OFFLINE';
       this.elements.tournamentChatMode.dataset.state = this.chatState === 'error' ? 'error' : 'offline';
     }
+    const game3ChatMode = document.getElementById('game3-tournament-chat-mode');
+    if (game3ChatMode) {
+      game3ChatMode.textContent = this.elements.tournamentChatMode.textContent;
+      game3ChatMode.dataset.state = this.elements.tournamentChatMode.dataset.state;
+    }
   }
 
   rememberMessage(id) {
@@ -600,6 +611,15 @@ export class TournamentController {
     this.youtubeChat.closeSession?.();
   }
 
+  setIncomingMessageHandler(handler) {
+    this.incomingMessageHandler = handler;
+  }
+
+  setExternalVotingEnabled(enabled) {
+    this.youtubeChat.setVotingEnabled?.(enabled);
+    if (enabled) this.youtubeChat.resume();
+  }
+
   receiveMessage(message) {
     const diagnostics = message?.source === 'simulated'
       ? null
@@ -617,6 +637,14 @@ export class TournamentController {
     if (!this.rememberMessage(id)) {
       if (diagnostics) diagnostics.duplicateMessagesRejected += 1;
       return false;
+    }
+
+    if (this.incomingMessageHandler) {
+      const handled = this.incomingMessageHandler(message);
+      if (handled !== null && handled !== undefined) {
+        if (diagnostics && handled) this.recordVoteProcessed(message, diagnostics, Date.now());
+        return Boolean(handled);
+      }
     }
 
     const username = String(message.username || 'YouTube viewer').trim() || 'YouTube viewer';
@@ -692,20 +720,22 @@ export class TournamentController {
     this.elements.voteTotal.textContent = `${this.voteTotal} ${this.voteTotal === 1 ? 'VOTE' : 'VOTES'}`;
     this.scheduleVotePanelRender();
     if (this.announcementStage) this.onVote();
-    if (diagnostics) {
-      diagnostics.votesProcessed += 1;
-      diagnostics.lastVoteProcessedAt = new Date(voteAt).toISOString();
-      const receivedAt = Date.parse(message.receivedAt);
-      if (Number.isFinite(receivedAt)) {
-        const latency = Math.max(0, voteAt - receivedAt);
-        const voteLatency = diagnostics.voteDeliveryLatencyMs;
-        voteLatency.samples += 1;
-        voteLatency.total += latency;
-        voteLatency.maximum = Math.max(voteLatency.maximum, latency);
-        voteLatency.latest = latency;
-      }
-    }
+    this.recordVoteProcessed(message, diagnostics, voteAt);
     return true;
+  }
+
+  recordVoteProcessed(message, diagnostics, voteAt) {
+    if (!diagnostics) return;
+    diagnostics.votesProcessed += 1;
+    diagnostics.lastVoteProcessedAt = new Date(voteAt).toISOString();
+    const receivedAt = Date.parse(message.receivedAt);
+    if (!Number.isFinite(receivedAt)) return;
+    const latency = Math.max(0, voteAt - receivedAt);
+    const voteLatency = diagnostics.voteDeliveryLatencyMs;
+    voteLatency.samples += 1;
+    voteLatency.total += latency;
+    voteLatency.maximum = Math.max(voteLatency.maximum, latency);
+    voteLatency.latest = latency;
   }
 
   scheduleVotePanelRender() {

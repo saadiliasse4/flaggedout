@@ -1075,3 +1075,37 @@ test('votes carry into the next round, winners qualify, and a champion starts a 
   assert.equal(controller.votedCountryByVoter.size, 0);
   controller.setEnabled(true);
 });
+
+test('routes V2 chat messages to the selected game controller once', () => {
+  const received = [];
+  const diagnostics = {
+    messagesDeliveredToController: 0,
+    duplicateMessagesRejected: 0,
+    votesProcessed: 0,
+    voteDeliveryLatencyMs: { samples: 0, total: 0, maximum: 0, latest: 0 }
+  };
+  const controller = {
+    enabled: true,
+    incomingMessageHandler: (message) => {
+      received.push(message);
+      return true;
+    },
+    seenMessageIds: new Set(),
+    messageDeliveryDiagnostics: diagnostics,
+    rememberMessage: TournamentController.prototype.rememberMessage,
+    recordVoteProcessed: TournamentController.prototype.recordVoteProcessed
+  };
+  const message = {
+    id: 'v2-game3-vote',
+    text: 'Morocco',
+    username: 'Viewer',
+    receivedAt: new Date().toISOString()
+  };
+
+  assert.equal(TournamentController.prototype.receiveMessage.call(controller, message), true);
+  assert.equal(TournamentController.prototype.receiveMessage.call(controller, message), false);
+  assert.deepEqual(received, [message]);
+  assert.equal(diagnostics.messagesDeliveredToController, 2);
+  assert.equal(diagnostics.duplicateMessagesRejected, 1);
+  assert.equal(diagnostics.votesProcessed, 1);
+});
