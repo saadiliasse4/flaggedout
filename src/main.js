@@ -1991,6 +1991,8 @@ function handleAction(action, enabled) {
       if (enabled) ui.startLastWinnerAlerts();
       else ui.stopLastWinnerAlerts();
     }
+  } else if (action === 'show-announcements-setting') {
+    tournamentController?.setShowAnnouncements(enabled);
   } else if (action === 'performance-stats') {
     performanceStatsEnabled = enabled;
     lastPerformanceStatsUpdate = 0;
@@ -2446,9 +2448,10 @@ async function init() {
     });
     tournamentController = createTournamentController({
       countries: getCountries(),
+      showAnnouncements: ui.getSettings().showAnnouncements,
       startBattle: async (participants, { skipIntro = false, type = 'regular' } = {}) => {
         stringArena.setBattleLabel(type === 'grand-final' ? 'GRAND FINAL' : '');
-        if (skipIntro) {
+        if (skipIntro || !ui.getSettings().showAnnouncements) {
           cancelCountryEntryAnimations();
           stringArena.countries = participants;
           stringArena.reset();
@@ -2456,7 +2459,7 @@ async function init() {
         }
         if (await animateCountryEntry(participants)) {
           await new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 90)));
-          playCycleStartSound();
+          if (ui.getSettings().showAnnouncements) playCycleStartSound();
         }
       },
       onAnnouncementStage: (stage) => {

@@ -73,6 +73,58 @@ test('shows saved Google authorization independently of the live-chat error', ()
   assert.equal(controller.elements.youtubeConnectionStatus.textContent, 'YouTube API quota exceeded.');
 });
 
+test('turning announcements off dismisses the active overlay and advances its stage immediately', () => {
+  const elements = {
+    championAnnouncement: new FakeElement(),
+    championRestartLabel: new FakeElement(),
+    speedBoostAnnouncement: new FakeElement()
+  };
+  const controller = {
+    showAnnouncements: true,
+    announcementStage: 'voters',
+    announcementCountry: getCountries()[0],
+    announcementVotersAt: 5000,
+    announcementHoldAt: 6000,
+    announcementIsChampion: false,
+    phase: 'intermission',
+    nextActionAt: 9000,
+    elements
+  };
+
+  TournamentController.prototype.setShowAnnouncements.call(controller, false, 2000);
+
+  assert.equal(controller.announcementStage, null);
+  assert.equal(controller.announcementCountry, null);
+  assert.equal(controller.nextActionAt, 2000);
+  assert.equal(elements.championAnnouncement.dataset.stage, 'hidden');
+  assert.ok(elements.championAnnouncement.classNames.has('hidden'));
+  assert.equal(elements.speedBoostAnnouncement.hidden, true);
+});
+
+test('does not render or play a winner announcement when announcements are disabled', () => {
+  const announcement = new FakeElement();
+  const stages = [];
+  const controller = {
+    showAnnouncements: false,
+    nextActionAt: 9000,
+    elements: {
+      championAnnouncement: announcement
+    },
+    onAnnouncementStage: (...args) => stages.push(args)
+  };
+
+  TournamentController.prototype.showWinnerAnnouncement.call(
+    controller,
+    getCountries()[0],
+    { champion: true, now: 2000 }
+  );
+
+  assert.equal(controller.nextActionAt, 2000);
+  assert.equal(announcement.dataset.stage, 'hidden');
+  assert.ok(announcement.classNames.has('hidden'));
+  assert.deepEqual(stages, []);
+});
+
 test('renders Railway gRPC streaming statistics', () => {
   const statistics = {
     connectionMethod: 'gRPC Streaming',

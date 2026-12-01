@@ -28,6 +28,7 @@ export function createUI(onAction) {
     ambientEffects: byId('ambient-effects-input'),
     saveMode: byId('save-mode-input'),
     showLastWinner: byId('show-last-winner-input'),
+    showAnnouncements: byId('show-announcements-input'),
     announcementVolume: byId('announcement-volume-input'),
     eliminationAnnouncementGap: byId('elimination-announcement-gap-input'),
     timerVolume: byId('timer-volume-input'),
@@ -197,6 +198,9 @@ export function createUI(onAction) {
       if (typeof savedSettings.ambientEffects === 'boolean') ui.ambientEffects.checked = savedSettings.ambientEffects;
       if (typeof savedSettings.saveMode === 'boolean') ui.saveMode.checked = savedSettings.saveMode;
       if (typeof savedSettings.showLastWinner === 'boolean') ui.showLastWinner.checked = savedSettings.showLastWinner;
+      if (typeof savedSettings.showAnnouncements === 'boolean') {
+        ui.showAnnouncements.checked = savedSettings.showAnnouncements;
+      }
       if (typeof savedSettings.backgroundMusic === 'boolean') ui.musicEnabled.checked = savedSettings.backgroundMusic;
       if (typeof savedSettings.soundEnabled === 'boolean') soundEnabled = savedSettings.soundEnabled;
       if (typeof savedSettings.game2Mode === 'boolean') ui.game2Mode.checked = savedSettings.game2Mode;
@@ -267,6 +271,7 @@ export function createUI(onAction) {
         ambientEffects: ui.ambientEffects.checked,
         saveMode: ui.saveMode.checked,
         showLastWinner: ui.showLastWinner.checked,
+        showAnnouncements: ui.showAnnouncements.checked,
         backgroundMusic: ui.musicEnabled.checked,
         musicVolume: Number(ui.musicVolume.value),
         gameSpeed: Number(ui.speed.value),
@@ -515,6 +520,11 @@ export function createUI(onAction) {
     saveSettings();
     onAction('last-winner-setting', ui.showLastWinner.checked);
   });
+  ui.showAnnouncements.addEventListener('change', () => {
+    updateSettingLabels();
+    saveSettings();
+    onAction('show-announcements-setting', ui.showAnnouncements.checked);
+  });
   ui.musicFile.addEventListener('change', async () => {
     const file = ui.musicFile.files?.[0];
     if (!file) return;
@@ -595,6 +605,7 @@ export function createUI(onAction) {
     byId('ambient-effects-value').textContent = ui.ambientEffects.checked ? 'ON' : 'OFF';
     byId('save-mode-value').textContent = ui.saveMode.checked ? 'ON' : 'OFF';
     byId('show-last-winner-value').textContent = ui.showLastWinner.checked ? 'ON' : 'OFF';
+    byId('show-announcements-value').textContent = ui.showAnnouncements.checked ? 'ON' : 'OFF';
     byId('music-enabled-value').textContent = ui.musicEnabled.checked ? 'ON' : 'OFF';
     byId('music-volume-value').textContent = `${ui.musicVolume.value}%`;
     byId('speed-value').textContent = `${Number(ui.speed.value).toFixed(1)}×`;
@@ -1089,7 +1100,8 @@ export function createUI(onAction) {
         randomArenaTheme: ui.randomArenaTheme.checked,
         ambientEffects: ui.ambientEffects.checked,
         saveMode: ui.saveMode.checked,
-        showLastWinner: ui.showLastWinner.checked
+        showLastWinner: ui.showLastWinner.checked,
+        showAnnouncements: ui.showAnnouncements.checked
       };
     },
     setAudioMonitorStatus(status) {
